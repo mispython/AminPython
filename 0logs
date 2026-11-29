@@ -1,43 +1,163 @@
-110        
-111        /*---- Start of User Written Code  ----*/
-112        
-113        x 'rm -f /stgsrcsys/host/holding/TRIGGER_ADHOC.txt'
-NOTE: A byte-order mark in the file "/stgsrcsys/host/holding/ADHOC_CONV.sas" (for fileref "#LN00014") indicates that the data is 
-      encoded in "utf-8".  This encoding will be used to process the file.
-113      !                                                    ;
-114        %include '/stgsrcsys/host/holding/ADHOC_CONV.sas';
+"""Write EIBKCTRL control data sets through SASPy."""
+import argparse
+import os
+import re
+from datetime import date, timedelta
+from pathlib import Path
+from time import perf_counter
 
-NOTE: The infile "cd /sas/python/virt_edw;source bin/activate;python /stgsrcsys/host/holding/pythonpas/ADHOC2.py" is:
-      Pipe command="cd /sas/python/virt_edw;source bin/activate;python /stgsrcsys/host/holding/pythonpas/ADHOC2.py"
+import pandas as pd
+import polars as pl
+import saspy
 
-Using SAS Config named: default
-SAS Connection established. Subprocess id is 3620244
+OCCUP_FIELDS = {"START": (11, 3), "LABEL": (15, 25)}
+MISC_FIELDS = {
+    "DEMONO": (5, 2),
+    "DEMOCODE": (8, 10),
+    "ENTRYDATE": (19, 7),
+    "EFFECTDATE": (27, 13),
+    "DELIND": (41, 1),
+    "LABEL": (43, 20),
+}
+FORMAT_COLUMNS = ["START", "TYPE", "LABEL", "FMTNAME"]
 
-SAS Connection terminated. Subprocess id was 3620244
-/stgsrcsys/host/holding/pas/dyibua11.sas7bdat
-/stgsrcsys/host/holding/pas/dyibub11.sas7bdat
-/stgsrcsys/host/holding/pas/dyibuf11.sas7bdat
-/stgsrcsys/host/holding/pas/dyibug11.sas7bdat
-/stgsrcsys/host/holding/pas/dyibuh11.sas7bdat
-6                                                          The SAS System                            17:36 Sunday, November 29, 2026
 
-/stgsrcsys/host/holding/pas/dyibuk11.sas7bdat
-/stgsrcsys/host/holding/pas/dyibul11.sas7bdat
-/stgsrcsys/host/holding/pas/dyibum11.sas7bdat
-/stgsrcsys/host/holding/pas/dyibun11.sas7bdat
-/stgsrcsys/host/holding/pas/dyibuo11.sas7bdat
-/stgsrcsys/host/holding/pas/dyibup11.sas7bdat
-/stgsrcsys/host/holding/pas/dyibus11.sas7bdat
-/stgsrcsys/host/holding/pas/dyibuv11.sas7bdat
-/stgsrcsys/host/holding/pas/dyibuw11.sas7bdat
-/stgsrcsys/host/holding/pas/dyibux11.sas7bdat
-/stgsrcsys/host/holding/pas/dyibuy11.sas7bdat
-/stgsrcsys/host/holding/pas/dyibuz11.sas7bdat
-NOTE: 21 records were read from the infile "cd /sas/python/virt_edw;source bin/activate;python 
-      /stgsrcsys/host/holding/pythonpas/ADHOC2.py".
-      The minimum record length was 0.
-      The maximum record length was 52.
-NOTE: DATA statement used (Total process time):
-      real time           1:13.42
-      cpu time            0.00 seconds
-      
+def read_fixed_width(path, fields, encoding):
+    rows = []
+    with path.open("rb") as source:
+        for line_number, raw_line in enumerate(source, start=1):
+            record = raw_line.removesuffix(b"\n").removesuffix(b"\r")
+            try:
+                rows.append({
+                    name: record[column - 1:column - 1 + width]
+                    .decode(encoding)
+                    .rstrip(" ")
+                    for name, (column, width) in fields.items()
+                })
+            except UnicodeDecodeError as error:
+                raise ValueError(
+                    f"{path}, line {line_number}: cannot decode fixed-width "
+                    f"fields using {encoding}"
+                ) from error
+    return pl.DataFrame(rows, schema={name: pl.String for name in fields})
+
+
+def convert(occup_path, misc_path, output_dir, encoding):
+    started = perf_counter()
+
+    def progress(message):
+        print(f"[EIBKCTRL +{perf_counter() - started:.1f}s] {message}", flush=True)
+
+    progress(f"Reading {occup_path}")
+    occup = read_fixed_width(occup_path, OCCUP_FIELDS, encoding)
+    progress(f"Read {len(occup):,} occupation records")
+    occup = (
+        occup.with_columns(TYPE=pl.lit("C"), FMTNAME=pl.lit("OCCUPFMT"))
+        .unique(subset=["START"], keep="first")
+        .sort("START")
+    )
+
+    progress(f"Reading {misc_path}")
+    misc = read_fixed_width(misc_path, MISC_FIELDS, encoding)
+    progress(f"Read {len(misc):,} miscellaneous records")
+    is_bgc = pl.col("DEMONO") == "08"
+    misc_keys = ["DEMONO", "DEMOCODE", "START"]
+    misc = (
+        misc.with_columns(
+            START=pl.when(is_bgc)
+            .then(pl.col("DEMOCODE").str.slice(1, 2).str.strip_chars_end(" "))
+            .otherwise(pl.lit("")),
+            TYPE=pl.when(is_bgc).then(pl.lit("C")).otherwise(pl.lit("")),
+            FMTNAME=pl.when(is_bgc).then(pl.lit("BGCFMT")).otherwise(pl.lit("")),
+        )
+        .unique(subset=misc_keys, keep="first", maintain_order=True)
+        .sort(misc_keys)
+    )
+
+    cisfmt = pl.concat([
+        occup.select(FORMAT_COLUMNS),
+        misc.filter(pl.col("FMTNAME") != "").select(FORMAT_COLUMNS),
+    ]).sort(["FMTNAME", "START"], maintain_order=True)
+    progress("Polars transformations completed")
+
+    datasets = (
+        ("bkctrl_occup", occup, {"START": 3, "LABEL": 25, "TYPE": 1, "FMTNAME": 8}),
+        ("bkctrl_misc", misc, {
+            **{name: width for name, (_, width) in MISC_FIELDS.items()},
+            "START": 10, "TYPE": 1, "FMTNAME": 6,
+        }),
+        ("bkctrl_cisfmt", cisfmt, {"START": 10, "TYPE": 1, "LABEL": 100, "FMTNAME": 30}),
+    )
+    config = {}
+    if os.environ.get("EIBKCTRL_SASPY_CFGNAME"):
+        config["cfgname"] = os.environ["EIBKCTRL_SASPY_CFGNAME"]
+    if os.environ.get("EIBKCTRL_SASPY_CFGFILE"):
+        config["cfgfile"] = os.environ["EIBKCTRL_SASPY_CFGFILE"]
+
+    output_path = str(output_dir).replace("'", "''")
+    progress(f"Connecting to SAS (output directory: {output_dir})")
+    with saspy.SASsession(**config) as sas:
+        progress("SAS session connected")
+        submit_sas(sas, f"libname bkctrl '{output_path}';")
+        for name, data, widths in datasets:
+            progress(f"Preparing {name} in SAS WORK ({len(data):,} rows)")
+            if data.is_empty():
+                lengths = " ".join(f"{col} ${width}" for col, width in widths.items())
+                submit_sas(sas, f"data work.{name}; length {lengths}; stop; run;")
+            else:
+                transfer = pd.DataFrame(data.to_dict(as_series=False), dtype=object)
+                result = sas.df2sd(transfer, table=name, libref="WORK", char_lengths=widths)
+                if result is None:
+                    raise RuntimeError(f"Could not transfer {name} to SAS:\n{sas.lastlog()}")
+                check_sas_log(sas.lastlog())
+        progress("Copying three datasets to the output directory")
+        submit_sas(sas, """
+            proc copy in=work out=bkctrl memtype=data;
+                select bkctrl_occup bkctrl_misc bkctrl_cisfmt;
+            run;
+        """)
+        for name, data, _ in datasets:
+            progress(f"Wrote {output_dir / (name + '.sas7bdat')} ({len(data):,} rows)")
+        progress("Completed")
+
+
+def submit_sas(sas, code):
+    check_sas_log(sas.submit(code, results="TEXT")["LOG"])
+
+
+def check_sas_log(log):
+    if re.search(r"^\s*ERROR(?:\s+\d+(?:-\d+)?)?\s*:", log, re.MULTILINE):
+        raise RuntimeError(log)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    extract_dir = Path("/host_pq/dwh/input/CIS")
+    yesterday = date.today() - timedelta(days=1)
+    suffix = yesterday.strftime("%Y%m%d")
+    parser.add_argument(
+        "occup", nargs="?", type=Path,
+        default=extract_dir / f"CIS_OCCUP_MAP_{suffix}",
+        help="Occupation text extract (default: yesterday's extract)",
+    )
+    parser.add_argument(
+        "misc", nargs="?", type=Path,
+        default=extract_dir / f"CIS_MSCD_MAP_{suffix}",
+        help="Miscellaneous text extract (default: yesterday's extract)",
+    )
+    parser.add_argument(
+        "output_dir",
+        nargs="?",
+        type=Path,
+        default=Path("/host_pq/dwh/control"),
+        help="Output directory (default: /host_pq/dwh/control)",
+    )
+    parser.add_argument("--encoding", default="utf-8", help="Input text encoding")
+    args = parser.parse_args()
+    convert(args.occup, args.misc, args.output_dir, args.encoding)
+
+
+if __name__ == "__main__":
+    main()
+
+
