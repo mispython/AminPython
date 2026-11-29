@@ -1,78 +1,23 @@
-import argparse
-import csv
-from pathlib import Path
+113      !                                                    ;
+114        %include '/stgsrcsys/host/holding/ADHOC_CONV.sas';
 
-SEPARATOR = "\x1d"
-EXCLUDED_BRANCHES = {101, 884}
+NOTE: The infile "cd /sas/python/virt_edw;source bin/activate;python /stgsrcsys/host/holding/pythonpas/done/EIDETBRH.py" is:
+      Pipe command="cd /sas/python/virt_edw;source bin/activate;python /stgsrcsys/host/holding/pythonpas/done/EIDETBRH.py"
 
-
-def load_branches(source):
-    branches = []
-    with source.open(encoding="utf-8-sig", newline="") as file:
-        reader = csv.DictReader(file)
-        required = {"BRANCH", "NAME", "STATUS"}
-        missing = required - set(reader.fieldnames or [])
-        if missing:
-            raise ValueError(f"Missing CSV columns: {', '.join(sorted(missing))}")
-
-        for row in reader:
-            status = (row["STATUS"] or "").strip()
-            if status == "C":
-                continue
-
-            try:
-                branch = int(row["BRANCH"])
-            except (TypeError, ValueError) as exc:
-                raise ValueError(f"Invalid BRANCH on CSV line {reader.line_num}") from exc
-
-            if branch in EXCLUDED_BRANCHES:
-                continue
-
-            name = (row["NAME"] or "").rstrip(" ")
-            if any(character in name for character in (SEPARATOR, "\r", "\n")):
-                raise ValueError(f"Invalid NAME on CSV line {reader.line_num}")
-
-            branches.append((branch, name))
-
-    return branches
-
-
-def write_record(file, *fields):
-    file.write(SEPARATOR.join(map(str, fields)) + SEPARATOR + "\n")
-
-
-def main():
-    parser = argparse.ArgumentParser(description="Generate the EIDETBRH feeds.")
-    parser.add_argument(
-        "--input", type=Path, default=Path("/host_pq/dwh/control/LKP_BRANCH")
-    )
-    parser.add_argument(
-        "--output-dir", type=Path, default=Path("/host_pq/dwh/detica")
-    )
-    args = parser.parse_args()
-
-    branches = load_branches(args.input)
-
-    # SAS concatenates PBB before PIBB, then sorts by branch.
-    rows = [
-        (branch, offset + branch, name, org_unit)
-        for offset, org_unit in ((0, "PBB"), (3000, "PIBB"))
-        for branch, name in branches
-    ]
-    rows.sort(key=lambda row: row[0])
-
-    args.output_dir.mkdir(parents=True, exist_ok=True)
-    branch_path = args.output_dir / "DETICA_BRCHCTR.txt"
-    cost_path = args.output_dir / "DETICA_COSTCTR.txt"
-
-    with (
-        branch_path.open("w", encoding="utf-8", newline="\n") as branch_file,
-        cost_path.open("w", encoding="utf-8", newline="\n") as cost_file,
-    ):
-        for branch, cost_centre, name, org_unit in rows:
-            write_record(branch_file, branch, cost_centre)
-            write_record(cost_file, cost_centre, name, " ", org_unit, " ")
-
-
-if __name__ == "__main__":
+Traceback (most recent call last):
+  File "/stgsrcsys/host/holding/pythonpas/done/EIDETBRH.py", line 78, in <module>
     main()
+  File "/stgsrcsys/host/holding/pythonpas/done/EIDETBRH.py", line 54, in main
+    branches = load_branches(args.input)
+  File "/stgsrcsys/host/holding/pythonpas/done/EIDETBRH.py", line 16, in load_branches
+    raise ValueError(f"Missing CSV columns: {', '.join(sorted(missing))}")
+ValueError: Missing CSV columns: BRANCH, NAME, STATUS
+NOTE: 8 records were read from the infile "cd /sas/python/virt_edw;source bin/activate;python 
+
+
+
+  	INFILE BRHFILE;
+  	INPUT @002 D_TRX_BRCHCODE   3.
+          @006 D_TRX_BRANCH    $3.
+          @050 STATUS   $1.
+          ;
