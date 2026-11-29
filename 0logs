@@ -1,8 +1,8 @@
 import argparse
+import csv
 from pathlib import Path
 
 
-SEPARATOR = "\x1d"
 EXCLUDED_BRANCHES = {101, 884}
 
 
@@ -22,8 +22,7 @@ def load_branches(source, encoding):
                 )
 
             # SAS @050 STATUS $1.
-            status = record[49:50].decode(encoding)
-            if status == "C":
+            if record[49:50].decode(encoding) == "C":
                 continue
 
             # SAS @002 BRANCH 3.
@@ -40,24 +39,13 @@ def load_branches(source, encoding):
 
             # SAS @012 NAME $30.
             name = record[11:41].decode(encoding).rstrip(" ")
-            if any(character in name for character in (SEPARATOR, "\r", "\n")):
-                raise ValueError(
-                    f"{source}: invalid character in branch name "
-                    f"on line {line_number}."
-                )
-
             branches.append((branch, name))
 
     return branches
 
 
-def write_record(output_file, *fields):
-    record = SEPARATOR.join(str(field) for field in fields)
-    output_file.write(record + SEPARATOR + "\n")
-
-
 def main():
-    parser = argparse.ArgumentParser(description="Generate the EIDETBRH feeds.")
+    parser = argparse.ArgumentParser(description="Generate the EIDETBRH CSV feeds.")
     parser.add_argument(
         "--input",
         type=Path,
@@ -73,7 +61,7 @@ def main():
 
     branches = load_branches(args.input, args.input_encoding)
 
-    # SAS concatenates PBB before PIBB, then sorts by branch.
+    # Match the SAS order: concatenate PBB and PIBB, then sort by branch.
     rows = [
         (branch, branch + offset, name, org_unit)
         for org_unit, offset in (("PBB", 0), ("PIBB", 3000))
@@ -82,17 +70,23 @@ def main():
     rows.sort(key=lambda row: row[0])
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    branch_path = args.output_dir / "DETICA_BRCHCTR.txt"
-    cost_path = args.output_dir / "DETICA_COSTCTR.txt"
+    branch_path = args.output_dir / "DETICA_BRCHCTR.csv"
+    cost_path = args.output_dir / "DETICA_COSTCTR.csv"
 
-    with branch_path.open("w", encoding="utf-8", newline="\n") as branch_file, \
-         cost_path.open("w", encoding="utf-8", newline="\n") as cost_file:
+    with branch_path.open("w", encoding="utf-8", newline="") as branch_file, \
+         cost_path.open("w", encoding="utf-8", newline="") as cost_file:
+        branch_writer = csv.writer(branch_file, lineterminator="\n")
+        cost_writer = csv.writer(cost_file, lineterminator="\n")
+
+        branch_writer.writerow(["BRANCH", "COSTCTR"])
+        cost_writer.writerow(["COSTCTR", "NAME", "BLANK_1", "ORGUNIT", "BLANK_2"])
+
         for branch, cost_centre, name, org_unit in rows:
-            write_record(branch_file, branch, cost_centre)
-            write_record(cost_file, cost_centre, name, " ", org_unit, " ")
+            branch_writer.writerow([branch, cost_centre])
+            cost_writer.writerow([cost_centre, name, "", org_unit, ""])
 
-    print(f"{branch_path}: {len(rows)} records")
-    print(f"{cost_path}: {len(rows)} records")
+    print(f"{branch_path}: {len(rows)} data records")
+    print(f"{cost_path}: {len(rows)} data records")
 
 
 if __name__ == "__main__":
