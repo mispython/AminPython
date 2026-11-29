@@ -1,90 +1,78 @@
-//EIDETBRH JOB SAS,MISEIS,CLASS=A,MSGCLASS=X,NOTIFY=&SYSUID             00010008
-/*JOBPARM S=S1M1                                                        00011014
-//DELETE   EXEC PGM=IEFBR14                                             00020000
-//DD1      DD DSN=SAP.AML.DETICA.BRCHCTR,                               00030011
-//            DISP=(MOD,DELETE,DELETE),UNIT=SYSDA,                      00040000
-//            SPACE=(CYL,0)                                             00050000
-//DD2      DD DSN=SAP.AML.DETICA.COSTCTR,                               00051011
-//            DISP=(MOD,DELETE,DELETE),UNIT=SYSDA,                      00052003
-//            SPACE=(CYL,0)                                             00053003
-//*                                                                     00060000
-//EIDETBRH EXEC SAS609                                                  00070009
-//BRHFILE  DD DSN=RBP2.B033.PBB.BRANCH,DISP=SHR                         00110012
+import argparse
+import csv
+from pathlib import Path
 
-USE /host_pq/dwh/control/LKP_BRANCH
+SEPARATOR = "\x1d"
+EXCLUDED_BRANCHES = {101, 884}
 
 
-//BRHCTR   DD DSN=SAP.AML.DETICA.BRCHCTR,                               00150011
-//            DISP=(NEW,CATLG,DELETE),                                  00160000
-//            DCB=(RECFM=FB,LRECL=320,BLKSIZE=0),                       00170000
-//            SPACE=(CYL,(50,50),RLSE),UNIT=(SYSDA,5)     
+def load_branches(source):
+    branches = []
+    with source.open(encoding="utf-8-sig", newline="") as file:
+        reader = csv.DictReader(file)
+        required = {"BRANCH", "NAME", "STATUS"}
+        missing = required - set(reader.fieldnames or [])
+        if missing:
+            raise ValueError(f"Missing CSV columns: {', '.join(sorted(missing))}")
 
-output as /host_pq/dwh/detica/DETICA_BRCHCTR
+        for row in reader:
+            status = (row["STATUS"] or "").strip()
+            if status == "C":
+                continue
+
+            try:
+                branch = int(row["BRANCH"])
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"Invalid BRANCH on CSV line {reader.line_num}") from exc
+
+            if branch in EXCLUDED_BRANCHES:
+                continue
+
+            name = (row["NAME"] or "").rstrip(" ")
+            if any(character in name for character in (SEPARATOR, "\r", "\n")):
+                raise ValueError(f"Invalid NAME on CSV line {reader.line_num}")
+
+            branches.append((branch, name))
+
+    return branches
 
 
+def write_record(file, *fields):
+    file.write(SEPARATOR.join(map(str, fields)) + SEPARATOR + "\n")
 
-              00180000
-//COSTCTR  DD DSN=SAP.AML.DETICA.COSTCTR,   
 
-output as /host_pq/dwh/detica/DETICA_COSTCTR
+def main():
+    parser = argparse.ArgumentParser(description="Generate the EIDETBRH feeds.")
+    parser.add_argument(
+        "--input", type=Path, default=Path("/host_pq/dwh/control/LKP_BRANCH")
+    )
+    parser.add_argument(
+        "--output-dir", type=Path, default=Path("/host_pq/dwh/detica")
+    )
+    args = parser.parse_args()
 
-                            00181011
-//            DISP=(NEW,CATLG,DELETE),                                  00182003
-//            DCB=(RECFM=FB,LRECL=320,BLKSIZE=0),                       00183003
-//            SPACE=(CYL,(50,50),RLSE),UNIT=(SYSDA,5)                   00184003
-//SASLIST  DD SYSOUT=(,)                                                00190000
-//SYSIN    DD *                                                         00200000
-DATA BRANCH;                                                            00210000
-   INFILE BRHFILE;                                                      00220000
-   INPUT @002 BRANCH   3.                                               00230000
-         @012 NAME   $30.                                               00240004
-         @050 STATUS  $1.                                               00240113
-         ;                                                              00241004
-   IF STATUS = 'C' OR BRANCH IN (101,884) THEN DELETE;                  00242013
-RUN;                                                                    00250000
-                                                                        00260000
-DATA PBB PIBB;                                                          00270000
-   SET BRANCH;                                                          00280000
-   FORMAT COSTCTR 4. ORGUNIT $4.;                                       00281004
-   COSTCTR=BRANCH;                                                      00282000
-   ORGUNIT='PBB';                                                       00283004
-   OUTPUT PBB;                                                          00290000
-   COSTCTR=SUM(3000,BRANCH);                                            00300000
-   ORGUNIT='PIBB';                                                      00301004
-   OUTPUT PIBB;                                                         00310000
-RUN;                                                                    00320000
-                                                                        00330000
-DATA BRHCOSTCTR;                                                        00340000
-   SET PBB PIBB;                                                        00350000
-RUN;                                                                    00360000
-DATA DUMMY;                                                             00361006
-  ORGUNIT = 'PBB'; COSTCTR = 999;                                       00362006
-RUN;                                                                    00363006
-PROC APPEND DATA=DUMMY BASE=BRCHCOSTCTR;RUN;                            00364006
-PROC SORT DATA=BRHCOSTCTR;BY BRANCH;RUN;                                00370000
- ************************************;                                  00371010
- * BRANCH_COST_CENTRE_LINK_YYYYMMDD *;                                  00372010
- ************************************;                                  00373010
-DATA _NULL_;                                                            00380001
-   SET BRHCOSTCTR;                                                      00390001
-   FILE BRHCTR;                                                         00400001
-   DELIM = '1D'X;                                                       00400107
-   PUT BRANCH       +(-1)DELIM+(-1)                                     00401007
-       COSTCTR      +(-1)DELIM+(-1)                                     00402007
-       ;                                                                00403006
-RUN;                                                                    00420001
-                                                                        00421010
- ************************;                                              00422010
- * COST_CENTRE_YYYYMMDD *;                                              00423010
- ************************;                                              00424010
-DATA _NULL_;                                                            00430004
-   SET BRHCOSTCTR;                                                      00440004
-   FILE COSTCTR;                                                        00450004
-   DELIM = '1D'X;                                                       00460007
-   PUT COSTCTR            +(-1)DELIM+(-1)                               00470007
-       NAME               +(-1)DELIM+(-1)                               00480007
-       ' '                +(-1)DELIM+(-1)                               00490007
-       ORGUNIT            +(-1)DELIM+(-1)                               00500007
-       ' '                +(-1)DELIM+(-1)                               00510007
-       ;                                                                00520007
-RUN;                                                                    00530007
+    branches = load_branches(args.input)
+
+    # SAS concatenates PBB before PIBB, then sorts by branch.
+    rows = [
+        (branch, offset + branch, name, org_unit)
+        for offset, org_unit in ((0, "PBB"), (3000, "PIBB"))
+        for branch, name in branches
+    ]
+    rows.sort(key=lambda row: row[0])
+
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    branch_path = args.output_dir / "DETICA_BRCHCTR.txt"
+    cost_path = args.output_dir / "DETICA_COSTCTR.txt"
+
+    with (
+        branch_path.open("w", encoding="utf-8", newline="\n") as branch_file,
+        cost_path.open("w", encoding="utf-8", newline="\n") as cost_file,
+    ):
+        for branch, cost_centre, name, org_unit in rows:
+            write_record(branch_file, branch, cost_centre)
+            write_record(cost_file, cost_centre, name, " ", org_unit, " ")
+
+
+if __name__ == "__main__":
+    main()
