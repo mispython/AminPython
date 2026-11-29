@@ -1,1 +1,9 @@
-/sas/python/virt_edw/bin/python -c 'import pyreadstat; print(pyreadstat.__version__); print(hasattr(pyreadstat, "write_sas7bdat"))'
+[sas_edw_dev@svdwh004 virt_edw]$ /sas/python/virt_edw/bin/python -c 'import pyreadstat; print(pyreadstat.__version__); print(hasattr(pyreadstat, "write_sas7bdat"))'
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "/sas/python/virt_edw/lib64/python3.9/site-packages/pyreadstat/__init__.py", line 18, in <module>
+    from .pyreadstat import read_sav, read_sas7bdat, read_xport, read_dta, read_por, read_sas7bcat
+  File "/sas/python/virt_edw/lib64/python3.9/site-packages/pyreadstat/pyreadstat.py", line 21, in <module>
+    from typing import TYPE_CHECKING, Any, Literal, TypeAlias, overload, Protocol #, Concatenate: see later
+ImportError: cannot import name 'TypeAlias' from 'typing' (/usr/lib64/python3.9/typing.py)
+[sas_edw_dev@svdwh004 virt_edw]$ 
