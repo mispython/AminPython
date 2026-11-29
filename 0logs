@@ -1,67 +1,99 @@
-LKP_BRANCH
+import argparse
+from pathlib import Path
 
 
-B001 PCS   BANK-ATMC                             C                              
-B002 JSS   JALAN SULTAN SULAIMAN            W    O                              
-B003 JRC   JALAN RAJA CHULAN                W    O                              
-B004 MLK   MELAKA                           M    O                              
-B005 IMO   IPOH MAIN OFFICE                 A    O                              
-B006 PPG   PULAU PINANG                     P    O                              
-B007 JBU   JOHOR BAHRU                      J    O                              
-B008 KTN   KUANTAN                          C    O                              
-B009 JYK   JALAN YANG KALSOM                A    O                              
-B010 ASR   ALOR SETAR                       K    O                              
-B011 GRN   GURUN                            K    O                              
-B012 PPH   PASIR PUTEH                      D    C                              
-B013 KBU   KOTA BAHRU                       D    O                              
-B014 TMH   TANAH MERAH                      D    O                              
-B015 KPG   KEPONG                           W    O                              
-B016 NLI   NILAI                            N    O                              
-B017 TPN   TAMPIN                           N    O                              
-B018 PJN   PJ NEW TOWN                      B    O                              
-B019 DUA   DAMASARA UTAMA                   B    O                              
-B020 TCL   TAMAN CHI LIUNG                  B    O                              
-B021 BPT   BATU PAHAT                       J    O                              
+SEPARATOR = "\x1d"
+EXCLUDED_BRANCHES = {101, 884}
 
 
+def load_branches(source, encoding):
+    branches = []
+
+    with source.open("rb") as input_file:
+        for line_number, raw_record in enumerate(input_file, start=1):
+            record = raw_record.rstrip(b"\r\n")
+            if not record.strip():
+                continue
+
+            if len(record) < 50:
+                raise ValueError(
+                    f"{source}: line {line_number} has {len(record)} bytes. "
+                    "Expected at least 50 bytes for STATUS."
+                )
+
+            # SAS @050 STATUS $1.
+            status = record[49:50].decode(encoding)
+            if status == "C":
+                continue
+
+            # SAS @002 BRANCH 3.
+            branch_field = record[1:4].strip()
+            if not branch_field.isdigit():
+                raise ValueError(
+                    f"{source}: invalid branch code {branch_field!r} "
+                    f"on line {line_number}."
+                )
+
+            branch = int(branch_field)
+            if branch in EXCLUDED_BRANCHES:
+                continue
+
+            # SAS @012 NAME $30.
+            name = record[11:41].decode(encoding).rstrip(" ")
+            if any(character in name for character in (SEPARATOR, "\r", "\n")):
+                raise ValueError(
+                    f"{source}: invalid character in branch name "
+                    f"on line {line_number}."
+                )
+
+            branches.append((branch, name))
+
+    return branches
 
 
-/host_pq/dwh/detica/DETICA_COSTCTR.txt
+def write_record(output_file, *fields):
+    record = SEPARATOR.join(str(field) for field in fields)
+    output_file.write(record + SEPARATOR + "\n")
 
 
-2JSS PBB 
-3002JSS PIBB 
-3JRC PBB 
-3003JRC PIBB 
-4MLK PBB 
-3004MLK PIBB 
-5IMO PBB 
-3005IMO PIBB 
-6PPG PBB 
-3006PPG PIBB 
-7JBU PBB 
-3007JBU PIBB 
-8KTN PBB 
+def main():
+    parser = argparse.ArgumentParser(description="Generate the EIDETBRH feeds.")
+    parser.add_argument(
+        "--input",
+        type=Path,
+        default=Path("/host_pq/dwh/control/LKP_BRANCH"),
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=Path("/host_pq/dwh/detica"),
+    )
+    parser.add_argument("--input-encoding", default="utf-8")
+    args = parser.parse_args()
+
+    branches = load_branches(args.input, args.input_encoding)
+
+    # SAS concatenates PBB before PIBB, then sorts by branch.
+    rows = [
+        (branch, branch + offset, name, org_unit)
+        for org_unit, offset in (("PBB", 0), ("PIBB", 3000))
+        for branch, name in branches
+    ]
+    rows.sort(key=lambda row: row[0])
+
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    branch_path = args.output_dir / "DETICA_BRCHCTR.txt"
+    cost_path = args.output_dir / "DETICA_COSTCTR.txt"
+
+    with branch_path.open("w", encoding="utf-8", newline="\n") as branch_file, \
+         cost_path.open("w", encoding="utf-8", newline="\n") as cost_file:
+        for branch, cost_centre, name, org_unit in rows:
+            write_record(branch_file, branch, cost_centre)
+            write_record(cost_file, cost_centre, name, " ", org_unit, " ")
+
+    print(f"{branch_path}: {len(rows)} records")
+    print(f"{cost_path}: {len(rows)} records")
 
 
-/host_pq/dwh/detica/DETICA_BRCHCTR.txt
-
-
-
-22
-23002
-33
-33003
-44
-43004
-55
-53005
-66
-63006
-77
-73007
-88
-83008
-99
-93009
-1010
+if __name__ == "__main__":
+    main()
