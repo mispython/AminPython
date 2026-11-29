@@ -1,4 +1,4 @@
-"""Build the EIIDFALE monthly holding files from the two enrichment extracts.""" 
+"""Build the EIIDFALE monthly holding files from the report-date enrichment extract."""
 
 import argparse
 import os
@@ -11,7 +11,7 @@ import polars as pl
 
 INPUT_DIR = Path("/sas/deposit/dwh/enrichment")
 OUTPUT_DIR = Path("/stgsrcsys/host/holding/pas")
-MEMBERS = ("enrh_dp_fd_cert_dday", "enrh_dp_fd_cert_d27")
+
 SOURCE_FIELDS = {
     "ACCT_NUM": "ACCTNO",
     "BRANCH_CD": "BRANCH",
@@ -42,30 +42,28 @@ BANDS = {
 }
 
 
-def read_certificates(input_dir):
+def read_certificates(input_dir, report_date):
     import pyreadstat
 
+    filename = f"enrh_dp_fd_cert_d{report_date:%d}.sas7bdat"
     files = {path.name.lower(): path for path in input_dir.iterdir() if path.is_file()}
-    extracts = []
-    for member in MEMBERS:
-        path = files.get(member + ".sas7bdat")
-        if path is None:
-            raise FileNotFoundError(input_dir / (member + ".sas7bdat"))
-        columns, metadata = pyreadstat.read_sas7bdat(
-            str(path), disable_datetime_conversion=True, output_format="dict"
-        )
-        columns = {name.upper(): values for name, values in columns.items()}
-        types = {name.upper(): kind for name, kind in metadata.readstat_variable_types.items()}
-        missing = SOURCE_FIELDS.keys() - columns.keys()
-        if missing:
-            raise ValueError(f"{path} is missing columns: {sorted(missing)}")
-        fields = {}
-        for source, target in SOURCE_FIELDS.items():
-            dtype = pl.String if types[source] == "string" else pl.Float64
-            series = pl.Series(target, columns[source], dtype=dtype)
-            fields[target] = series.fill_nan(None) if dtype == pl.Float64 else series
-        extracts.append(pl.DataFrame(fields))
-    return pl.concat(extracts)
+    path = files.get(filename)
+    if path is None:
+        raise FileNotFoundError(input_dir / filename)
+    columns, metadata = pyreadstat.read_sas7bdat(
+        str(path), disable_datetime_conversion=True, output_format="dict"
+    )
+    columns = {name.upper(): values for name, values in columns.items()}
+    types = {name.upper(): kind for name, kind in metadata.readstat_variable_types.items()}
+    missing = SOURCE_FIELDS.keys() - columns.keys()
+    if missing:
+        raise ValueError(f"{path} is missing columns: {sorted(missing)}")
+    fields = {}
+    for source, target in SOURCE_FIELDS.items():
+        dtype = pl.String if types[source] == "string" else pl.Float64
+        series = pl.Series(target, columns[source], dtype=dtype)
+        fields[target] = series.fill_nan(None) if dtype == pl.Float64 else series
+    return pl.DataFrame(fields)
 
 
 def sas_days(value):
@@ -232,11 +230,12 @@ def main():
     parser.add_argument("--sas-config", help="SASPy configuration name")
     args = parser.parse_args()
     report_date = args.report_date or (datetime.now().date() - timedelta(days=1))
-    reports = build_reports(read_certificates(args.input_dir), report_date)
+    reports = build_reports(read_certificates(args.input_dir, report_date), report_date)
     write_reports(reports, args.output_dir.resolve(), report_date, args.sas_config)
 
 
 if __name__ == "__main__":
     main()
+
 
 
