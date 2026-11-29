@@ -1,267 +1,96 @@
-"""Build the EIIDFALE monthly holding files from the report-date enrichment extract."""
-
 import argparse
-import os
-import re
-from datetime import date, datetime, timedelta
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
-import polars as pl
-
-INPUT_DIR = Path("/sas/deposit/dwh/enrichment")
-OUTPUT_DIR = Path("/stgsrcsys/host/holding/pas")
-LOG_DIR = Path("/host_pq/logs")
-
-SOURCE_FIELDS = {
-    "ACCT_NUM": "ACCTNO",
-    "BRANCH_CD": "BRANCH",
-    "CERT_NUM": "CDNO",
-    "MATURE_DT": "MATDATE",
-    "CURR_BAL": "CURBAL",
-    "OPEN_IND": "OPENIND",
-    "ACCOUNT_TYPE_CD": "ACCTTYPE",
-    "INT_PLAN": "INTPLAN",
-    "CUSTOMER_CD": "CUSTCD",
-    "LAST_MATURE_DT": "LAST_MATURE_DT",
-    "ORIG_DT": "ORIG_DT",
-}
-SAS_EPOCH = date(1960, 1, 1)
-BANDS = {
-    "B": (None, "2004-09-03"),
-    "A": ("2004-09-04", "2006-04-15"),
-    "N": ("2006-04-16", "2008-09-15"),
-    "Z": ("2008-09-16", "2009-03-15"),
-    "X": ("2009-03-16", "2010-03-18"),
-    "S": ("2010-03-19", "2010-06-15"),
-    "Y": ("2010-06-16", "2010-07-19"),
-    "K": ("2010-07-20", "2011-05-15"),
-    "L": ("2011-05-16", "2012-01-15"),
-    "M": ("2012-01-16", "2013-06-15"),
-    "O": ("2013-06-16", "2016-09-15"),
-    "P": ("2016-09-16", None),
-}
+SEPARATOR = "\x1d"
+EXCLUDED_BRANCHES = {101, 884}
 
 
-def read_certificates(input_dir, report_date):
-    import pyreadstat
+def load_branches(source, encoding):
+    branches = []
 
-    filename = f"enrh_dp_fd_cert_d{report_date:%d}.sas7bdat"
-    files = {path.name.lower(): path for path in input_dir.iterdir() if path.is_file()}
-    path = files.get(filename)
-    if path is None:
-        raise FileNotFoundError(input_dir / filename)
-    columns, metadata = pyreadstat.read_sas7bdat(
-        str(path), disable_datetime_conversion=True, output_format="dict"
-    )
-    columns = {name.upper(): values for name, values in columns.items()}
-    types = {name.upper(): kind for name, kind in metadata.readstat_variable_types.items()}
-    missing = SOURCE_FIELDS.keys() - columns.keys()
-    if missing:
-        raise ValueError(f"{path} is missing columns: {sorted(missing)}")
-    fields = {}
-    for source, target in SOURCE_FIELDS.items():
-        dtype = pl.String if types[source] == "string" else pl.Float64
-        series = pl.Series(target, columns[source], dtype=dtype)
-        fields[target] = series.fill_nan(None) if dtype == pl.Float64 else series
-    return pl.DataFrame(fields)
+    with source.open("rb") as file:
+        for line_number, raw_record in enumerate(file, start=1):
+            record = raw_record.rstrip(b"\r\n")
+            if not record.strip():
+                continue
 
+            if len(record) < 50:
+                raise ValueError(
+                    f"{source}: line {line_number} has {len(record)} bytes. "
+                    "Expected at least 50 bytes."
+                )
 
-def sas_days(value):
-    return (date.fromisoformat(value) - SAS_EPOCH).days
+            # SAS @050 STATUS $1.
+            if record[49:50].decode(encoding) == "C":
+                continue
 
+            # SAS @002 D_TRX_BRCHCODE 3.
+            branch_field = record[1:4].decode(encoding).strip()
+            if not branch_field.isascii() or not branch_field.isdecimal():
+                raise ValueError(
+                    f"{source}: invalid branch code {branch_field!r} "
+                    f"on line {line_number}."
+                )
 
-def summarize(rows, keys, report_date, include_missing=False):
-    detail_keys = keys + ["MATDATE", "ACCTNO", "CUSTCD"]
-    counts = (
-        rows.select(keys + ["ACCTNO"])
-        .drop_nulls(keys)
-        .unique()
-        .group_by(keys)
-        .agg(pl.len().alias("FDINO"))
-    )
-    detail = rows if include_missing else rows.drop_nulls(detail_keys)
-    balances = detail.group_by(detail_keys).agg(
-        pl.len().alias("FDINO2"), pl.col("CURBAL").sum().alias("FDI")
-    )
-    return (
-        counts.join(balances, on=keys, how="full", coalesce=True, validate="1:m")
-        .with_columns(pl.lit((report_date - SAS_EPOCH).days).alias("REPTDATE"))
-        .sort(detail_keys)
-        .select(keys + ["FDINO", "MATDATE", "ACCTNO", "CUSTCD", "FDINO2", "FDI", "REPTDATE"])
-    )
+            branch = int(branch_field)
+            if branch in EXCLUDED_BRANCHES:
+                continue
+
+            # SAS @006 D_TRX_BRANCH $3.
+            name = record[5:8].decode(encoding).rstrip(" ")
+            if any(character in name for character in (SEPARATOR, "\r", "\n")):
+                raise ValueError(
+                    f"{source}: invalid D_TRX_BRANCH on line {line_number}."
+                )
+
+            branches.append((branch, name))
+
+    return branches
 
 
-def build_reports(certificates, report_date):
-    text_columns = [
-        pl.col(name).str.strip_chars_end().replace("", None)
-        for name, dtype in certificates.schema.items()
-        if dtype == pl.String
-    ]
-    rows = (
-        certificates.with_columns(text_columns)
-        .filter(pl.col("OPENIND").is_in(["D", "O"]))
-        .with_columns(pl.col("ACCTTYPE", "INTPLAN", "CURBAL").cast(pl.Float64))
-    )
-    last = pl.col("LAST_MATURE_DT").cast(pl.Float64)
-    orig = pl.col("ORIG_DT").cast(pl.Float64)
-    rows = rows.with_columns(
-        (pl.col("MATDATE").cast(pl.Float64) / 86400).floor().alias("MATDATE"),
-        (
-            pl.coalesce(
-                pl.when(last != 0).then(last),
-                pl.when(orig != 0).then(orig),
-            ) / 86400
-        ).floor().alias("LMATDT"),
-    )
-
-    account_type = pl.col("ACCTTYPE")
-    special = account_type.is_in([316.0, 393.0]).fill_null(False)
-    odd_days = pl.col("INTPLAN").is_between(272, 283).fill_null(False)
-    main = rows.filter(~account_type.is_in([315.0, 394.0, 316.0, 393.0]).fill_null(False))
-    groups = {
-        "W": rows.filter(account_type == 315),
-        "V": rows.filter(account_type == 394),
-        "G": rows.filter(special & ~odd_days),
-        "H": rows.filter(special & odd_days),
-    }
-    rn = pl.lit("O")
-    maturity = pl.col("LMATDT")
-    for code, (start, end) in BANDS.items():
-        eligible = maturity.is_not_null() & (maturity != 0)
-        if start is not None:
-            eligible &= maturity >= sas_days(start)
-        if end is not None:
-            eligible &= maturity <= sas_days(end)
-        rn = pl.when(eligible).then(pl.lit(code)).otherwise(rn)
-        if code in ("O", "P"):
-            eligible &= (account_type != 398).fill_null(True)
-        groups[code] = main.filter(eligible)
-
-    keys = ["BRANCH", "INTPLAN"]
-    reports = {
-        f"DYIBU{code}": summarize(group, keys, report_date, include_missing=(code == "G"))
-        for code, group in groups.items()
-    }
-    reports["DYIBUF"] = summarize(main.with_columns(rn.alias("RN")), ["RN"] + keys, report_date)
-    return reports
-
-
-def sas_path(path):
-    return "'" + str(path).replace("'", "''") + "'"
-
-
-def submit(sas, code):
-    log = sas.submit(code, results="text")["LOG"]
-    if re.search(r"(?im)^\s*ERROR(?:\s+\d+(?:-\d+)?)?\s*:", log):
-        raise RuntimeError(log)
-
-
-def stage_member(sas, frame, member, csv_path, report_date):
-    lengths = []
-    inputs = []
-    for name, dtype in frame.schema.items():
-        if dtype == pl.String:
-            width = 1 if name == "RN" else 1024
-            if (frame[name].str.len_bytes().max() or 0) > width:
-                raise ValueError(f"{member}.{name} exceeds {width} UTF-8 bytes")
-            lengths.append(f"{name} ${width}")
-            inputs.append(f"{name} :${width}.")
-        else:
-            lengths.append(f"{name} 8")
-            inputs.append(f"{name} :best32.")
-    frame.write_csv(csv_path)
-    history = ""
-    if report_date.day != 1 and sas.exist(member, "holding"):
-        sas_date = (report_date - SAS_EPOCH).days
-        history = f"holding.{member}(where=(REPTDATE ne {sas_date})) "
-    submit(sas, f"""
-data work.today;
-    length {' '.join(lengths)};
-    informat {' '.join(f'{name} best32.' for name, dtype in frame.schema.items() if dtype != pl.String)};
-    format MATDATE REPTDATE yymmddn8.;
-    infile {sas_path(csv_path)} dsd dlm=',' firstobs=2 truncover
-        lrecl=1048576 encoding='utf-8';
-    input {' '.join(inputs)};
-    if _error_ then put 'ERROR: Invalid staging row in {member}';
-run;
-data staging.{member};
-    length {' '.join(lengths)};
-    format MATDATE REPTDATE yymmddn8.;
-    set {history}work.today;
-run;
-""")
-
-
-def write_reports(reports, output_dir, report_date, cfgname, progress):
-    import fcntl
-    import saspy
-
-    with (output_dir / ".eiidfale.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        with TemporaryDirectory(prefix=".eiidfale-", dir=output_dir) as temporary:
-            stage = Path(temporary)
-            config = {"cfgname": cfgname} if cfgname else {}
-            sas = saspy.SASsession(results="text", **config)
-            try:
-                submit(sas, f"""
-libname holding {sas_path(output_dir)};
-libname staging {sas_path(stage)};
-""")
-                members = []
-                for index, (name, frame) in enumerate(sorted(reports.items()), start=1):
-                    member = f"{name.lower()}{report_date:%m}"
-                    stage_member(sas, frame, member, stage / f"{member}.csv", report_date)
-                    members.append(f"{member}.sas7bdat")
-                    progress(45 + (45 * index // len(reports)), f"Staged {index}/{len(reports)} {member}")
-                for filename in members:
-                    if not (stage / filename).is_file():
-                        raise FileNotFoundError(stage / filename)
-            finally:
-                sas.endsas()
-            progress(95, "Publishing SAS datasets")
-            for filename in members:
-                os.replace(stage / filename, output_dir / filename)
-                print(output_dir / filename)
+def write_record(file, *fields):
+    file.write(SEPARATOR.join(str(field) for field in fields))
+    file.write(SEPARATOR + "\n")
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input-dir", type=Path, default=INPUT_DIR)
-    parser.add_argument("--output-dir", type=Path, default=OUTPUT_DIR)
-    parser.add_argument("--report-date", type=date.fromisoformat, help="Override YYYY-MM-DD")
-    parser.add_argument("--sas-config", help="SASPy configuration name")
-    parser.add_argument("--log-dir", type=Path, default=LOG_DIR)
+    parser = argparse.ArgumentParser(description="Generate the EIDETBRH feeds.")
+    parser.add_argument(
+        "--input",
+        type=Path,
+        default=Path("/host_pq/dwh/control/LKP_BRANCH"),
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=Path("/host_pq/dwh/detica"),
+    )
+    parser.add_argument("--input-encoding", default="utf-8")
     args = parser.parse_args()
-    report_date = args.report_date or (datetime.now().date() - timedelta(days=1))
-    args.log_dir.mkdir(parents=True, exist_ok=True)
-    started = datetime.now()
-    log_path = args.log_dir / f"eiidfale_{report_date:%Y%m%d}_{started:%Y%m%dT%H%M%S%f}_{os.getpid()}.log"
-    with log_path.open("x", encoding="utf-8", buffering=1) as log:
-        percent = 0
 
-        def progress(value, message):
-            nonlocal percent
-            percent = value
-            print(f"{datetime.now().isoformat(timespec='seconds')} {value:3d}% {message}", file=log)
+    branches = load_branches(args.input, args.input_encoding)
 
-        print(f"Progress log: {log_path}", flush=True)
-        try:
-            progress(0, f"START report_date={report_date}")
-            certificates = read_certificates(args.input_dir, report_date)
-            progress(20, f"Read D{report_date:%d} with {certificates.height} source rows")
-            reports = build_reports(certificates, report_date)
-            progress(45, f"Calculated {len(reports)} reports")
-            write_reports(reports, args.output_dir.resolve(), report_date, args.sas_config, progress)
-            progress(100, f"COMPLETE Published {len(reports)} SAS datasets")
-        except Exception as exc:
-            progress(percent, f"FAILED {type(exc).__name__}")
-            raise
+    # Match the SAS order: concatenate PBB and PIBB, then sort by branch.
+    rows = [
+        (branch, branch + offset, name, org_unit)
+        for org_unit, offset in (("PBB", 0), ("PIBB", 3000))
+        for branch, name in branches
+    ]
+    rows.sort(key=lambda row: row[0])
+
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    branch_path = args.output_dir / "DETICA_BRCHCTR.txt"
+    cost_path = args.output_dir / "DETICA_COSTCTR.txt"
+
+    with branch_path.open("w", encoding="utf-8", newline="\n") as branch_file, \
+         cost_path.open("w", encoding="utf-8", newline="\n") as cost_file:
+        for branch, cost_centre, name, org_unit in rows:
+            write_record(branch_file, branch, cost_centre)
+            write_record(cost_file, cost_centre, name, " ", org_unit, " ")
+
+    print(f"{branch_path}: {len(rows)} records")
+    print(f"{cost_path}: {len(rows)} records")
 
 
 if __name__ == "__main__":
     main()
-
-
-
-
