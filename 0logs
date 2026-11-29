@@ -1,2 +1,140 @@
-/host_pq/dwh/input/CIS/CIS_OCCUP_MAP_20261128
-/host_pq/dwh/input/CIS/CIS_OCCUP_MAP_20261104
+"""Write EIBKCTRL control data sets through SASPy."""
+import argparse
+import os
+import re
+from datetime import date, timedelta
+from pathlib import Path
+
+import pandas as pd
+import saspy
+
+OCCUP_FIELDS = {"START": (11, 3), "LABEL": (15, 25)}
+MISC_FIELDS = {
+    "DEMONO": (5, 2),
+    "DEMOCODE": (8, 10),
+    "ENTRYDATE": (19, 7),
+    "EFFECTDATE": (27, 13),
+    "DELIND": (41, 1),
+    "LABEL": (43, 20),
+}
+FORMAT_COLUMNS = ["START", "TYPE", "LABEL", "FMTNAME"]
+
+
+def read_fixed_width(path, fields, encoding):
+    rows = []
+    with path.open("rb") as source:
+        for line_number, raw_line in enumerate(source, start=1):
+            record = raw_line.removesuffix(b"\n").removesuffix(b"\r")
+            try:
+                rows.append({
+                    name: record[column - 1:column - 1 + width]
+                    .decode(encoding)
+                    .rstrip(" ")
+                    for name, (column, width) in fields.items()
+                })
+            except UnicodeDecodeError as error:
+                raise ValueError(
+                    f"{path}, line {line_number}: cannot decode fixed-width "
+                    f"fields using {encoding}"
+                ) from error
+    return pd.DataFrame(rows, columns=list(fields), dtype=object)
+
+
+def convert(occup_path, misc_path, output_dir, encoding):
+    occup = read_fixed_width(occup_path, OCCUP_FIELDS, encoding)
+    occup["TYPE"] = "C"
+    occup["FMTNAME"] = "OCCUPFMT"
+    occup = occup.drop_duplicates("START").sort_values("START")
+
+    misc = read_fixed_width(misc_path, MISC_FIELDS, encoding)
+    is_bgc = misc["DEMONO"].eq("08")
+    misc["START"] = ""
+    misc["TYPE"] = ""
+    misc["FMTNAME"] = ""
+    # SAS SUBSTR takes positions 2 and 3 of the padded DEMOCODE.
+    misc.loc[is_bgc, "START"] = misc.loc[is_bgc, "DEMOCODE"].str.ljust(10).str[1:3].str.rstrip(" ")
+    misc.loc[is_bgc, "TYPE"] = "C"
+    misc.loc[is_bgc, "FMTNAME"] = "BGCFMT"
+    misc_keys = ["DEMONO", "DEMOCODE", "START"]
+    misc = misc.drop_duplicates(misc_keys).sort_values(misc_keys)
+
+    cisfmt = pd.concat(
+        [occup[FORMAT_COLUMNS], misc.loc[misc["FMTNAME"].ne(""), FORMAT_COLUMNS]],
+        ignore_index=True,
+    ).sort_values(["FMTNAME", "START"], kind="stable")
+
+    datasets = (
+        ("bkctrl_occup", occup, {"START": 3, "LABEL": 25, "TYPE": 1, "FMTNAME": 8}),
+        ("bkctrl_misc", misc, {
+            **{name: width for name, (_, width) in MISC_FIELDS.items()},
+            "START": 10, "TYPE": 1, "FMTNAME": 6,
+        }),
+        ("bkctrl_cisfmt", cisfmt, {"START": 10, "TYPE": 1, "LABEL": 100, "FMTNAME": 30}),
+    )
+    config = {}
+    if os.environ.get("EIBKCTRL_SASPY_CFGNAME"):
+        config["cfgname"] = os.environ["EIBKCTRL_SASPY_CFGNAME"]
+    if os.environ.get("EIBKCTRL_SASPY_CFGFILE"):
+        config["cfgfile"] = os.environ["EIBKCTRL_SASPY_CFGFILE"]
+
+    output_path = str(output_dir).replace("'", "''")
+    with saspy.SASsession(**config) as sas:
+        submit_sas(sas, f"libname bkctrl '{output_path}';")
+        for name, data, widths in datasets:
+            if data.empty:
+                lengths = " ".join(f"{col} ${width}" for col, width in widths.items())
+                submit_sas(sas, f"data work.{name}; length {lengths}; stop; run;")
+            else:
+                result = sas.df2sd(data, table=name, libref="WORK", char_lengths=widths)
+                if result is None:
+                    raise RuntimeError(f"Could not transfer {name} to SAS:\n{sas.lastlog()}")
+                check_sas_log(sas.lastlog())
+        submit_sas(sas, """
+            proc copy in=work out=bkctrl memtype=data;
+                select bkctrl_occup bkctrl_misc bkctrl_cisfmt;
+            run;
+        """)
+        for name, data, _ in datasets:
+            print(f"{output_dir / (name + '.sas7bdat')} ({len(data):,} rows)")
+
+
+def submit_sas(sas, code):
+    check_sas_log(sas.submit(code, results="TEXT")["LOG"])
+
+
+def check_sas_log(log):
+    if re.search(r"^\s*ERROR(?:\s+\d+(?:-\d+)?)?\s*:", log, re.MULTILINE):
+        raise RuntimeError(log)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    extract_dir = Path("/host_pq/dwh/input/CIS")
+    yesterday = date.today() - timedelta(days=1)
+    suffix = yesterday.strftime("%Y%m%d")
+    parser.add_argument(
+        "occup", nargs="?", type=Path,
+        default=extract_dir / f"CIS_OCCUP_MAP_{suffix}",
+        help="Occupation text extract (default: yesterday's extract)",
+    )
+    parser.add_argument(
+        "misc", nargs="?", type=Path,
+        default=extract_dir / f"CIS_MSCD_MAP_{suffix}",
+        help="Miscellaneous text extract (default: yesterday's extract)",
+    )
+    parser.add_argument(
+        "output_dir",
+        nargs="?",
+        type=Path,
+        default=Path("/host_pq/dwh/control"),
+        help="Output directory (default: /host_pq/dwh/control)",
+    )
+    parser.add_argument("--encoding", default="utf-8", help="Input text encoding")
+    args = parser.parse_args()
+    convert(args.occup, args.misc, args.output_dir, args.encoding)
+
+
+if __name__ == "__main__":
+    main()
+
+
