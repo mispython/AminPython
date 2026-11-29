@@ -1,10 +1,242 @@
-/*//DEPO2X    DD DSN=SAP.PIBB.MNIFD.DAILY(0),DISP=SHR*/
-/*USE DEPO2 AND DEPO2X : ENRH_DP_FD_CERT_Ddd*/
-DATA DEPO2;
-/*DATA DEPO2;*/
-	set a2.enrh_dp_fd_cert_d27;
-	ACCTNO=ACCT_NUM;  BRANCH=BRANCH_CD;
-	CDNO=CERT_NUM;
-	MATDATE = DATEPART(MATURE_DT);
+"""Build the EIIDFALE monthly holding files from the two enrichment extracts."""
 
-   FORMAT MATDATE YYMMDDN8.;
+import argparse
+import os
+import re
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import polars as pl
+
+INPUT_DIR = Path("/sas/deposit/dwh/enrichment")
+OUTPUT_DIR = Path("/stgsrcsys/host/holding/pas")
+MEMBERS = ("enrh_dp_fd_cert_dday", "enrh_dp_fd_cert_d27")
+SOURCE_FIELDS = {
+    "ACCT_NUM": "ACCTNO",
+    "BRANCH_CD": "BRANCH",
+    "CERT_NUM": "CDNO",
+    "MATURE_DT": "MATDATE",
+    "CURR_BAL": "CURBAL",
+    "OPEN_IND": "OPENIND",
+    "ACCOUNT_TYPE_CD": "ACCTTYPE",
+    "INT_PLAN": "INTPLAN",
+    "CUSTOMER_CD": "CUSTCD",
+    "LAST_MATURE_DT": "LAST_MATURE_DT",
+    "ORIG_DT": "ORIG_DT",
+}
+SAS_EPOCH = date(1960, 1, 1)
+BANDS = {
+    "B": (None, "2004-09-03"),
+    "A": ("2004-09-04", "2006-04-15"),
+    "N": ("2006-04-16", "2008-09-15"),
+    "Z": ("2008-09-16", "2009-03-15"),
+    "X": ("2009-03-16", "2010-03-18"),
+    "S": ("2010-03-19", "2010-06-15"),
+    "Y": ("2010-06-16", "2010-07-19"),
+    "K": ("2010-07-20", "2011-05-15"),
+    "L": ("2011-05-16", "2012-01-15"),
+    "M": ("2012-01-16", "2013-06-15"),
+    "O": ("2013-06-16", "2016-09-15"),
+    "P": ("2016-09-16", None),
+}
+
+
+def read_certificates(input_dir):
+    import pyreadstat
+
+    files = {path.name.lower(): path for path in input_dir.iterdir() if path.is_file()}
+    extracts = []
+    for member in MEMBERS:
+        path = files.get(member + ".sas7bdat")
+        if path is None:
+            raise FileNotFoundError(input_dir / (member + ".sas7bdat"))
+        columns, metadata = pyreadstat.read_sas7bdat(
+            str(path), disable_datetime_conversion=True, output_format="dict"
+        )
+        columns = {name.upper(): values for name, values in columns.items()}
+        types = {name.upper(): kind for name, kind in metadata.readstat_variable_types.items()}
+        missing = SOURCE_FIELDS.keys() - columns.keys()
+        if missing:
+            raise ValueError(f"{path} is missing columns: {sorted(missing)}")
+        fields = {}
+        for source, target in SOURCE_FIELDS.items():
+            dtype = pl.String if types[source] == "string" else pl.Float64
+            series = pl.Series(target, columns[source], dtype=dtype)
+            fields[target] = series.fill_nan(None) if dtype == pl.Float64 else series
+        extracts.append(pl.DataFrame(fields))
+    return pl.concat(extracts)
+
+
+def sas_days(value):
+    return (date.fromisoformat(value) - SAS_EPOCH).days
+
+
+def summarize(rows, keys, report_date, include_missing=False):
+    detail_keys = keys + ["MATDATE", "ACCTNO", "CUSTCD"]
+    counts = (
+        rows.select(keys + ["ACCTNO"])
+        .drop_nulls(keys)
+        .unique()
+        .group_by(keys)
+        .agg(pl.len().alias("FDINO"))
+    )
+    detail = rows if include_missing else rows.drop_nulls(detail_keys)
+    balances = detail.group_by(detail_keys).agg(
+        pl.len().alias("FDINO2"), pl.col("CURBAL").sum().alias("FDI")
+    )
+    return (
+        counts.join(balances, on=keys, how="full", coalesce=True, validate="1:m")
+        .with_columns(pl.lit((report_date - SAS_EPOCH).days).alias("REPTDATE"))
+        .sort(detail_keys)
+        .select(keys + ["FDINO", "MATDATE", "ACCTNO", "CUSTCD", "FDINO2", "FDI", "REPTDATE"])
+    )
+
+
+def build_reports(certificates, report_date):
+    text_columns = [
+        pl.col(name).str.strip_chars_end().replace("", None)
+        for name, dtype in certificates.schema.items()
+        if dtype == pl.String
+    ]
+    rows = (
+        certificates.with_columns(text_columns)
+        .filter(pl.col("OPENIND").is_in(["D", "O"]))
+        .with_columns(pl.col("ACCTTYPE", "INTPLAN", "CURBAL").cast(pl.Float64))
+    )
+    last = pl.col("LAST_MATURE_DT").cast(pl.Float64)
+    orig = pl.col("ORIG_DT").cast(pl.Float64)
+    rows = rows.with_columns(
+        (pl.col("MATDATE").cast(pl.Float64) / 86400).floor().alias("MATDATE"),
+        (
+            pl.coalesce(
+                pl.when(last != 0).then(last),
+                pl.when(orig != 0).then(orig),
+            ) / 86400
+        ).floor().alias("LMATDT"),
+    )
+
+    account_type = pl.col("ACCTTYPE")
+    special = account_type.is_in([316.0, 393.0]).fill_null(False)
+    odd_days = pl.col("INTPLAN").is_between(272, 283).fill_null(False)
+    main = rows.filter(~account_type.is_in([315.0, 394.0, 316.0, 393.0]).fill_null(False))
+    groups = {
+        "W": rows.filter(account_type == 315),
+        "V": rows.filter(account_type == 394),
+        "G": rows.filter(special & ~odd_days),
+        "H": rows.filter(special & odd_days),
+    }
+    rn = pl.lit("O")
+    maturity = pl.col("LMATDT")
+    for code, (start, end) in BANDS.items():
+        eligible = maturity.is_not_null() & (maturity != 0)
+        if start is not None:
+            eligible &= maturity >= sas_days(start)
+        if end is not None:
+            eligible &= maturity <= sas_days(end)
+        rn = pl.when(eligible).then(pl.lit(code)).otherwise(rn)
+        if code in ("O", "P"):
+            eligible &= (account_type != 398).fill_null(True)
+        groups[code] = main.filter(eligible)
+
+    keys = ["BRANCH", "INTPLAN"]
+    reports = {
+        f"DYIBU{code}": summarize(group, keys, report_date, include_missing=(code == "G"))
+        for code, group in groups.items()
+    }
+    reports["DYIBUF"] = summarize(main.with_columns(rn.alias("RN")), ["RN"] + keys, report_date)
+    return reports
+
+
+def sas_path(path):
+    return "'" + str(path).replace("'", "''") + "'"
+
+
+def submit(sas, code):
+    log = sas.submit(code, results="text")["LOG"]
+    if re.search(r"(?im)^\s*ERROR(?:\s+\d+(?:-\d+)?)?\s*:", log):
+        raise RuntimeError(log)
+
+
+def stage_member(sas, frame, member, csv_path, report_date):
+    lengths = []
+    inputs = []
+    for name, dtype in frame.schema.items():
+        if dtype == pl.String:
+            width = 1 if name == "RN" else 1024
+            if (frame[name].str.len_bytes().max() or 0) > width:
+                raise ValueError(f"{member}.{name} exceeds {width} UTF-8 bytes")
+            lengths.append(f"{name} ${width}")
+            inputs.append(f"{name} :${width}.")
+        else:
+            lengths.append(f"{name} 8")
+            inputs.append(f"{name} :best32.")
+    frame.write_csv(csv_path)
+    history = ""
+    if report_date.day != 1 and sas.exist(member, "holding"):
+        sas_date = (report_date - SAS_EPOCH).days
+        history = f"holding.{member}(where=(REPTDATE ne {sas_date})) "
+    submit(sas, f"""
+data work.today;
+    length {' '.join(lengths)};
+    informat {' '.join(f'{name} best32.' for name, dtype in frame.schema.items() if dtype != pl.String)};
+    format MATDATE REPTDATE yymmddn8.;
+    infile {sas_path(csv_path)} dsd dlm=',' firstobs=2 truncover
+        lrecl=1048576 encoding='utf-8';
+    input {' '.join(inputs)};
+    if _error_ then put 'ERROR: Invalid staging row in {member}';
+run;
+data staging.{member};
+    length {' '.join(lengths)};
+    format MATDATE REPTDATE yymmddn8.;
+    set {history}work.today;
+run;
+""")
+
+
+def write_reports(reports, output_dir, report_date, cfgname):
+    import fcntl
+    import saspy
+
+    with (output_dir / ".eiidfale.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        with TemporaryDirectory(prefix=".eiidfale-", dir=output_dir) as temporary:
+            stage = Path(temporary)
+            config = {"cfgname": cfgname} if cfgname else {}
+            sas = saspy.SASsession(results="text", **config)
+            try:
+                submit(sas, f"""
+libname holding {sas_path(output_dir)};
+libname staging {sas_path(stage)};
+""")
+                members = []
+                for name, frame in sorted(reports.items()):
+                    member = f"{name.lower()}{report_date:%m}"
+                    stage_member(sas, frame, member, stage / f"{member}.csv", report_date)
+                    members.append(f"{member}.sas7bdat")
+                for filename in members:
+                    if not (stage / filename).is_file():
+                        raise FileNotFoundError(stage / filename)
+            finally:
+                sas.endsas()
+            for filename in members:
+                os.replace(stage / filename, output_dir / filename)
+                print(output_dir / filename)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input-dir", type=Path, default=INPUT_DIR)
+    parser.add_argument("--output-dir", type=Path, default=OUTPUT_DIR)
+    parser.add_argument("--report-date", type=date.fromisoformat, help="Override YYYY-MM-DD")
+    parser.add_argument("--sas-config", help="SASPy configuration name")
+    args = parser.parse_args()
+    report_date = args.report_date or (datetime.now().date() - timedelta(days=1))
+    reports = build_reports(read_certificates(args.input_dir), report_date)
+    write_reports(reports, args.output_dir.resolve(), report_date, args.sas_config)
+
+
+if __name__ == "__main__":
+    main()
+
+
