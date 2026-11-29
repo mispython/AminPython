@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Test copy of EIBDFDHQ conversion; DRR SFTP upload is disabled.
+"""Production EIBDFDHQ report conversion and DRR SFTP delivery.
 
-Requires:
-    pip install polars pyreadstat
+Requires polars, pyreadstat, and the site's psftp executable.
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import subprocess
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -16,7 +16,11 @@ import polars as pl
 import pyreadstat
 
 
-DEFAULT_OUTPUT_DIR = Path("/stgsrcsys/host/uat")
+DEFAULT_OUTPUT_DIR = Path("/dwh/ftp/drr")
+DRR_CONTROL = Path("/sasdata/dwh/control/ctl_dwh_sftp_info.sas7bdat")
+DRR_BATCH = Path("/sasdata/dwh/logs/EIBDFDHQ.txt")
+DRR_LOG = Path("/sasdata/dwh/logs/EIBDFDHQ_LOG.txt")
+DRR_REMOTE_DIR = "/TD/CORPORATE"
 DEPO_SOURCE_DIRS = {
     "fd": Path("/dwh/dpd_fd"),
     "ifd": Path("/dwh/idpd_fd"),
@@ -36,10 +40,8 @@ OUTPUT_HEADERS = [
 
 
 def read_sas(path: Path) -> pl.DataFrame:
-    # Polars does not expose read_sas in the installed runtime. pyreadstat
-    # decodes SAS7BDAT; convert immediately to Polars for all processing.
-    # SAS files may use a legacy host encoding; let ReadStat detect it from
-    # the dataset metadata instead of forcing UTF-8.
+    # pyreadstat reads SAS7BDAT in this runtime; Polars handles all processing.
+    # Do not force an encoding: input datasets may use a legacy host encoding.
     frame, _metadata = pyreadstat.read_sas7bdat(str(path))
     frame.columns = [str(column).upper() for column in frame.columns]
     return pl.from_pandas(frame, include_index=False)
@@ -47,12 +49,11 @@ def read_sas(path: Path) -> pl.DataFrame:
 
 def require_file(path: Path) -> Path:
     if not path.is_file():
-        raise FileNotFoundError(f"Required SAS7BDAT input not found: {path}")
+        raise FileNotFoundError(f"Required file not found: {path}")
     return path
 
 
 def find_sas_member(directory: Path, member: str) -> Path:
-    """Resolve a SAS library member exported with common physical extensions."""
     member = member.lower()
     candidates = [
         directory / f"{member}.sas7bdat",
@@ -63,11 +64,8 @@ def find_sas_member(directory: Path, member: str) -> Path:
     for candidate in candidates:
         if candidate.is_file():
             return candidate
-    attempted = "\n  ".join(str(candidate) for candidate in candidates)
-    raise FileNotFoundError(
-        f"SAS library member {member} was not found. Checked:\n  {attempted}\n"
-        "Confirm the library path and the member's physical file name/extension."
-    )
+    tried = "\n  ".join(str(path) for path in candidates)
+    raise FileNotFoundError(f"SAS member {member} not found. Checked:\n  {tried}")
 
 
 def require_columns(frame: pl.DataFrame, columns: list[str], source: str) -> None:
@@ -93,19 +91,62 @@ def write_report(frame: pl.DataFrame, path: Path, title: str) -> None:
         writer = csv.writer(handle, lineterminator="\n")
         writer.writerow(OUTPUT_HEADERS)
         for row in frame.select(OUTPUT_COLUMNS).iter_rows():
-            writer.writerow(format_value(value, column) for column, value in zip(OUTPUT_COLUMNS, row))
+            writer.writerow(
+                format_value(value, column)
+                for column, value in zip(OUTPUT_COLUMNS, row)
+            )
+
+
+def clean_control_value(value: object) -> str:
+    return "" if value is None else "".join(str(value).split())
+
+
+def upload_to_drr(files: list[tuple[Path, str]]) -> None:
+    for local_path, _remote_name in files:
+        require_file(local_path)
+    require_file(DRR_CONTROL)
+
+    control = read_sas(DRR_CONTROL)
+    require_columns(control, ["HOST_DESC", "SFTP_PW", "SFTP_ID", "HOST_IP"], "DRR SFTP control")
+    rows = control.filter(
+        pl.col("HOST_DESC").cast(pl.String).fill_null("").str.contains(
+            "Data Report Repository (DRR)", literal=True
+        )
+    )
+    if rows.height != 1:
+        raise RuntimeError(f"Expected exactly one DRR control row; found {rows.height}")
+    row = rows.row(0, named=True)
+
+    DRR_BATCH.parent.mkdir(parents=True, exist_ok=True)
+    batch = [f'cd "{DRR_REMOTE_DIR}"']
+    batch.extend(
+        f'put "{local_path.resolve()}" "{remote_name}"'
+        for local_path, remote_name in files
+    )
+    DRR_BATCH.write_bytes(("\r\n".join(batch) + "\r\n").encode())
+
+    command = [
+        "psftp", "-pw", clean_control_value(row["SFTP_PW"]),
+        f"{clean_control_value(row['SFTP_ID'])}@{clean_control_value(row['HOST_IP'])}",
+        "-b", str(DRR_BATCH), "-be",
+    ]
+    with DRR_LOG.open("w", encoding="utf-8") as log:
+        subprocess.run(
+            command, input="y\n", text=True, stdout=log,
+            stderr=subprocess.STDOUT, check=True,
+        )
 
 
 def convert(args: argparse.Namespace) -> None:
     run_date = date.fromisoformat(args.run_date) if args.run_date else date.today()
     suffix = (run_date - timedelta(days=1)).strftime("%y%m%d")
-
     sources = [
         ("fd", f"fd{suffix}.sas7bdat", False),
         ("ifd", f"ifd{suffix}.sas7bdat", False),
         ("ifcy", f"ifcy{suffix}.sas7bdat", True),
         ("fcy", f"fcy{suffix}.sas7bdat", True),
     ]
+
     depo_frames = []
     for source, filename, drop_purpose in sources:
         frame = read_sas(require_file(DEPO_SOURCE_DIRS[source] / filename))
@@ -126,17 +167,19 @@ def convert(args: argparse.Namespace) -> None:
     )
 
     fdname = read_sas(find_sas_member(NAME_SOURCE_DIR, "intg_dp_acct_fd_d27"))
-    require_columns(fdname, ["ACCTNO", "BRANCH", "NAME"], "INTG_DP_ACCT_FD_D27")
+    require_columns(fdname, ["ACCTNO", "BRANCH", "NAME"], "intg_dp_acct_fd_d27")
     depo1 = depo.join(
         fdname.select("ACCTNO", "BRANCH", "NAME"),
         on=["ACCTNO", "BRANCH"], how="left"
     )
 
-    enrichment = read_sas(find_sas_member(ENRICHMENT_SOURCE_DIR, "enrh_dp_fd_cert_d27"))
+    enrichment = read_sas(
+        find_sas_member(ENRICHMENT_SOURCE_DIR, "enrh_dp_fd_cert_d27")
+    )
     require_columns(
         enrichment,
         ["ACCT_NUM", "BRANCH_CD", "CERT_NUM", "MATURE_DT", "TERM", "RT", "CURR_BAL"],
-        "ENRH_DP_FD_CERT_D27",
+        "enrh_dp_fd_cert_d27",
     )
     mature_dtype = enrichment.schema["MATURE_DT"]
     mature_expr = (
@@ -170,10 +213,15 @@ def convert(args: argparse.Namespace) -> None:
     write_report(fd, args.fd_output, f"DAILY RM FD MATURITY HQ AS AT {report_date}")
     write_report(fcyfd, args.fcyfd_output, f"DAILY FCYFD MATURITY HQ AS AT {report_date}")
 
-    # TEST COPY: DRR SFTP is disabled. No connection or upload is attempted.
+    file_date = run_date.strftime("%d.%m.%y")
+    upload_to_drr([
+        (args.fd_output, f"RMFDMAT_{file_date}.CSV"),
+        (args.fcyfd_output, f"FCYFDMAT_{file_date}.CSV"),
+    ])
+
     print(f"Wrote {fd.height:,} RM FD rows to {args.fd_output}")
     print(f"Wrote {fcyfd.height:,} FCYFD rows to {args.fcyfd_output}")
-    print("TEST MODE: DRR SFTP upload is disabled")
+    print(f"Uploaded both reports to DRR {DRR_REMOTE_DIR}")
 
 
 def build_parser() -> argparse.ArgumentParser:
