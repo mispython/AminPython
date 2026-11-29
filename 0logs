@@ -1,14 +1,49 @@
 Original libref / DD	Use	EIBWLIQP — PBB	EIIWLIQP — PIBB
 PGM	SAS source	SAP.BNM.PROGRAM	SAP.BNM.PROGRAM
+
 DEPOSIT	Input	SAP.PBB.MNITB(0)	SAP.PIBB.MNITB(0)
+
+CURRENT	/sas/deposit/dwh/integration	"INTG_DP_ACCT_CURRENT
+INTG_DP_ACCT_CURRENT_Ddd
+"	WHERE ENTITY_CD = 'PIBB'
+
+SAVING	/sas/deposit/dwh/integration	"INTG_DP_ACCT_SAVING
+INTG_DP_ACCT_SAVING_Ddd	WHERE ENTITY_CD = 'PIBB'
+
+
 LOAN	Input	SAP.PBB.MNILN(0)	SAP.PIBB.MNILN(0)
+/sas/ln/dwh/enrichment/ENRH_LN_COMM_Ddd  ENTITY_CD = PBB
+/sas/ln/dwh/enrichment/ENRH_LN_COMM_Ddd ENTITY_CD = PIBB
+
 FD	Input	SAP.PBB.MNIFD(0)	SAP.PIBB.MNIFD(0)
+/sas/deposit/dwh/enrichment/ENRH_DP_FD_CERT_D08  ENTITY_CD = PBB
+/sas/deposit/dwh/enrichment/ENRH_DP_FD_CERT_D08 ENTITY_CD = PIBB
+
 CISDP	Input	SAP.PBB.CISBEXT.DP	SAP.PBB.CISBEXT.DP
+No need
+
+
 BNMTBL1	Input allocation	SAP.PBB.KAPITI1(0)	SAP.PIBB.KAPITI1(0)
 BNMTBL3	Input allocation	SAP.PBB.KAPITI3(0)	SAP.PIBB.KAPITI3(0)
+
+/sas/eq/dwh/staging/stg_eq_bnmtbl3pib.sas7bdat
+/sas/eq/dwh/staging/stg_eq_bnmtbl1pib.sas7bdat
+/sas/eq/dwh/staging/stg_eq_bnmtbl3.sas7bdat
+/sas/eq/dwh/staging/stg_eq_bnmtbl1.sas7bdat
+
+
 BNM1	Input	SAP.PBB.SASDATA	SAP.PIBB.SASDATA
+/dwh/iln_ln/iln11426
+/dwh/iln_ln/uloan11426
+/dwh/ln_ln/ln11426
+/dwh/ln_ln/uloan11426
+
+
 BNMK	Input	SAP.PBB.KAPITI.SASDATA	SAP.PIBB.KAPITI.SASDATA
+
 BNM	Temporary SAS work library	SAP.TEMP.TEMP	&&TEMP
+Noneed
+
 SASLIST	LIQP report output	SAP.PBB.LIQP.WEEK(+1)	SAP.PIBB.LIQP.WEEK(+1)
 
 
