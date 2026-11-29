@@ -1,113 +1,35 @@
-"""Convert the EIBKCTRL fixed-width extracts to SAS data sets."""
-import argparse
-from datetime import date, timedelta
-from pathlib import Path
-
-import pandas as pd
-import pyreadstat
-
-
-OCCUP_FIELDS = {"START": (11, 3), "LABEL": (15, 25)}
-MISC_FIELDS = {
-    "DEMONO": (5, 2),
-    "DEMOCODE": (8, 10),
-    "ENTRYDATE": (19, 7),
-    "EFFECTDATE": (27, 13),
-    "DELIND": (41, 1),
-    "LABEL": (43, 20),
-}
-FORMAT_COLUMNS = ["START", "TYPE", "LABEL", "FMTNAME"]
-
-
-def read_fixed_width(path, fields, encoding):
-    rows = []
-    with path.open("rb") as source:
-        for line_number, raw_line in enumerate(source, start=1):
-            record = raw_line.removesuffix(b"\n").removesuffix(b"\r")
-            try:
-                rows.append({
-                    name: record[column - 1:column - 1 + width]
-                    .decode(encoding)
-                    .rstrip(" ")
-                    for name, (column, width) in fields.items()
-                })
-            except UnicodeDecodeError as error:
-                raise ValueError(
-                    f"{path}, line {line_number}: cannot decode fixed-width "
-                    f"fields using {encoding}"
-                ) from error
-    return pd.DataFrame(rows, columns=list(fields), dtype=object)
-
-
-def convert(occup_path, misc_path, output_dir, encoding):
-    if not callable(getattr(pyreadstat, "write_sas7bdat", None)):
-        version = getattr(pyreadstat, "__version__", "unknown")
-        raise SystemExit(
-            f"pyreadstat {version} lacks the SAS7BDAT writer. "
-            "Install pyreadstat>=1.3.8 in the Python environment running this job."
-        )
-
-    occup = read_fixed_width(occup_path, OCCUP_FIELDS, encoding)
-    occup["TYPE"] = "C"
-    occup["FMTNAME"] = "OCCUPFMT"
-    occup = occup.drop_duplicates("START").sort_values("START")
-
-    misc = read_fixed_width(misc_path, MISC_FIELDS, encoding)
-    is_bgc = misc["DEMONO"].eq("08")
-    misc["START"] = ""
-    misc["TYPE"] = ""
-    misc["FMTNAME"] = ""
-    # SAS SUBSTR takes positions 2 and 3 of the padded DEMOCODE.
-    misc.loc[is_bgc, "START"] = misc.loc[is_bgc, "DEMOCODE"].str.ljust(10).str[1:3].str.rstrip(" ")
-    misc.loc[is_bgc, "TYPE"] = "C"
-    misc.loc[is_bgc, "FMTNAME"] = "BGCFMT"
-    misc_keys = ["DEMONO", "DEMOCODE", "START"]
-    misc = misc.drop_duplicates(misc_keys).sort_values(misc_keys)
-
-    cisfmt = pd.concat(
-        [occup[FORMAT_COLUMNS], misc.loc[misc["FMTNAME"].ne(""), FORMAT_COLUMNS]],
-        ignore_index=True,
-    ).sort_values(["FMTNAME", "START"], kind="stable")
-
-    output_dir.mkdir(parents=True, exist_ok=True)
-    for name, data in (
-        ("bkctrl_occup", occup),
-        ("bkctrl_misc", misc),
-        ("bkctrl_cisfmt", cisfmt),
-    ):
-        destination = output_dir / f"{name}.sas7bdat"
-        pyreadstat.write_sas7bdat(data, str(destination), table_name=name)
-        print(f"{destination} ({len(data):,} rows)")
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    extract_dir = Path("/sasdata/rawdata/cis")
-    yesterday = date.today() - timedelta(days=1)
-    suffix = yesterday.strftime("%Y%m%d")
-    parser.add_argument(
-        "occup", nargs="?", type=Path,
-        default=extract_dir / f"CIS_OCCUP_MAP_{suffix}",
-        help="Occupation text extract (default: yesterday's extract)",
-    )
-    parser.add_argument(
-        "misc", nargs="?", type=Path,
-        default=extract_dir / f"CIS_MSCD_MAP_{suffix}",
-        help="Miscellaneous text extract (default: yesterday's extract)",
-    )
-    parser.add_argument(
-        "output_dir",
-        nargs="?",
-        type=Path,
-        default=Path("/host_pq/dwh/control"),
-        help="Output directory (default: /host_pq/dwh/control)",
-    )
-    parser.add_argument("--encoding", default="utf-8", help="Input text encoding")
-    args = parser.parse_args()
-    convert(args.occup, args.misc, args.output_dir, args.encoding)
-
-
-if __name__ == "__main__":
-    main()
-
-
+[sas_edw_dev@svdwh004 virt_edw]$ /sas/python/virt_edw/bin/python -m pip install 'pyreadstat==1.3.8'
+Error in sitecustomize; set PYTHONVERBOSE for traceback:
+FileNotFoundError: [Errno 2] No such file or directory: '-m'
+Looking in indexes: https://python:****@repo.cbr.pbb.my/repository/pypi-proxy/simple
+Collecting pyreadstat==1.3.8
+  Downloading https://repo.cbr.pbb.my/repository/pypi-proxy/packages/pyreadstat/1.3.8/pyreadstat-1.3.8.tar.gz (593 kB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 593.8/593.8 kB 240.4 MB/s  0:00:00
+  Installing build dependencies ... done
+  Getting requirements to build wheel ... done
+  Preparing metadata (pyproject.toml) ... done
+Collecting narwhals>=2.10.1 (from pyreadstat==1.3.8)
+  Downloading https://repo.cbr.pbb.my/repository/pypi-proxy/packages/narwhals/2.21.0/narwhals-2.21.0-py3-none-any.whl.metadata (16 kB)
+Requirement already satisfied: numpy in ./lib64/python3.9/site-packages (from pyreadstat==1.3.8) (1.26.4)
+Downloading https://repo.cbr.pbb.my/repository/pypi-proxy/packages/narwhals/2.21.0/narwhals-2.21.0-py3-none-any.whl (451 kB)
+Building wheels for collected packages: pyreadstat
+  Building wheel for pyreadstat (pyproject.toml) ... done
+  Created wheel for pyreadstat: filename=pyreadstat-1.3.8-cp39-cp39-linux_x86_64.whl size=2667334 sha256=32061498a4666b7416278b97fd2a1bf8145d91ffb26fd6cbfa502625903c34b5
+  Stored in directory: /tmp/pip-ephem-wheel-cache-wb9g6etw/wheels/c8/0a/bd/515885dac1da6c2e84cbbdc8aaed78691e40e1c76336b1a8ff
+Successfully built pyreadstat
+Installing collected packages: narwhals, pyreadstat
+  Attempting uninstall: narwhals
+    Found existing installation: narwhals 2.1.1
+    Uninstalling narwhals-2.1.1:
+      Successfully uninstalled narwhals-2.1.1
+  Attempting uninstall: pyreadstat
+    Found existing installation: pyreadstat 1.2.7
+    Uninstalling pyreadstat-1.2.7:
+      Successfully uninstalled pyreadstat-1.2.7
+Successfully installed narwhals-2.21.0 pyreadstat-1.3.8
+[sas_edw_dev@svdwh004 virt_edw]$ pip list
+bash: pip: command not found...
+[sas_edw_dev@svdwh004 virt_edw]$ pip list
+bash: pip: command not found...
+[sas_edw_dev@svdwh004 virt_edw]$ 
+[sas_edw_dev@svdwh004 virt_edw]$ 
