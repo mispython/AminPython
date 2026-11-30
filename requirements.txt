@@ -1,2 +1,5 @@
-pandas>=2.2,<4
-pyarrow>=18,<24
+polars>=1.0,<3
+saspy>=5
+pandas
+pyarrow
+tzdata
