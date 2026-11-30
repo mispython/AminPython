@@ -5,6 +5,16 @@ PROC CONTENTS - dp.INTG_DP_ACCT_CURRENT_D29
 The CONTENTS Procedure
 
 
+DATA TEST1;
+	SET pbbloan.uloan&mmwy;
+				IF (3000000000<=ACCTNO<= 3999999999 ) then PRODTYPE ='OD' ;
+		if PRODTYPE = 'OD';
+RUN;
+DATA TEST2;
+	SET pibloan.uloan&mmwy;
+		IF (3000000000<=ACCTNO<= 3999999999 ) then PRODTYPE ='OD' ;
+		if PRODTYPE = 'OD';
+RUN;
 
 
 
