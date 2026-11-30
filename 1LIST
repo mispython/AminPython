@@ -4,6 +4,7 @@ PROC CONTENTS - dp.INTG_DP_ACCT_CURRENT_D29
 
 The CONTENTS Procedure
 
+  PRODCD=PUT(PRODUCT, ODPROD.);
 
 DATA TEST1;
 	SET pbbloan.uloan&mmwy;
