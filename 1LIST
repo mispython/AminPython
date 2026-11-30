@@ -1,3 +1,12 @@
+/sas/ln/dwh/enrichment
+
+data enrhln(keeP= acctno COMMNO ENTITY_CD);
+   set enrhln.enrh_ln_note;
+WHERE ENTITY_CD = 'PIBB';
+WHERE ENTITY_CD = 'PBB';
+run;
+
+
 
 LIBNAME TEMP '/dwh/dwh_m/tempsource/ln';
    SET TEMP.LOAN&REPTMON&NOWK;
