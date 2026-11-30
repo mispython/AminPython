@@ -1,4 +1,10 @@
 
+LIBNAME TEMP '/dwh/dwh_m/tempsource/ln';
+   SET TEMP.LOAN&REPTMON&NOWK;
+   WHERE ENTITY_CD = 'PIBB';
+
+
+
 PROC CONTENTS - dp.INTG_DP_ACCT_CURRENT_D29 
 
 
