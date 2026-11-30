@@ -1,3 +1,64 @@
+%let dd   = 29;     /* Snapshot harian: D29 */
+%let mm   = 11;     /* Bulan ODFR: OD11 / IOD11 */
+%let mmw  = 114;    /* Bulan + minggu */
+%let mmwy = 11426;  /* Bulan + minggu + tahun */
+
+libname dp      '/sas/deposit/dwh/integration';
+libname lncomm  '/sas/ln/dwh/enrichment';
+libname fdcert  '/sas/deposit/dwh/enrichment';
+
+libname pbbloan '/dwh/ln_ln';
+libname pibloan '/dwh/iln_ln';
+libname pbbk    '/exdwh/host/kapiti/sasdata_dly';
+libname pibk    '/exdwh/host/kapiti/pibb_sasdata_dly';
+libname odsrc   '/dwh/dwh_m/tempsource/ln';
+
+%macro fields(ds);
+    title "PROC CONTENTS - &ds";
+    proc contents data=&ds varnum;
+    run;
+    title;
+%mend;
+
+/* Jadual DWH yang dikongsi oleh PBB dan PIBB */
+%fields(dp.INTG_DP_ACCT_CURRENT_D&dd);
+%fields(dp.INTG_DP_ACCT_SAVING_D&dd);
+%fields(lncomm.ENRH_LN_COMM_D&dd);
+%fields(fdcert.ENRH_DP_FD_CERT_D&dd);
+
+/* EIBWLIQP - PBB */
+%fields(pbbloan.ln&mmwy);
+%fields(pbbloan.uloan&mmwy);
+%fields(pbbk.k1tbl&mmw);
+%fields(pbbk.k3tbl&mmw);
+%fields(odsrc.od&mm);
+
+/* EIIWLIQP - PIBB */
+%fields(pibloan.iln&mmwy);
+%fields(pibloan.uloan&mmwy);
+%fields(pibk.k1tbl&mmw);
+%fields(pibk.k3tbl&mmw);
+%fields(odsrc.iod&mm);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 Original libref / DD	Use	EIBWLIQP — PBB	EIIWLIQP — PIBB
 PGM	SAS source	SAP.BNM.PROGRAM	SAP.BNM.PROGRAM
 
