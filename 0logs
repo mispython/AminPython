@@ -40,6 +40,11 @@ BNM1	Input	SAP.PBB.SASDATA	SAP.PIBB.SASDATA
 
 
 BNMK	Input	SAP.PBB.KAPITI.SASDATA	SAP.PIBB.KAPITI.SASDATA
+/exdwh/host/kapiti/sasdata_dly/k3tbl114.sas7bdat
+/exdwh/host/kapiti/sasdata_dly/k1tbl114.sas7bdat
+/exdwh/host/kapiti/pibb_sasdata_dly/k3tbl114.sas7bdat
+/exdwh/host/kapiti/pibb_sasdata_dly/k1tbl114.sas7bdat
+
 
 BNM	Temporary SAS work library	SAP.TEMP.TEMP	&&TEMP
 Noneed
