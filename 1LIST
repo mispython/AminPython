@@ -1,5 +1,18 @@
 /sas/ln/dwh/enrichment
 
+
+
+libname temp '/dwh/dwh_m/tempsource/ln';
+
+proc contents data=temp.loan114 varnum;
+run;
+Kalau output tunjuk ENTITY_CD dan ACCTYPE memang ada, run ini juga untuk sahkan nilai bagi kedua-dua bank:
+proc freq data=temp.loan114;
+    tables ENTITY_CD * ACCTYPE / list missing;
+run;
+
+
+
 data enrhln(keeP= acctno COMMNO ENTITY_CD);
    set enrhln.enrh_ln_note;
 WHERE ENTITY_CD = 'PIBB';
