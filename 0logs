@@ -1,1382 +1,246 @@
-
-
-The CONTENTS Procedure
-
-
-
-
-
-
-
-
-
-
-Data Set Name
-TEMP.LOAN114 
-Observations
-2575885 
-
-Member Type
-DATA 
-Variables
-398 
-
-Engine
-V9 
-Indexes
-0 
-
-Created
-12/01/2025 21:04:32 
-Observation Length
-2602 
-
-Last Modified
-12/01/2025 21:04:32 
-Deleted Observations
-0 
-
-Protection
-  
-Compressed
-CHAR 
-
-Data Set Type
-  
-Reuse Space
-NO 
-
-Label
-  
-Point to Observations
-YES 
-
-Data Representation
-SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
-Sorted
-NO 
-
-Encoding
-latin1 Western (ISO) 
- 
-  
-
-
-
-
-
-
-
-Engine/Host Dependent Information
-
-
-
-Data Set Page Size
-65536 
-
-Number of Data Set Pages
-47698 
-
-Number of Data Set Repairs
-0 
-
-Filename
-/dwh/dwh_m/tempsource/ln/loan114.sas7bdat 
-
-Release Created
-9.0401M6 
-
-Host Created
-Linux 
-
-Inode Number
-67186523 
-
-Access Permission
-rw-rw-r-- 
-
-Owner Name
-sasdemo_edw 
-
-File Size
-3GB 
-
-File Size (bytes)
-3126001664 
-
-
-
-
-
-
-
-
-
-
-
-
-
-Variables in Creation Order
-
-
-#
-
-Variable
-
-Type
-
-Len
-
-Format
-
-Informat
-
-Label
-
-
-
-1
-ACCTNO Num 8 BEST10. BEST12. ACCTNO 
-
-2
-NAME Char 24       
-
-3
-CUSTCODE Num 8       
-
-4
-NOTENO Num 8 BEST5. BEST12. NOTENO 
-
-5
-ASSMDATE Num 8       
-
-6
-CURBAL Num 8       
-
-7
-INTAMT Num 8       
-
-8
-APPVALUE Num 8       
-
-9
-NOTETERM Num 8       
-
-10
-COLLDESC Char 70       
-
-11
-FLAG3 Char 1       
-
-12
-COMMNO Num 8       
-
-13
-COSTCTR Num 8       
-
-14
-CENSUS Num 8       
-
-15
-BILLTYPE Char 1       
-
-16
-PAIDIND Char 1       
-
-17
-NETPROC Num 8       
-
-18
-INTRATE Num 8       
-
-19
-SPREAD Num 8       
-
-20
-NTINT Char 1       
-
-21
-REBATE Num 8       
-
-22
-INTEARN Num 8       
-
-23
-ACCRUAL Num 8       
-
-24
-SECURE Char 1       
-
-25
-LIABCODE Char 2       
-
-26
-LOANSTAT Num 8       
-
-27
-BORSTAT Char 1       
-
-28
-MARKETVL Num 8       
-
-29
-EARNTERM Num 8       
-
-30
-USURYIDX Num 8       
-
-31
-STATE Char 6       
-
-32
-INTEARN2 Num 8       
-
-33
-INTEARN3 Num 8       
-
-34
-INTEARN4 Num 8       
-
-35
-PAYAMT Num 8       
-
-36
-PAYFREQ Char 1       
-
-37
-BILTOT Num 8       
-
-38
-BILPAY Num 8       
-
-39
-PAYTYPE Char 1       
-
-40
-FEEAMT4 Num 8       
-
-41
-APPRDATE Num 8       
-
-42
-TOTPDEOP Num 8       
-
-43
-INTPDYTD Num 8       
-
-44
-ACCRUYTD Num 8       
-
-45
-ACCRUEOP Num 8       
-
-46
-NTINDEX Num 8       
-
-47
-REBATEI Num 8       
-
-48
-ACCTYIND Num 8       
-
-49
-HSTPRIN Num 8       
-
-50
-CRISPURP Char 4       
-
-51
-COSTFUND Num 8       
-
-52
-ESCRACCT Num 8       
-
-53
-RESTBALC Num 8       
-
-54
-SIACCTNO Num 8       
-
-55
-FRELEAS Num 8       
-
-56
-CFINDEX Num 8       
-
-57
-FDCERTNO Num 8       
-
-58
-VB Char 1       
-
-59
-ASCORE_PERM Char 9       
-
-60
-ASCORE_LTST Char 9       
-
-61
-ABM_HL Char 1       
-
-62
-IA_LRU Char 1       
-
-63
-CCRIS_INSTLAMT Num 8       
-
-64
-ASCORE_COMM Char 12       
-
-65
-INDUSTRIAL_SECTOR_CD Char 8       
-
-66
-FDACCTNO Num 8 10.     
-
-67
-DNBFISME Char 1       
-
-68
-CJFEE Num 8       
-
-69
-FEEAMT Num 8       
-
-70
-NXTBIL Num 8       
-
-71
-BLDATE Num 8       
-
-72
-BALANCE Num 8       
-
-73
-OLDNOTEBLDATE Num 8       
-
-74
-OLDNOTEDAYARR Num 8       
-
-75
-WRITE_DOWN_BAL Num 8       
-
-76
-SECTOLD Char 4       
-
-77
-UNEARNED1 Num 8       
-
-78
-UNEARNED2 Num 8       
-
-79
-UNEARNED Num 8       
-
-80
-ENTITY_CD Char 4       
-
-81
-AMTIND Char 1       
-
-82
-APPRLIM2 Num 8       
-
-83
-APPRLIMT Num 8       
-
-84
-APPRLMTACCT Num 8       
-
-85
-BALMNI Num 8       
-
-86
-CENSUS4 Char 1       
-
-87
-CGCREF Char 15       
-
-88
-CLOSEDTE Num 8       
-
-89
-COLLCD Char 5       
-
-90
-CUSTCD Char 2       
-
-91
-CUSTIDNO Char 11       
-
-92
-FISSPURP Char 4       
-
-93
-INVALID_LOC Char 1       
-
-94
-NEWSEC Char 2       
-
-95
-ORIGMT Char 2       
-
-96
-ORIGMX Char 2       
-
-97
-PRODCD Char 5       
-
-98
-PRODUCT Num 8       
-
-99
-REMAINMH Num 8       
-
-100
-REMAINMT Char 2       
-
-101
-REMAINMX Char 2       
-
-102
-RISKCD Char 5       
-
-103
-RISKRTE Num 8       
-
-104
-RLEASAMT Num 8       
-
-105
-SECTORCD Char 4       
-
-106
-SECTORMA Char 4       
-
-107
-STATECD Char 1       
-
-108
-UNDRAWN Num 8       
-
-109
-BRANCH Num 8       
-
-110
-SECTOR Char 4       
-
-111
-ACCTYPE Char 2       
-
-112
-AVGAMT Num 8       
-
-113
-BASERATE Num 8       
-
-114
-CENSUST Num 8       
-
-115
-COL1 Char 5       
-
-116
-COL2 Char 5       
-
-117
-FLATRATE Num 8       
-
-118
-LIMIT1 Num 8       
-
-119
-LIMIT2 Num 8       
-
-120
-ODINTACC Num 8       
-
-121
-ODPLAN Num 8       
-
-122
-ODSTAT Char 2       
-
-123
-ORGCODE Char 3       
-
-124
-RATE1 Num 8       
-
-125
-RATE2 Num 8       
-
-126
-TODRATE Num 8       
-
-127
-CCRICODE Num 8       
-
-128
-SECCUST Char 3       
-
-129
-NEWICIND Char 3       
-
-130
-BUSSIND Char 3       
-
-131
-ISSUEDT Num 8       
-
-132
-EIR_ADJ Num 8       
-
-133
-EXPRDATE Num 8       
-
-134
-DNBFI_ORI Char 1       
-
-135
-APPR2FCY Num 8       
-
-136
-APPRLIM2ORI Num 8       
-
-137
-BAL_AFT_EIR Num 8       
-
-138
-CCY Char 3       
-
-139
-CUSTORI Char 2       
-
-140
-EIRIND Num 8       
-
-141
-FCYBAL Num 8       
-
-142
-FISSPORI Char 4       
-
-143
-FORATE Char 12       
-
-144
-ORIBALANCE Num 8       
-
-145
-ORIBALMNI Num 8       
-
-146
-ORIBAL_AFT_EIR Num 8       
-
-147
-PAYIND Char 1       
-
-148
-REMMTH Num 8       
-
-149
-SECTORCD_ORI Char 4       
-
-150
-SECTORZ Char 4       
-
-151
-SECTORZZ Char 4       
-
-152
-SECTPORI Char 4       
-
-153
-SECVALID Char 7       
-
-154
-U2RACECO Char 1       
-
-155
-PZIPCODE Num 8       
-
-156
-CONTRTYPE Char 2       
-
-157
-FLAG1 Char 1       
-
-158
-FLAG5 Char 1       
-
-159
-USER5 Char 1       
-
-160
-ECSRRSRV Num 8       
-
-161
-DAYARR_MO Num 8       
-
-162
-BONUSANO Num 8       
-
-163
-PAYEFFDT Num 8       
-
-164
-LASTTRAN Num 8       
-
-165
-FCLOSUREDT Num 8       
-
-166
-INTSTDTE Num 8       
-
-167
-CPNSTDTE Num 8       
-
-168
-VALUEDTE Num 8       
-
-169
-COLLYEAR Num 8       
-
-170
-MTD_GHARAMAH_AMT Num 8       
-
-171
-MTD_TAWIDH_AMT Num 8       
-
-172
-NUMCPNS Num 8       
-
-173
-AKPK_RA_CUMM_INT_CAP_AMT Num 8       
-
-174
-AKPK_RA_CUMM_INT_WAIVER_AMT Num 8       
-
-175
-AKPK_RA_DIG_STATUS_CD Char 3       
-
-176
-AKPK_RA_DIG_STATUS_DT Num 8       
-
-177
-AKPK_RA_DLY_INT_ACCRUAL Num 8       
-
-178
-AKPK_RA_END_DT Num 8       
-
-179
-AKPK_RA_MTD_INT_ACCRUAL Num 8       
-
-180
-AKPK_RA_MTH_INT_CAP_AMT Num 8       
-
-181
-AKPK_RA_MTH_INT_WAIVER_AMT Num 8       
-
-182
-AKPK_RA_ORIG_CEILING_RT Num 8       
-
-183
-AKPK_RA_ORIG_SPREAD Num 8       
-
-184
-AKPK_RA_START_DT Num 8       
-
-185
-AKPK_RA_TAG Char 3       
-
-186
-AKPK_RA_TAG_DT Num 8       
-
-187
-AKPK_STATUS Char 9       
-
-188
-AUTO_EXT_TAG Char 1       
-
-189
-AUTO_EXT_TAG_DT Num 8       
-
-190
-AUTO_REPRICE_DIFF_INSTL_AMT Num 8       
-
-191
-AUTO_REPRICE_INSTL_AMT Num 8       
-
-192
-BALLOON_REPAY_IND Char 1       
-
-193
-BULLET_REPAY_IND Char 1       
-
-194
-CASHPRICE Num 8       
-
-195
-COMMNO_OLD Num 8       
-
-196
-COM_FEE_NOTICE_IND Char 1       
-
-197
-CORPCODE Char 1       
-
-198
-COURT_ORDER_APPLY_DT Num 8       
-
-199
-COURT_ORDER_OBTAIN_DT Num 8       
-
-200
-CP Char 11       
-
-201
-CUM_WRIOFF Num 8       
-
-202
-DEALERNO Num 8       
-
-203
-DELQCD Char 2       
-
-204
-DIA_PAST01_MTH Char 3       
-
-205
-DIA_PAST02_MTH Char 3       
-
-206
-DIA_PAST03_MTH Char 3       
-
-207
-DIA_PAST04_MTH Char 3       
-
-208
-DIA_PAST05_MTH Char 3       
-
-209
-DIA_PAST06_MTH Char 3       
-
-210
-DIA_PAST07_MTH Char 3       
-
-211
-DIA_PAST08_MTH Char 3       
-
-212
-DIA_PAST09_MTH Char 3       
-
-213
-DIA_PAST10_MTH Char 3       
-
-214
-DIA_PAST11_MTH Char 3       
-
-215
-DIA_PAST12_MTH Char 3       
-
-216
-DIA_PAST13_MTH Char 3       
-
-217
-DIA_PAST14_MTH Char 3       
-
-218
-DIA_PAST15_MTH Char 3       
-
-219
-DIA_PAST16_MTH Char 3       
-
-220
-DIA_PAST17_MTH Char 3       
-
-221
-DIA_PAST18_MTH Char 3       
-
-222
-DIA_PAST19_MTH Char 3       
-
-223
-DIA_PAST20_MTH Char 3       
-
-224
-DIA_PAST21_MTH Char 3       
-
-225
-DIA_PAST22_MTH Char 3       
-
-226
-DIA_PAST23_MTH Char 3       
-
-227
-DIA_PAST24_MTH Char 3       
-
-228
-DIGITAL_RR_STATUS_CD Char 2       
-
-229
-DIGITAL_RR_STATUS_DT Num 8       
-
-230
-DISPOSED_AMT Num 8       
-
-231
-DLVDATE Num 8       
-
-232
-DSR Num 8       
-
-233
-EARLY_SETTLE_FEE_CHARGE_FLG Char 1       
-
-234
-FDB Char 1       
-
-235
-INSOLVENCY_IND Char 1       
-
-236
-INTBASIS Num 8       
-
-237
-INTINYTD Num 8       
-
-238
-LMOENDDATE Num 8       
-
-239
-LMOSTDATE Num 8       
-
-240
-LOCK_IN_END_DT Num 8       
-
-241
-LSTTRNAM Num 8       
-
-242
-LSTTRNCD Num 8       
-
-243
-LTST_MGB_SCORE Char 12       
-
-244
-MANUAL_RR_DT Num 8       
-
-245
-MANUAL_RR_TAG Char 3       
-
-246
-MARKED_PAYMENT_AMT Num 8       
-
-247
-MARKED_PAYMENT_IND Char 1       
-
-248
-MNIAPDTE Num 8       
-
-249
-MNIAPLMT Num 8       
-
-250
-MO_INSTL_ARR Num 8       
-
-251
-MO_MAIN_DT Num 8       
-
-252
-MO_TAG Char 6       
-
-253
-MODELDES Char 6       
-
-254
-MOENDDTE Num 8       
-
-255
-MOSTDTE Num 8       
-
-256
-MTD_REPAID_AMT Num 8       
-
-257
-NACOSPADT Num 8       
-
-258
-NPLCRR Char 4       
-
-259
-NTAPR Num 8       
-
-260
-NUM_MORA Num 8       
-
-261
-NUM_REPO_ORDER_ISSUE Num 8       
-
-262
-NURS_COUNTER Num 8       
-
-263
-NURS_ENDDT Num 8       
-
-264
-NURS_TAG Char 6       
-
-265
-NURS_TAGDT Num 8       
-
-266
-NUR_STARTDT Num 8       
-
-267
-NXDUEDT Num 8       
-
-268
-OLD_FI Char 9       
-
-269
-OLD_MACC_NO Char 30       
-
-270
-OLD_SUBACC_NO Char 30       
-
-271
-OMNIBUS_FACILITY_IND Char 1       
-
-272
-ORGBAL Num 8       
-
-273
-ORIG_RESTIND Char 2       
-
-274
-ORIGRATE Num 8       
-
-275
-POINTAMT Num 8       
-
-276
-POSTNTRN Char 1       
-
-277
-PROMPT_PAY_TRACKER Char 4       
-
-278
-PROP_DEVELOP_FIN_IND Char 1       
-
-279
-PTMNATE Char 11       
-
-280
-PURPOSE Char 1       
-
-281
-REACCRUAL Char 1       
-
-282
-REBIND Char 1       
-
-283
-RECOVER_COST Num 8       
-
-284
-REFINANC_LN Num 8       
-
-285
-REPAY_PROPOSAL_CD Char 6       
-
-286
-REPAY_PROPOSAL_DT Num 8       
-
-287
-REPAY_SOURCE Num 8       
-
-288
-REPAY_TYPE_CD Char 2       
-
-289
-REPO_ORDER_ISSUE_DT Num 8       
-
-290
-RESTIND Char 1       
-
-291
-RESTIND_END_DT Num 8       
-
-292
-RISK_GRADE_CLASS Char 1       
-
-293
-RSN Char 1       
-
-294
-SCORE1 Char 4       
-
-295
-SCORE2 Char 4       
-
-296
-SITYPE Char 1       
-
-297
-STAFF_FREE_INT_IND Char 1       
-
-298
-STAFF_FREE_INT_LOAN_AMT Num 8       
-
-299
-TFA_DIG_STATUS_CD Char 3       
-
-300
-TFA_DIG_STATUS_DT Num 8       
-
-301
-TFA_NURS_COUNTER Num 8       
-
-302
-TFA_NURS_END_DT Num 8       
-
-303
-TFA_NURS_START_DT Num 8       
-
-304
-TFA_NURS_TAG Char 2       
-
-305
-TFA_NURS_TAG_DT Num 8       
-
-306
-TIMES_RENEWED Num 8       
-
-307
-TRA_EFF_DT Num 8       
-
-308
-USMARGIN Num 8       
-
-309
-VINNO Char 20       
-
-310
-WRIOFF_AMT Num 8       
-
-311
-WRIOFF_DT Num 8       
-
-312
-YTDEARNS Num 8       
-
-313
-INTAMT_ORIG Num 8       
-
-314
-REBATE_ORIG Num 8       
-
-315
-INTEARN2_ORIG Num 8       
-
-316
-INTEARN3_ORIG Num 8       
-
-317
-INTEARN4_ORIG Num 8       
-
-318
-BANK_EQUITY_RATIO Num 8       
-
-319
-TAKAFUL_AMT Num 8       
-
-320
-TAKAFUL_COLLECT_ACCTNO Num 8       
-
-321
-TAKAFUL_OPERAT Num 8       
-
-322
-TIA_TAG_DATE Num 8       
-
-323
-TIA_UTAG_DATE Num 8       
-
-324
-NUM_PAY_BIL_INSTL Num 8       
-
-325
-SCHBIL_INSTL_DT Num 8       
-
-326
-SCHBIL_INT_DT Num 8       
-
-327
-NUM_PAY_BIL_INT Num 8       
-
-328
-LASTBIL_INSTL_DT Num 8       
-
-329
-LASTBIL_INT_DT Num 8       
-
-330
-MORA_BENCHMARK_AMT Num 8       
-
-331
-TRA_RR_IND Num 8       
-
-332
-TRA_RR_ACCEPT_DT Num 8       
-
-333
-NUM_RR Num 8       
-
-334
-INFEE Num 8       
-
-335
-DAYARR_MORA Num 8       
-
-336
-SPA_AMT Num 8       
-
-337
-HI_TAG Char 3       
-
-338
-HI_TAG_DT Num 8       
-
-339
-HI_DIG_STATUS_CD Char 3       
-
-340
-HI_DIG_STATUS_DT Num 8       
-
-341
-REPO_ORDER_EXPIRY_DT Num 8       
-
-342
-FLOOD_MO_TAG Char 5       
-
-343
-FLOOD_MO_DT Num 8       
-
-344
-IMPAIRED_HP_TAG Char 1       
-
-345
-REPAY_MODE Char 1       
-
-346
-RR_EREQUEST_NUM Char 42       
-
-347
-RR_TYPE Char 13       
-
-348
-RR_APPR_DATE Num 8       
-
-349
-INDEX_PRICING Char 15       
-
-350
-SCH_REPAY_TERM Num 8       
-
-351
-LEGAL_NOTICE_INSTRUCT_DT Num 8       
-
-352
-LEGAL_NOTICE_ISSUE_DT Num 8       
-
-353
-PARAS_TAG Char 7       
-
-354
-PARAS_TAG_DT Num 8       
-
-355
-JUDGE_AMT Num 8       
-
-356
-JUDGE_DT Num 8       
-
-357
-JUDGE_MAINT_DT Num 8       
-
-358
-PRE_BKRUPT_NOTICE_DT Num 8       
-
-359
-PCT_INDEX_INTRATE Num 5       
-
-360
-CURCODE Char 3       
-
-361
-RR_APPL_DATE Num 8       
-
-362
-HP_STAGE_TRSF_IND Char 1       
-
-363
-CLIMATE_PRIN_TAXONOMY_CLASS Char 3       
-
-364
-CUMM_PAID_BILL_AMT Num 8       
-
-365
-CUMM_PAID_BILL_PCT Num 8       
-
-366
-AKPK_MATRIX_TYPE Char 9       
-
-367
-AKPK_MATRIX_DATE Num 8       
-
-368
-DEVIATION_CD Char 2       
-
-369
-ACCTREVDT Num 8       
-
-370
-COURT_ORDER_PERPETUAL_IND Char 1       
-
-371
-FLOOD_MO_PACKAGE_CD Char 7       
-
-372
-E_INVOICE_IND Char 1       
-
-373
-INT_ADVICE_IND Char 1       
-
-374
-LEGAL_MATURITY_DT Num 8       
-
-375
-RR_IL_RECLASS_DT Num 8       
-
-376
-FDB_SCORING_DT Num 8       
-
-377
-FDB_TAG Char 1       
-
-378
-FDB_TAG_DT Num 8       
-
-379
-CLIMATE_MITIGATE_GP1_FLG Char 1       
-
-380
-CLIMATE_ADAPT_GP2_FLG Char 1       
-
-381
-CLIMATE_ENVIRONMT_GP3_FLG Char 1       
-
-382
-CLIMATE_TRANSITION_GP4_FLG Char 1       
-
-383
-CLIMATE_PROHIBIT_GP5_FLG Char 1       
-
-384
-WOS_RECEIVED_DT Num 8       
-
-385
-WOS_SETTLED_DT Num 8       
-
-386
-WOS_TAG Char 1       
-
-387
-FRAUD_TAG Char 1       
-
-388
-FRAUD_TAG_DT Num 8       
-
-389
-REMAIN_TERM_MATURITY Num 8       
-
-390
-COURT_ORDER_UPDATE_DT Num 8       
-
-391
-SOURCE_INCOME_CURRENCY_CD Char 3       
-
-392
-VEHI_MAKE_CATEGORY Char 2       
-
-393
-INT_JAN_TO_JUN_AMT Num 8       
-
-394
-INT_JUL_TO_DEC_AMT Num 8       
-
-395
-WRIOFF_CLOSE_FILE_TAG Char 1       
-
-396
-WRIOFF_CLOSE_FILE_TAG_DT Num 8       
-
-397
-RR_UNTAG_DATE Num 8       
-
-398
-RR_UNTAG_REPAY_CNT Num 8       
-
-
-
-
-The FREQ Procedure
-
-
-
-
-
-
-
-
-
-
-
-
-ENTITY_CD
-
-ACCTYPE
-
-Frequency
-
-Percent
-
-Cumulative
-Frequency
-
-Cumulative
-Percent
-
-
-
- 
-
-LN
-1945855 75.54 1945855 75.54 
-
- 
-
-OD
-25561 0.99 1971416 76.53 
-
-PIBB
-
-LN
-599650 23.28 2571066 99.81 
-
-PIBB
-
-OD
-4819 0.19 2575885 100.00 
+//EIBMTH1A JOB MISEIS,EIBMTH1A,MSGCLASS=A,CLASS=A,NOTIFY=&SYSUID,
+//         USER=OPCC
+/*JOBPARM S=S1M2
+//*
+//PRINT1    OUTPUT CLASS=X
+//PRINT10   OUTPUT CLASS=R,
+//          NAME='THE MANAGER, (PBB)',
+//          ROOM='26TH FLOOR',
+//          BUILDING='MENARA PBB',
+//          DEPT='FINANCE DIV',
+//          ADDRESS='JALAN AMPANG',
+//          DEST=S1.LOCAL
+//*
+//DELETE   EXEC PGM=IEFBR14
+//DD1      DD DISP=(MOD,DELETE,DELETE),
+//            SPACE=(TRK,(1,10)),
+//            DSN=SAP.PBB.KAPMNI.RDAL
+//DD1      DD DISP=(MOD,DELETE,DELETE),
+//            SPACE=(TRK,(1,10)),
+//            DSN=SAP.PBB.NSRS.KAPMNI.RDAL
+//*
+//EIBMTH1A  EXEC SAS609,REGION=8M,WORK='250000,200000'
+//DEPOBACK  DD DSN=SAP.PBB.DEPOSIT(+1),DISP=(NEW,CATLG,DELETE),
+//             DCB=(RECFM=FS,LRECL=27648,BLKSIZE=27648),
+//             SPACE=(CYL,(300,50),RLSE),UNIT=(SYSDA,5)
+//LOAN      DD DSN=SAP.PBB.MNILN(0),DISP=SHR
+//FD        DD DSN=SAP.PBB.MNIFD(0),DISP=SHR
+//LMLOAN    DD DSN=SAP.PBB.MNILN(-4),DISP=SHR
+//LMTE      DD DSN=SAP.PBB.MNILIMT(0),DISP=SHR
+//FEE       DD DSN=SAP.PBB.MNIFEE(0),DISP=SHR
+//DEPOSIT   DD DSN=SAP.PBB.MNITB(0),DISP=SHR
+//LMDEPT    DD DSN=SAP.PBB.MNITB(-4),DISP=SHR
+//CISDP     DD DSN=RBP2.B033.CCRIS.CISDEMO.DP.GDG(0),DISP=SHR
+//BNMTBL1   DD DSN=SAP.PBB.KAPITI1(0),DISP=SHR
+//BNMTBL2   DD DSN=SAP.PBB.KAPITI2(0),DISP=SHR
+//BNMTBL3   DD DSN=SAP.PBB.KAPITI3(0),DISP=SHR
+//BNMTBLX   DD DSN=SAP.PBB.KAPITIX.TXT(0),DISP=SHR
+//DCIMTBL   DD DSN=SAP.PBB.DCIMNLY(0),DISP=SHR
+//DCIWH     DD DSN=SAP.PBB.DCIWH,DISP=SHR
+//NID       DD DSN=SAP.PBB.RNID.SASDATA,DISP=SHR
+//BNMK      DD DSN=SAP.PBB.KAPITI.SASDATA,DISP=OLD
+//EQ        DD DSN=SAP.PBB.WEQUT(0),DISP=SHR
+//DISPAY    DD DSN=SAP.PBB.DISPAY,DISP=SHR
+//DAILY     DD DSN=SAP.PBB.DISPAY.DAILY,DISP=SHR
+//LNHIST    DD DSN=SAP.PBB.LNHIST,DISP=SHR
+//FORATE    DD DSN=SAP.PBB.FCYCA,DISP=SHR
+//WOMV      DD DSN=SAP.PBB.WOF.WOMV,DISP=SHR
+//SASD      DD DSN=SAP.PBB.STORE.SASDATA,DISP=SHR
+//UMA       DD DSN=SAP.PBB.UMA.DAILY(0),DISP=SHR
+//RDALKM    DD DSN=SAP.PBB.KAPMNI.RDAL,DISP=(NEW,CATLG,DELETE),
+//            DCB=(RECFM=FB,LRECL=80,BLKSIZE=6320),
+//            SPACE=(TRK,(10,5)),UNIT=(SYSDA,5)
+//NSRSKM    DD DSN=SAP.PBB.NSRS.KAPMNI.RDAL,
+//             DISP=(NEW,CATLG,DELETE),
+//             DCB=(RECFM=FB,LRECL=80,BLKSIZE=6320),
+//             SPACE=(TRK,(10,5)),UNIT=(SYSDA,5)
+//TEMP      DD DSN=SAP.TEMP,DISP=(NEW,DELETE,DELETE),
+//             DCB=(RECFM=FS,LRECL=27648,BLKSIZE=27648),
+//             SPACE=(CYL,(100,50)),UNIT=(SYSDA,5)
+//PGM       DD DSN=SAP.BNM.PROGRAM,DISP=SHR
+//SFTP01    DD DSN=&&FTPPUT,DISP=(NEW,PASS),
+//             SPACE=(TRK,(1)),UNIT=SYSDA,RECFM=FB,LRECL=80
+//SASLIST   DD SYSOUT=(,),OUTPUT=(*.PRINT1)
+//SYSIN     DD *
+
+OPTIONS SORTDEV=3390 YEARCUTOFF=1950 LS=132 PS=60 NOCENTER;
+
+DATA REPTDATE (KEEP=REPTDATE);
+  REPTDATE=INPUT('01'||PUT(MONTH(TODAY()), Z2.)||
+                 PUT(YEAR(TODAY()), 4.), DDMMYY8.)-1;
+  SELECT(DAY(REPTDATE));
+    WHEN (8)  DO; SDD = 1;  WK = '1'; WK1 = '4'; END;
+    WHEN(15)  DO; SDD = 9;  WK = '2'; WK1 = '1'; END;
+    WHEN(22)  DO; SDD = 16; WK = '3'; WK1 = '2'; END;
+    OTHERWISE DO; SDD = 23; WK = '4'; WK1 = '3';
+                            WK2= '2'; WK3 = '1'; END;
+  END;
+  MM = MONTH(REPTDATE);
+  IF WK = '1' THEN DO;
+     MM1 = MM - 1;
+     IF MM1 = 0 THEN MM1 = 12;
+  END;
+  ELSE MM1 = MM;
+  MM2 = MM - 1;
+  IF MM2 = 0 THEN MM2 = 12;
+  SDATE = MDY(MM,SDD,YEAR(REPTDATE));
+  SDESC = 'PUBLIC BANK BERHAD';
+  CALL SYMPUT('NOWK',PUT(WK,$1.));
+  CALL SYMPUT('NOWK1',PUT('1',$1.));
+  CALL SYMPUT('NOWK2',PUT('2',$1.));
+  CALL SYMPUT('NOWK3',PUT('3',$1.));
+  CALL SYMPUT('REPTMON',PUT(MM,Z2.));
+  CALL SYMPUT('REPTMON1',PUT(MM1,Z2.));
+  CALL SYMPUT('REPTMON2',PUT(MM2,Z2.));
+  CALL SYMPUT('REPTYEAR',PUT(REPTDATE,YEAR4.));
+  CALL SYMPUT('REPTYR',PUT(REPTDATE,YEAR2.));
+  CALL SYMPUT('REPTDAY',PUT(DAY(REPTDATE),Z2.));
+  CALL SYMPUT('RDATE',PUT(REPTDATE,DDMMYY8.));
+  CALL SYMPUT('TDATE',REPTDATE);
+  CALL SYMPUT('SDATE',PUT(SDATE,DDMMYY8.));
+  CALL SYMPUT('SDESC',PUT(SDESC,$26.));
+RUN;
+
+LIBNAME BNM "SAP.PBB.D&REPTYEAR" DISP=OLD;
+LIBNAME BNM1 "SAP.PBB.SASDATA" DISP=SHR;
+  /*
+LIBNAME MIS "SAP.PBB.MIS.D&REPTYEAR" DISP=OLD;
+LIBNAME BNMCD "SAP.PBB.RPT.SASDATA" DISP=OLD;
+  */
+DATA _NULL_;
+  SET LOAN.REPTDATE(OBS=1);
+  CALL SYMPUT('LOAN', PUT(REPTDATE, DDMMYY8.));
+RUN;
+
+DATA _NULL_;
+  SET DEPOSIT.REPTDATE(OBS=1);
+  CALL SYMPUT('DEPOSIT', PUT(REPTDATE, DDMMYY8.));
+RUN;
+
+DATA _NULL_;
+  SET FD.REPTDATE(OBS=1);
+  CALL SYMPUT('FD', PUT(REPTDATE, DDMMYY8.));
+RUN;
+
+DATA _NULL_;
+  INFILE BNMTBL1 OBS=1 DELIMITER = '|' DSD MISSOVER;
+  INPUT REPTDATE : YYMMDD8.;
+  CALL SYMPUT('KAPITI1', PUT(REPTDATE, DDMMYY8.));
+RUN;
+
+DATA _NULL_;
+  INFILE BNMTBL2 OBS=1 DELIMITER = '|' DSD MISSOVER;
+  INPUT REPTDATE : YYMMDD8. ;
+  CALL SYMPUT('KAPITI2', PUT(REPTDATE, DDMMYY8.));
+RUN;
+
+DATA _NULL_;
+  INFILE BNMTBL3 OBS=1 DELIMITER = '|' DSD MISSOVER;
+  INPUT REPTDATE : YYMMDD8.;
+  CALL SYMPUT('KAPITI3', PUT(REPTDATE, DDMMYY8.));
+RUN;
+
+%MACRO PROCESS;
+  %IF "&LOAN"="&RDATE" AND
+      "&DEPOSIT"="&RDATE" AND
+      "&FD"="&RDATE" AND
+      "&KAPITI1"="&RDATE" AND
+      "&KAPITI2"="&RDATE" AND
+      "&KAPITI3"="&RDATE" %THEN %DO;
+
+      /*** REPORT ON DOMESTIC ASSETS AND LIABILITIES ***/
+      %INC PGM(DALMPBBD);
+      %INC PGM(DALWBP);
+      %INC PGM(DALMBP);
+  /*  %INC PGM(DEPMPBBD); */
+      PROC COPY IN=BNM OUT=DEPOBACK;
+        SELECT SAVG&REPTMON&NOWK
+               CURN&REPTMON&NOWK
+               DEPT&REPTMON&NOWK;
+      RUN;
+      PROC DATASETS LIB=BNM NOLIST;
+        DELETE SAVG&REPTMON&NOWK
+               CURN&REPTMON&NOWK
+               DEPT&REPTMON&NOWK;
+      RUN;
+      %INC PGM(FALMPBBD);
+      %INC PGM(FALWPBBP);
+      %INC PGM(FALMPBBP);
+      PROC COPY IN=BNM OUT=DEPOBACK;
+        SELECT FDWKLY
+               FDMTHLY;
+      RUN;
+      PROC DATASETS LIB=BNM NOLIST;
+        DELETE FDWKLY
+               FDMTHLY;
+      RUN;
+      PROC COPY IN=BNM1 OUT=BNM;
+        SELECT LOAN&REPTMON&NOWK
+               ULOAN&REPTMON&NOWK;
+      RUN;
+      PROC DATASETS LIB=WORK KILL NOLIST; RUN;
+  /*  %INC PGM(LNMHPBBD);
+      PROC DATASETS LIB=WORK KILL NOLIST; RUN;  */
+      %INC PGM(LALWPBBP);
+      %INC PGM(LALMPBBP);
+      PROC DATASETS LIB=WORK KILL NOLIST; RUN;
+      PROC DATASETS LIB=BNM NOLIST;
+        DELETE LOAN&REPTMON&NOWK
+               ULOAN&REPTMON&NOWK;
+      RUN;
+      %INC PGM(KALWPBBP);
+      %INC PGM(KALMPBBP);
+      %INC PGM(KALMSTOR);
+      %INC PGM(NALMPBBP);
+      %INC PGM(EIBRDL1A);
+      %INC PGM(EIBRDL2A);
+      %INC PGM(KALMLIFE);
+      %INC PGM(EIBMSAPC);
+      %INC PGM(EIBWRDLA);
+      PROC DATASETS LIB=WORK KILL NOLIST; RUN;
+  %END;
+  %ELSE %DO;
+        %IF "&LOAN" NE "&RDATE" %THEN
+            %PUT THE LOAN EXTRACTION IS NOT DATED &RDATE;
+        %IF "&DEPOSIT" NE "&RDATE" %THEN
+            %PUT THE DEPOSIT EXTRACTION IS NOT DATED &RDATE;
+        %IF "&FD" NE "&RDATE" %THEN
+            %PUT THE FD EXTRACTION IS NOT DATED &RDATE;
+        %IF "&KAPITI1" NE "&RDATE" %THEN
+            %PUT THE KAPITI1 EXTRACTION IS NOT DATED &RDATE;
+        %IF "&KAPITI2" NE "&RDATE" %THEN
+            %PUT THE KAPITI2 EXTRACTION IS NOT DATED &RDATE;
+        %IF "&KAPITI3" NE "&RDATE" %THEN
+            %PUT THE KAPITI3 EXTRACTION IS NOT DATED &RDATE;
+        %PUT THE JOB IS NOT DONE !!;
+        %DO;
+           DATA A;
+              ABORT 77;
+        %END;
+  %END;
+%MEND;
+%PROCESS;
+DATA _NULL_;
+   FILE SFTP01;
+   IF DAY(TODAY())>2 OR (DAY(TODAY())=2 & HOUR(TIME())>20) THEN
+      PUT @1 "PUT //SAP.PBB.KAPMNI.RDAL       ""RDAL KAPMNI EIR.TXT"""
+           / "PUT //SAP.PBB.NSRS.KAPMNI.RDAL  ""NSRS KAPMNI EIR.TXT"""
+           ;
+   ELSE
+      PUT @1 "PUT //SAP.PBB.KAPMNI.RDAL       ""RDAL KAPMNI.TXT"""
+           / "PUT //SAP.PBB.NSRS.KAPMNI.RDAL  ""NSRS KAPMNI.TXT"""
+           ;
+RUN;
+//******************************************************************
+//* FTP HOST DATASETS TO DATA REPORT REPOSITORY SYSTEM (DRR)
+//******************************************************************
+//RUNSFTP  EXEC COZBATCH
+//CMD.SYSUT1 DD DISP=SHR,DSN=OPER.PBB.PARMLIB(DRR#SFTP)
+//           DD *
+lzopts servercp=$servercp,notrim,overflow=trunc,mode=text
+lzopts linerule=$lr
+cd "FD-BNM REPORTING/PBB/BNM RPTG"
+//           DD DISP=SHR,DSN=&&FTPPUT
+//           DD *
+EOB
+/*
