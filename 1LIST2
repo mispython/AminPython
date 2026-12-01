@@ -1,12 +1,47 @@
 Belum ada padanan
 Libref / DD	Library atau dataset fizikal asal	Member SAS atau rekod yang dibaca
 DEPOSIT	SAP.PBB.MNITB(0)	UMA
+
+
+
 LMTE	SAP.PBB.MNILIMT(0)	OVERDFT
+
+SAP.PBB.MNILIMT.DAILY(0)	OVERDFT	/sas/deposit/dwh/integration	
+INTG_DP_ACCT_OVERDFT_Ddd
+	WHERE ENTITY_CD NE 'PIBB'
+SAP.PIBB.MNILIMT.DAILY(0)	OVERDFT	/sas/deposit/dwh/integration	
+INTG_DP_ACCT_OVERDFT_Ddd
+	WHERE ENTITY_CD = 'PIBB'
+
+
+
+
 FEE	SAP.PBB.MNIFEE(0)	LNFEE114
+/dwh/iln_fees/ilnfee11426.sas7bdat
+/dwh/ln_fees/lnfee11426.sas7bdat
+
 BNM1	SAP.PBB.SASDATA	LNWOF114, LNWOD114, LNWOF104, LNWOD104
+
+/dwh/dwh_m/tempsource/ln/lnwof111.sas7bdat
+/dwh/dwh_m/tempsource/ln/lnwof112.sas7bdat
+/dwh/dwh_m/tempsource/ln/lnwof113.sas7bdat
+/dwh/dwh_m/tempsource/ln/lnwof114.sas7bdat
+
+
 SASD	SAP.PBB.STORE.SASDATA	LOAN11
+
+/exdwh/host/ln/store_sasdata/loan&REPTMON
+/exdwh/host/ln/store_sasdata/iloan&REPTMON
+
+https://github.com/mispython/AminPython/tree/main
 DISPAY	SAP.PBB.DISPAY	DISBURN11, REPAYN11, ROLLOVER11
+
+
+
 DAILY	SAP.PBB.DISPAY.DAILY	EXCLUDE_30
+
+
+
 LNHIST	SAP.PBB.LNHIST	LNHIST
 BNMK	SAP.PBB.KAPITI.SASDATA	DCIWTB114
 DCIWH	SAP.PBB.DCIWH	DCI114, DCIMATURED114
