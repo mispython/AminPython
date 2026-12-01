@@ -1,160 +1,335 @@
-/* Updated: 2026-11-09 */
+NOTE: Log file opened at  Tue, 1 Dec 2026 14:03:53.920
+1                                                          The SAS System                            14:03 Tuesday, December 1, 2026
 
-/*
-   Field metadata for SAS-to-Python conversion.
-   Run these statements separately after assigning the IN library.
-   Share only the column tables from SAS Results.
+NOTE: Unable to open SASUSER.REGSTRY. WORK.REGSTRY will be opened instead.
+NOTE: All registry changes will be lost at the end of the session.
 
-   proc contents data=IN.GL_ACCOUNT varnum;
-   run;
-
-   proc contents data=IN.GL_ACCOUNT_ASSOC varnum;
-   run;
-*/
-/* ESMR :2016-1042 */
-/* Run after fms2dwh.bat (10PM) */
-
-LIBNAME  IN   '/dwh/dwh_m/tempsource/walker';
-LIBNAME  OUT  '/dwh/wlk_gl';
-LIBNAME  OUT1 '/dwh/dwh_m/tempsource/walker';
-FILENAME PGM  '/sasdata/rawdata/menara/HARDCODE.txt';
-%INC PGM;
+WARNING: Unable to copy SASUSER registry to WORK registry. Because of this, you will not see registry customizations during this 
+         session.
+NOTE: Unable to open SASUSER.PROFILE. WORK.PROFILE will be opened instead.
+NOTE: All profile changes will be lost at the end of the session.
+NOTE: Copyright (c) 2025 by SAS Institute Inc., Cary, NC, USA. 
+NOTE: SAS (r) Proprietary Software 9.4 (TS1M9) 
+      Licensed to PUBLIC BANK BERHAD, Site 12602125.
+NOTE: This session is executing on the Linux 4.18.0-553.189.1.el8_10.x86_64 (LIN X64) platform.
 
 
-DATA REPTDATE;                                                    
-   REPTDATE=&SAS_DT_SAS;                                                               
-   CALL SYMPUT('RDATE', PUT(REPTDATE, DDMMYY8.));                 
-   CALL SYMPUT('REPTDAY', PUT(DAY(REPTDATE), Z2.));      
-   CALL SYMPUT('REPTMON', PUT(MONTH(REPTDATE), Z2.));             
-   CALL SYMPUT('REPTYEAR',PUT(REPTDATE,YEAR2.));                  
-RUN; 
 
-%PUT &Hierarchy_Required;
-%PUT &Highest_Hierarchy;
+NOTE: Analytical products:
+      
+      SAS/STAT 15.4
 
-DATA FM_PL_ACCDESC_&REPTYEAR&REPTMON&REPTDAY GL_ACCOUNT_&REPTDAY;
-	SET IN.GL_ACCOUNT;
-RUN;
-PROC SORT DATA=FM_PL_ACCDESC_&REPTYEAR&REPTMON&REPTDAY OUT=T1; BY GL_ACCOUNT_ID; RUN;
+NOTE: Additional host information:
 
-DATA FM_PL_PARENTCHILD_&REPTYEAR&REPTMON&REPTDAY GL_ACCOUNT_ASSOC_&REPTDAY;
-	SET IN.GL_ACCOUNT_ASSOC;
-RUN;
-PROC SORT DATA=FM_PL_PARENTCHILD_&REPTYEAR&REPTMON&REPTDAY OUT=T2; BY GL_ACCOUNT_ID; RUN;
+ Linux LIN X64 4.18.0-553.189.1.el8_10.x86_64 #1 SMP Sun Nov 22 20:00:22 EST 2026 x86_64 Red Hat Enterprise Linux release 8.10 
+      (Ootpa) 
 
-DATA PRECHECK;
-	SET IN.GL_ACCOUNT_ASSOC;
-	IF GL_ACCOUNT_ASSOC_TYPE_CD NE "ESSPNL" THEN ABORT ABEND;
-RUN;
+You are running SAS 9. Some SAS 8 files will be automatically converted 
+by the V9 engine; others are incompatible.  Please see 
+http://support.sas.com/rnd/migration/planning/platform/64bit.html
+
+PROC MIGRATE will preserve current SAS file attributes and is 
+recommended for converting all your SAS libraries from any 
+SAS 8 release to SAS 9.  For details and examples, please see
+http://support.sas.com/rnd/migration/index.html
 
 
-DATA CHILD_LVL;
-     MERGE T2(IN=A) T1;
-	 BY GL_ACCOUNT_ID;
-	 IF A;
-	 WHERE SUBSTR(GL_ACCOUNT_ID,1,1) IN ("0","1","2","3","4","5","6","7","8","9");
-	 KEEP GL_ACCOUNT_TYPE_CD GL_ACCOUNT_ID GL_ACCOUNT_NM PARENT_GL_ACCOUNT_ID GL_ACCOUNT_ASSOC_TYPE_CD
-          VALID_FROM_DTTM VALID_TO_DTTM ORDER_NO GL_ACCOUNT_ADK;
-RUN;
-PROC SORT DATA=CHILD_LVL; BY PARENT_GL_ACCOUNT_ID ORDER_NO; RUN;
+This message is contained in the SAS news file, and is presented upon
+initialization.  Edit the file "news" in the "misc/base" directory to
+display site-specific news and information in the program log.
+The command line option "-nonews" will prevent this display.
 
-DATA PARENT_LVL;
-     MERGE T2(IN=A) T1;
-	 BY GL_ACCOUNT_ID;
-	 IF A;
-	 WHERE SUBSTR(GL_ACCOUNT_ID,1,1) NOT IN ("0","1","2","3","4","5","6","7","8","9");
-	 KEEP GL_ACCOUNT_ID GL_ACCOUNT_NM PARENT_GL_ACCOUNT_ID ORDER_NO;
-RUN;
-PROC SORT DATA=PARENT_LVL; BY PARENT_GL_ACCOUNT_ID ORDER_NO; RUN;
 
-PROC SORT DATA=CHILD_LVL; BY PARENT_GL_ACCOUNT_ID; RUN;
-PROC SORT DATA=PARENT_LVL; BY GL_ACCOUNT_ID; RUN;
-     
-proc sql; /* T5 */
-	create table Hierarchy as select distinct
 
-	t1.GL_ACCOUNT_TYPE_CD, t1.GL_ACCOUNT_ID, t1.GL_ACCOUNT_NM, 
-	t1.PARENT_GL_ACCOUNT_ID as PARENT_ID_01,
-	t1.ORDER_NO,
- 
-	t2.GL_ACCOUNT_NM as PARENT_NM_01, 
-	t2.PARENT_GL_ACCOUNT_ID as PARENT_ID_02, 
-	t2.ORDER_NO as ORDER_NO1,
 
-	(case when t1.PARENT_GL_ACCOUNT_ID in &Hierarchy_Required. then 1 else . end) as HIERARCHY_TAG,
-	(case when t1.PARENT_GL_ACCOUNT_ID in &Hierarchy_Required. then compbl(t1.PARENT_GL_ACCOUNT_ID||" - "||t2.GL_ACCOUNT_NM) else "" end) as GL_GRPING format=$100.
+NOTE: SAS initialization used:
+      real time           0.12 seconds
+      cpu time            0.03 seconds
+      
+NOTE: Library SASDATA does not exist.
+NOTE: Libref EGS_CRM successfully assigned from logical server.
+NOTE: Libref EGS_RMD successfully assigned from logical server.
+NOTE: Libref EGS_RFS successfully assigned from logical server.
+NOTE: Libref EGS_FD successfully assigned from logical server.
+NOTE: Libref EGTASK successfully assigned from logical server.
+NOTE: Libref EGS_ALM successfully assigned from logical server.
+NOTE: A byte-order mark in the file "/sasapp/configEDW/Lev5/SASEDW/BatchServer/autoexec.sas" (for fileref "#LN00007") indicates 
+      that the data is encoded in "utf-8".  This encoding will be used to process the file.
 
-	from  CHILD_LVL t1 
-	left join PARENT_LVL t2 on (t1.PARENT_GL_ACCOUNT_ID = t2.GL_ACCOUNT_ID)
+NOTE: AUTOEXEC processing beginning; file is /sasapp/configEDW/Lev5/SASEDW/BatchServer/autoexec.sas.
 
-	order by t1.GL_ACCOUNT_TYPE_CD, t2.PARENT_GL_ACCOUNT_ID, t2.ORDER_NO, t1.PARENT_GL_ACCOUNT_ID, t1.ORDER_NO;
-quit;
+NOTE: Libref DWHCTL was successfully assigned as follows: 
+2                                                          The SAS System                            14:03 Tuesday, December 1, 2026
 
-%macro SearchParent();
-%let seqno = 2;
-%do %until (&cnt1 = 0);
-data _null_;
-call symput("n",compress(put(&seqno.,2.)));
-call symput("nn",put(&seqno.,z2.));
-call symput("nnn",put(&seqno. + 1,z2.));
-run;
-%put &n.;
-%put &nn.;
-%put &nnn.;
+      Engine:        V9 
+      Physical Name: /sasdata/dwh/control
 
-proc sort data = Hierarchy out = HierarchyBase; by PARENT_ID_&nn.; run;
-proc sort data = PARENT_LVL out = ParentBase (rename = (GL_ACCOUNT_ID = PARENT_ID_&nn. GL_ACCOUNT_NM = PARENT_NM_&nn. PARENT_GL_ACCOUNT_ID = PARENT_ID_&nnn. ORDER_NO = ORDER_NO&n.)); 
-by  GL_ACCOUNT_ID; run;
+NOTE: Numeric values have been converted to character values at the places given by: (Line):(Column).
+      54:50    67:43    71:42    82:42    132:56   134:48   
+NOTE: Character values have been converted to numeric values at the places given by: (Line):(Column).
+      133:48   
+NOTE: There were 59 observations read from the data set DWHCTL.CTL_DWH_BATCH_DTTM.
+NOTE: The data set WORK.A has 59 observations and 18 variables.
+NOTE: Compressing data set WORK.A increased size by 100.00 percent. 
+      Compressed is 2 pages; un-compressed would require 1 pages.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.02 seconds
+      
 
-data Hierarchy;
-	merge HierarchyBase (in = a) ParentBase (in = b);
-	by PARENT_ID_&nn.;
-	if a;
-run;
 
-data StopLoop;
-	set Hierarchy;
-	if PARENT_ID_&nnn. ^= "&Highest_Hierarchy.";
-run;
+NOTE: Numeric values have been converted to character values at the places given by: (Line):(Column).
+      142:8   142:8   
+NOTE: There were 3 observations read from the data set DWHCTL.CTL_BATCH_MODE.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
 
-data _null_; call symput('cnt1',trn); set StopLoop nobs=trn; run;
+DATEPART(RV38_TIMESTAMP)=24441
+DATEPART(APPROVESTMP)^=.
+NOTE: Data file DWHCTL.CTL_DWH_GLOBAL_HIGH_DTTM.DATA is in a format that is native to another host, or the file encoding does not 
+      match the session encoding. Cross Environment Data Access will be used, which might require additional CPU resources and 
+      might reduce performance.
 
-data Hierarchy;
-	set Hierarchy;
-	if PARENT_ID_&nn. in &Hierarchy_Required. then 
-	do; 
-		Hierarchy_Tag = &seqno.;
-		GL_GRPING = compbl(PARENT_ID_&nn.||" - "||PARENT_NM_&nn.);
-	end;
-run;
-%let seqno = %sysevalf(&seqno. + 1);
-%put Hierarchy Number = &seqno.;
-%end;
-%mend;
-%SearchParent();
+NOTE: There were 1 observations read from the data set DWHCTL.CTL_DWH_GLOBAL_HIGH_DTTM.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
 
-proc sql noprint; select max(Hierarchy_Tag) into: max_Hier from Hierarchy; quit;
-proc delete data = StopLoop HierarchyBase ParentBase; run;
 
-data _null_; call symput("max_Hier2",put(&max_Hier,z2.)); run;
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
 
-data Hierarchy1 (drop = I K);
-	set Hierarchy;
-	array LEVEL{*} $100. LEVEL01-LEVEL&max_Hier2.;
-	array PARENTID{&max_Hier} PARENT_ID_01-PARENT_ID_&max_Hier2;
-	array PARENTNM{&max_Hier} PARENT_NM_01-PARENT_NM_&max_Hier2;
-	K=HIERARCHY_TAG;
-	retain K;
-	do I = &max_Hier to 1 by -1;	 
-		if  K > 0 then LEVEL(I) = COMPBL(PARENTID(K) || ' - ' || PARENTNM(K));
-		else LEVEL(I) = "";
-		K = K - 1;
-	end;
-	GL_GRPING_TEMP = PUT(GL_ACCOUNT_ID,$GL_ACC_ID_HC.);
-	IF GL_GRPING_TEMP NE '' THEN GL_GRPING = GL_GRPING_TEMP;
-run;
 
-DATA OUT.FM_PL_MAPPING_&REPTYEAR&REPTMON&REPTDAY;
-    SET Hierarchy1; 
-	KEEP GL_ACCOUNT_TYPE_CD GL_ACCOUNT_ID GL_ACCOUNT_NM GL_GRPING;
-RUN;
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: Libref DWHCTL has been deassigned.
+NOTE: Libref DWHCTL was successfully assigned as follows: 
+      Engine:        V9 
+3                                                          The SAS System                            14:03 Tuesday, December 1, 2026
+
+      Physical Name: /sasdata/dwh/control
+
+NOTE: There were 28 observations read from the data set DWHCTL.CTL_MART_BATCH_DTTM.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 1 observations read from the data set DWHCTL.CTL_EHP_BATCH_MODE.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 3 observations read from the data set DWHCTL.CTL_BATCH_MODE.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: Numeric values have been converted to character values at the places given by: (Line):(Column).
+      299:39   300:35   
+NOTE: Variable folder_path is uninitialized.
+NOTE: There were 3 observations read from the data set DWHCTL.CTL_BATCH_MODE.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+._d
+NOTE: Libref DWHCTL has been deassigned.
+REPTDATE=28NOV2026
+
+NOTE: AUTOEXEC processing completed.
+
+1          /****************************************************************************
+2           * Job:             ADHOC_CONV                            A57ZX8YI.BF0001NB *
+3           * Description:                                                             *
+4           *                                                                          *
+5           * Metadata Server: svdwh002                                                *
+6           * Port:            8565                                                    *
+7           * Location:        /Shared Data/SAS Warehouse/02 Jobs/PROGRAMS/ADHOC       *
+8           *                                                                          *
+9           * Server:          SASEDW                                A57ZX8YI.AS000002 *
+10          *                                                                          *
+11          * Generated on:    Monday, March 2, 2020 6:14:45 PM SGT                    *
+12          * Generated by:    sasdemo_edw                                             *
+13          * Version:         SAS Data Integration Studio 4.901                       *
+14          ****************************************************************************/
+15         
+16         /* Generate the process id for job  */
+17         %put Process ID: &SYSJOBID;
+Process ID: 2262417
+18         
+19         /* General macro variables  */
+4                                                          The SAS System                            14:03 Tuesday, December 1, 2026
+
+20         %let jobID = %quote(A57ZX8YI.BF0001NB);
+21         %let etls_jobName = %nrquote(ADHOC_CONV);
+22         %let etls_userID = %nrquote(sasdemo_edw);
+23         
+24         /* Setup to capture return codes  */
+25         %global job_rc trans_rc sqlrc;
+26         %let sysrc = 0;
+27         %let job_rc = 0;
+28         %let trans_rc = 0;
+29         %let sqlrc = 0;
+30         %global etls_stepStartTime;
+31         /* initialize syserr to 0 */
+32         data _null_; run;
+
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+33         
+34         %macro rcSet(error);
+35            %if (&error gt &trans_rc) %then
+36               %let trans_rc = &error;
+37            %if (&error gt &job_rc) %then
+38               %let job_rc = &error;
+39         %mend rcSet;
+40         
+41         %macro rcSetDS(error);
+42            if &error gt input(symget('trans_rc'),12.) then
+43               call symput('trans_rc',trim(left(put(&error,12.))));
+44            if &error gt input(symget('job_rc'),12.) then
+45               call symput('job_rc',trim(left(put(&error,12.))));
+46         %mend rcSetDS;
+47         
+48         /* Create metadata macro variables */
+49         %let IOMServer      = %nrquote(SASEDW);
+50         %let metaPort       = %nrquote(8565);
+51         %let metaServer     = %nrquote(svdwh002);
+52         
+53         /* Set metadata options */
+54         options metaport       = &metaPort
+55                 metaserver     = "&metaServer";
+56         
+57         /* Setup for capturing job status  */
+58         %let etls_startTime = %sysfunc(datetime(),datetime.);
+59         %let etls_recordsBefore = 0;
+60         %let etls_recordsAfter = 0;
+61         %let etls_lib = 0;
+62         %let etls_table = 0;
+63         
+64         %global etls_debug;
+65         %macro etls_setDebug;
+66            %if %str(&etls_debug) ne 0 %then
+67               OPTIONS MPRINT%str(;);
+68         %mend;
+69         %etls_setDebug;
+70         
+71         /*==========================================================================*
+5                                                          The SAS System                            14:03 Tuesday, December 1, 2026
+
+72          * Step:            ADHOC_CONV                            A57ZX8YI.BI000QCK *
+73          * Transform:       User Written                                            *
+74          * Description:                                                             *
+75          *                                                                          *
+76          * Target Table:    User Written - work.WSY89K8U          A57ZX8YI.BK000ABS *
+77          *                                                                          *
+78          * User Written:    SourceCode                                              *
+79          *==========================================================================*/
+80         
+81         %let transformID = %quote(A57ZX8YI.BI000QCK);
+82         %let trans_rc = 0;
+83         %let etls_stepStartTime = %sysfunc(datetime(), datetime20.);
+84         
+85         %let _INPUT_count = 0;
+86         %let _OUTPUT_count = 1;
+87         %let _OUTPUT = work.WSY89K8U;
+88         %let _OUTPUT_connect = ;
+89         %let _OUTPUT_engine = ;
+90         %let _OUTPUT_memtype = DATA;
+91         %let _OUTPUT_options = %nrquote();
+92         %let _OUTPUT_alter = %nrquote();
+93         %let _OUTPUT_path = %nrquote(/User Written_A57ZX8YI.BK000ABS%(WorkTable%));
+94         %let _OUTPUT_type = 1;
+95         %let _OUTPUT_label = %nrquote();
+96         %let _OUTPUT_col_count = 0;
+97         %let _OUTPUT_filetype = WorkTable;
+98         
+99         %let _OUTPUT1 = work.WSY89K8U;
+100        %let _OUTPUT1_connect = ;
+101        %let _OUTPUT1_engine = ;
+102        %let _OUTPUT1_memtype = DATA;
+103        %let _OUTPUT1_options = %nrquote();
+104        %let _OUTPUT1_alter = %nrquote();
+105        %let _OUTPUT1_path = %nrquote(/User Written_A57ZX8YI.BK000ABS%(WorkTable%));
+106        %let _OUTPUT1_type = 1;
+107        %let _OUTPUT1_label = %nrquote();
+108        %let _OUTPUT1_col_count = 0;
+109        %let _OUTPUT1_filetype = WorkTable;
+110        
+111        /*---- Start of User Written Code  ----*/
+112        
+113        x 'rm -f /stgsrcsys/host/holding/TRIGGER_ADHOC.txt'
+NOTE: A byte-order mark in the file "/stgsrcsys/host/holding/ADHOC_CONV.sas" (for fileref "#LN00014") indicates that the data is 
+      encoded in "utf-8".  This encoding will be used to process the file.
+113      !                                                    ;
+114        %include '/stgsrcsys/host/holding/ADHOC_CONV.sas';
+
+NOTE: The infile "cd /sas/python/virt_edw;source bin/activate;python /stgsrcsys/host/holding/pythonpas/done/EIIDFALE.py" is:
+      Pipe command="cd /sas/python/virt_edw;source bin/activate;python /stgsrcsys/host/holding/pythonpas/done/EIIDFALE.py"
+
+Progress log: /host_pq/logs/eiidfale_20261130_20261201T140357661441_2262501.log
+Traceback (most recent call last):
+  File "/stgsrcsys/host/holding/pythonpas/done/EIIDFALE.py", line 264, in <module>
+    main()
+  File "/stgsrcsys/host/holding/pythonpas/done/EIIDFALE.py", line 256, in main
+    write_reports(reports, args.output_dir.resolve(), report_date, args.sas_config, progress)
+  File "/stgsrcsys/host/holding/pythonpas/done/EIIDFALE.py", line 201, in write_reports
+    with (output_dir / ".eiidfale.lock").open("a") as lock:
+6                                                          The SAS System                            14:03 Tuesday, December 1, 2026
+
+  File "/usr/lib64/python3.9/pathlib.py", line 1180, in open
+    return io.open(self, mode, buffering, encoding, errors, newline,
+  File "/usr/lib64/python3.9/pathlib.py", line 1038, in _opener
+    return self._accessor.open(self, flags, mode)
+FileNotFoundError: [Errno 2] No such file or directory: '/stgsrcsys/host/host/pas/.eiidfale.lock'
+NOTE: 13 records were read from the infile "cd /sas/python/virt_edw;source bin/activate;python 
+      /stgsrcsys/host/holding/pythonpas/done/EIIDFALE.py".
+      The minimum record length was 10.
+      The maximum record length was 97.
+NOTE: DATA statement used (Total process time):
+      real time           1:16.25
+      cpu time            0.00 seconds
+      
+
+127        /*---- End of User Written Code  ----*/
+128        
+129        %rcSet(&syserr);
+130        %rcSet(&sqlrc);
+131        
+132        
+133        /**  Step end ADHOC_CONV **/
+134        
+135        %let etls_endTime = %sysfunc(datetime(),datetime.);
+136        
+
+NOTE: SAS Institute Inc., SAS Campus Drive, Cary, NC USA 27513-2414
+NOTE: The SAS System used:
+      real time           1:18.20
+      cpu time            1.63 seconds
+      
+
+
