@@ -1,86 +1,28 @@
-SAP.PBB.NPL.HP.SASDATA	-> /exdwh/host/ln/npl_hp_sasdata/pbb
+x 'cp -p /dwh/lnd_ln/ln261201.sas7bdat /stgsrcsys/host/holding/loan02/ln261201.sas7bdat';
+x 'cp -p /dwh/ilnd_ln/iln261201.sas7bdat /stgsrcsys/host/holding/loan02/iln261201.sas7bdat';
+x 'cp -p /dwh/lnd_hp/hp261201.sas7bdat /stgsrcsys/host/holding/loan02/hp261201.sas7bdat';
+x 'cp -p /dwh/lnd_hp/hpwo261201.sas7bdat /stgsrcsys/host/holding/loan02/hpwo261201.sas7bdat';
+x 'cp -p /dwh/ilnd_hp/ihp261201.sas7bdat /stgsrcsys/host/holding/loan02/ihp261201.sas7bdat';
+x 'cp -p /dwh/ilnd_hp/ihpwo261201.sas7bdat /stgsrcsys/host/holding/loan02/ihpwo261201.sas7bdat';
 
-SAP.PIBB.NPL.HP.SASDATA	-> /exdwh/host/ln/npl_hp_sasdata/pibb
+x 'cp -p /dwh/ccc_jb/ln261201.sas7bdat /stgsrcsys/host/holding/loan02/ccc_jb_ln261201.sas7bdat';
+x 'cp -p /dwh/ccc_kcg/ln261201.sas7bdat /stgsrcsys/host/holding/loan02/ccc_kcg_ln261201.sas7bdat';
+x 'cp -p /dwh/ccc_kku/ln261201.sas7bdat /stgsrcsys/host/holding/loan02/ccc_kku_ln261201.sas7bdat';
+x 'cp -p /dwh/ccc_klg/ln261201.sas7bdat /stgsrcsys/host/holding/loan02/ccc_klg_ln261201.sas7bdat';
+x 'cp -p /dwh/ccc_mlk/ln261201.sas7bdat /stgsrcsys/host/holding/loan02/ccc_mlk_ln261201.sas7bdat';
+x 'cp -p /dwh/ccc_png/ln261201.sas7bdat /stgsrcsys/host/holding/loan02/ccc_png_ln261201.sas7bdat';
+x 'cp -p /dwh/ccc_prk/ln261201.sas7bdat /stgsrcsys/host/holding/loan02/ccc_prk_ln261201.sas7bdat';
+x 'cp -p /dwh/ccc_spi/ln261201.sas7bdat /stgsrcsys/host/holding/loan02/ccc_spi_ln261201.sas7bdat';
+x 'cp -p /dwh/ccc_srb/ln261201.sas7bdat /stgsrcsys/host/holding/loan02/ccc_srb_ln261201.sas7bdat';
+x 'cp -p /dwh/sro/ln261201.sas7bdat /stgsrcsys/host/holding/loan02/sro_ln261201.sas7bdat';
 
-
-Host 		Data Warehouse		
-SAP.PBB.MNITB.DAILY(0)	CURRENT	/sas/deposit/dwh/integration	"INTG_DP_ACCT_CURRENT
-INTG_DP_ACCT_CURRENT_Ddd
-INTG_DP_ACCT_CURRENT_Mmm"	WHERE ENTITY_CD NE 'PIBB'
-	SAVING	/sas/deposit/dwh/integration	"INTG_DP_ACCT_SAVING
-INTG_DP_ACCT_SAVING_Ddd
-INTG_DP_ACCT_SAVING_Mmm"	WHERE ENTITY_CD NE 'PIBB'
-	FD	/sas/deposit/dwh/integration	"INTG_DP_ACCT_FD
-INTG_DP_ACCT_FD_Ddd
-INTG_DP_ACCT_FD_Mmm"	WHERE ENTITY_CD NE 'PIBB'
-	UMA	/sas/deposit/dwh/integration	"INTG_DP_ACCT_UMA
-INTG_DP_ACCT_UMA_Ddd
-INTG_DP_ACCT_UMA_Mmm"	WHERE ENTITY_CD NE 'PIBB'
-	VOSTRO	/sas/deposit/dwh/integration	"INTG_DP_ACCT_VOSTRO
-INTG_DP_ACCT_VOSTRO_Ddd
-INTG_DP_ACCT_VOSTRO_Mmm"	WHERE ENTITY_CD NE 'PIBB'
-SAP.PIBB.MNITB.DAILY(0)	CURRENT	/sas/deposit/dwh/integration	"INTG_DP_ACCT_CURRENT
-INTG_DP_ACCT_CURRENT_Ddd
-INTG_DP_ACCT_CURRENT_Mmm"	WHERE ENTITY_CD = 'PIBB'
-	SAVING	/sas/deposit/dwh/integration	"INTG_DP_ACCT_SAVING
-INTG_DP_ACCT_SAVING_Ddd
-INTG_DP_ACCT_SAVING_Mmm"	WHERE ENTITY_CD = 'PIBB'
-	FD	/sas/deposit/dwh/integration	"INTG_DP_ACCT_FD
-INTG_DP_ACCT_FD_Ddd
-INTG_DP_ACCT_FD_Mmm"	WHERE ENTITY_CD = 'PIBB'
-	UMA	/sas/deposit/dwh/integration	"INTG_DP_ACCT_UMA
-INTG_DP_ACCT_UMA_Ddd
-INTG_DP_ACCT_UMA_Mmm"	WHERE ENTITY_CD = 'PIBB'
-	TIA	/sas/deposit/dwh/integration	"INTG_DP_ACCT_TIA
-INTG_DP_ACCT_TIA_Ddd
-INTG_DP_ACCT_TIA_Mmm"	WHERE ENTITY_CD = 'PIBB'
-SAP.PBB.MNILN,DAILY(0)	LNNOTE	/sas/ln/dwh/enrichment	"ENRH_LN_NOTE
-ENRH_LN_NOTE_Ddd
-ENRH_LN_NOTE_Mmm"	WHERE ENTITY_CD NE 'PIBB'
-	LNCOMM	/sas/ln/dwh/enrichment	"ENRH_LN_COMM
-ENRH_LN_COMM_Ddd
-ENRH_LN_COMM_Mmm"	WHERE ENTITY_CD NE 'PIBB'
-SAP.PIBB.MNILN,DAILY(0)	LNNOTE	/sas/ln/dwh/enrichment	"ENRH_LN_NOTE
-ENRH_LN_NOTE_Ddd
-ENRH_LN_NOTE_Mmm"	WHERE ENTITY_CD = 'PIBB'
-	LNCOMM	/sas/ln/dwh/enrichment	"ENRH_LN_COMM
-ENRH_LN_COMM_Ddd
-ENRH_LN_COMM_Mmm"	WHERE ENTITY_CD = 'PIBB'
-SAP.PBB.MNIFD.DAILY(0)	FD	/sas/deposit/dwh/enrichment	"ENRH_DP_FD_CERT
-ENRH_DP_FD_CERT_Ddd
-ENRH_DP_FD_CERT_Mmm"	WHERE ENTITY_CD NE 'PIBB'
-SAP.PIBB.MNIFD.DAILY(0)	FD	/sas/deposit/dwh/enrichment	"ENRH_DP_FD_CERT
-ENRH_DP_FD_CERT_Ddd
-ENRH_DP_FD_CERT_Mmm"	WHERE ENTITY_CD = 'PIBB'
-SAP.PBB.MNILIMT.DAILY(0)	OVERDFT	/sas/deposit/dwh/integration	"INTG_DP_ACCT_OVERDFT
-INTG_DP_ACCT_OVERDFT_Ddd
-INTG_DP_ACCT_OVERDFT_Mmm"	WHERE ENTITY_CD NE 'PIBB'
-SAP.PIBB.MNILIMT.DAILY(0)	OVERDFT	/sas/deposit/dwh/integration	"INTG_DP_ACCT_OVERDFT
-INTG_DP_ACCT_OVERDFT_Ddd
-INTG_DP_ACCT_OVERDFT_Mmm"	WHERE ENTITY_CD = 'PIBB'
-SAP.PBB.MNICOL.DAILY(0)	COLLATER	/sas/ln/mart/enrichment	"ENRH_EXDWH_LN_COLLATER
-ENRH_EXDWH_LN_COLLATER_Ddd
-ENRH_EXDWH_LN_COLLATER_Mmm"	-
-SAP.PIBB.MNICOL.DAILY(0)	COLLATER	/sas/ln/mart/enrichment	"ENRH_EXDWH_LN_ICOLLATER
-ENRH_EXDWH_LN_ICOLLATER_Ddd
-ENRH_EXDWH_LN_ICOLLATER_Mmm"	-
-
-
-
-
-
-
-2. Input lain
-Input	Full path	Digunakan oleh
-Text MIS write-off	/stgsrcsys/host/uat/RBP2.B033.LN.WRI2.OFF.MIS	Job 02, 14, HD /host_pq/loan/input/WRI2OFF_MIS.txt
-LNNOTE enrichment	/sas/ln/dwh/enrichment/enrh_ln_note_d26.sas7bdat	Job 03, 12 → EIFMNP02 /sas/ln/dwh/enrichment/enrh_ln_note_d26.sas7bdat
-LNNOTE untuk extract	/stgsrcsys/host/uat/lnnote.sas7bdat	Job 07 /sas/ln/dwh/enrichment/enrh_ln_note_d26.sas7bdat
-Baki loan November minggu 4	/stgsrcsys/host/uat/loan114.sas7bdat	Job 07 /dwh/ln_ln/ln11426.sas7bdat
-Senarai akaun dikecualikan	/stgsrcsys/host/uat/woff02.sas7bdat	Job 08 /host_pq/loan/input/woff02.txt
-Dataset patch	/stgsrcsys/host/uat/woff03.sas7bdat	Job 11 /host_pq/loan/input/woff03.txt
-History HPWOFF	/stgsrcsys/host/uat/hpwoff.sas7bdat	Job HD; juga backup EIIWOF01 /host_pq/loan/input/WRI2OFF_MIS.txt
-Text keputusan write-off	/stgsrcsys/host/uat/RBP2.B033.LN.WRI2.OFF.LNOTES	SFTPSUCC /host_pq/loan/input/WRI2OFF_LNOTES.txt
-Control sambungan DRR	/sasdata/dwh/control/ctl_dwh_sftp_info.sas7bdat	FTPBWOFF, SFTPSUCC
-
-
-d26 ialah tarikh data untuk run pada 27 Disember.
+x 'cp -p /dwh/iccc_jb/iln261201.sas7bdat /stgsrcsys/host/holding/loan02/iccc_jb_iln261201.sas7bdat';
+x 'cp -p /dwh/iccc_kcg/iln261201.sas7bdat /stgsrcsys/host/holding/loan02/iccc_kcg_iln261201.sas7bdat';
+x 'cp -p /dwh/iccc_kku/iln261201.sas7bdat /stgsrcsys/host/holding/loan02/iccc_kku_iln261201.sas7bdat';
+x 'cp -p /dwh/iccc_klg/iln261201.sas7bdat /stgsrcsys/host/holding/loan02/iccc_klg_iln261201.sas7bdat';
+x 'cp -p /dwh/iccc_mlk/iln261201.sas7bdat /stgsrcsys/host/holding/loan02/iccc_mlk_iln261201.sas7bdat';
+x 'cp -p /dwh/iccc_png/iln261201.sas7bdat /stgsrcsys/host/holding/loan02/iccc_png_iln261201.sas7bdat';
+x 'cp -p /dwh/iccc_prk/iln261201.sas7bdat /stgsrcsys/host/holding/loan02/iccc_prk_iln261201.sas7bdat';
+x 'cp -p /dwh/iccc_spi/iln261201.sas7bdat /stgsrcsys/host/holding/loan02/iccc_spi_iln261201.sas7bdat';
+x 'cp -p /dwh/iccc_srb/iln261201.sas7bdat /stgsrcsys/host/holding/loan02/iccc_srb_iln261201.sas7bdat';
+x 'cp -p /dwh/isro/iln261201.sas7bdat /stgsrcsys/host/holding/loan02/isro_iln261201.sas7bdat';
