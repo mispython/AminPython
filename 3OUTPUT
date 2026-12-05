@@ -1,20 +1,862 @@
-libname hp  '/exdwh/host/ln/npl_hp_sasdata/pbb' access=readonly;
-libname ihp '/exdwh/host/ln/npl_hp_sasdata/pibb' access=readonly;
 
-/* Ambil suffix MMYY untuk bulan lepas */
-%let mmyy = %sysfunc(intnx(month,%sysfunc(today()),-1,e),mmyyn4.);
 
-proc contents data=hp.cap&mmyy varnum;
-run;
+The CONTENTS Procedure
 
-proc contents data=hp.cap_staff&mmyy varnum;
-run;
 
-proc contents data=ihp.icap&mmyy varnum;
-run;
 
-proc contents data=ihp.icap_staff&mmyy varnum;
-run;
 
-libname hp clear;
-libname ihp clear;
+
+
+
+
+
+
+Data Set Name
+HP.CAP1126 
+Observations
+959727 
+
+Member Type
+DATA 
+Variables
+26 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+11/21/2026 18:35:10 
+Observation Length
+223 
+
+Last Modified
+11/21/2026 18:35:10 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+CHAR 
+
+Data Set Type
+  
+Reuse Space
+NO 
+
+Label
+  
+Point to Observations
+YES 
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+Sorted
+NO 
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+2057 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/exdwh/host/ln/npl_hp_sasdata/pbb/cap1126.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+2345462100 
+
+Access Permission
+rw-r--r-- 
+
+Owner Name
+sasdemo_edw 
+
+File Size
+129MB 
+
+File Size (bytes)
+134873088 
+
+
+
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+Format
+
+Informat
+
+Label
+
+
+
+1
+ACCTNO Num 8 BEST10. BEST12. ACCTNO 
+
+2
+NOTENO Num 8 BEST5. BEST12. NOTENO 
+
+3
+PRODUCT Num 8       
+
+4
+BRANCH Num 8       
+
+5
+BRANCHABBR Char 3       
+
+6
+OPEN_BALANCE Num 8 20.2     
+
+7
+CATEGORY1 Char 25 $25.     
+
+8
+CAP Num 8 20.2     
+
+9
+CATEGORY Char 25 $25.     
+
+10
+IND Char 4 $4.     
+
+11
+MARKETVL Num 8       
+
+12
+BALANCE Num 8       
+
+13
+PAIDIND Char 1       
+
+14
+AANO Char 20       
+
+15
+PD Num 8       
+
+16
+LGD Num 8       
+
+17
+CARATE Num 8       
+
+18
+STATUS Char 1       
+
+19
+CHARCAP Num 8       
+
+20
+SUSPEND Num 8       
+
+21
+WRBACK Num 8       
+
+22
+NET Num 8       
+
+23
+WRIOFF_BAL Num 8       
+
+24
+BRANCH1 Char 7       
+
+25
+REPTDATE Num 8       
+
+26
+WRITEOFF Char 1       
+
+
+
+
+The CONTENTS Procedure
+
+
+
+
+
+
+
+
+
+
+Data Set Name
+HP.CAP_STAFF1126 
+Observations
+2 
+
+Member Type
+DATA 
+Variables
+26 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+11/21/2026 18:32:26 
+Observation Length
+223 
+
+Last Modified
+11/21/2026 18:32:26 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+CHAR 
+
+Data Set Type
+  
+Reuse Space
+NO 
+
+Label
+  
+Point to Observations
+YES 
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+Sorted
+NO 
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+2 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/exdwh/host/ln/npl_hp_sasdata/pbb/cap_staff1126.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+2345462101 
+
+Access Permission
+rw-r--r-- 
+
+Owner Name
+sasdemo_edw 
+
+File Size
+192KB 
+
+File Size (bytes)
+196608 
+
+
+
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+Format
+
+Informat
+
+Label
+
+
+
+1
+ACCTNO Num 8 BEST10. BEST12. ACCTNO 
+
+2
+NOTENO Num 8 BEST5. BEST12. NOTENO 
+
+3
+PRODUCT Num 8       
+
+4
+BRANCH Num 8       
+
+5
+BRANCHABBR Char 3       
+
+6
+OPEN_BALANCE Num 8 20.2     
+
+7
+CATEGORY1 Char 25 $25.     
+
+8
+CAP Num 8 20.2     
+
+9
+CATEGORY Char 25 $25.     
+
+10
+IND Char 4 $4.     
+
+11
+MARKETVL Num 8       
+
+12
+BALANCE Num 8       
+
+13
+PAIDIND Char 1       
+
+14
+AANO Char 20       
+
+15
+PD Num 8       
+
+16
+LGD Num 8       
+
+17
+CARATE Num 8       
+
+18
+STATUS Char 1       
+
+19
+CHARCAP Num 8       
+
+20
+SUSPEND Num 8       
+
+21
+WRBACK Num 8       
+
+22
+NET Num 8       
+
+23
+WRIOFF_BAL Num 8       
+
+24
+BRANCH1 Char 7       
+
+25
+REPTDATE Num 8       
+
+26
+WRITEOFF Char 1       
+
+
+
+
+The CONTENTS Procedure
+
+
+
+
+
+
+
+
+
+
+Data Set Name
+IHP.ICAP1126 
+Observations
+946824 
+
+Member Type
+DATA 
+Variables
+26 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+11/21/2026 18:37:36 
+Observation Length
+223 
+
+Last Modified
+11/21/2026 18:37:36 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+CHAR 
+
+Data Set Type
+  
+Reuse Space
+NO 
+
+Label
+  
+Point to Observations
+YES 
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+Sorted
+NO 
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+2031 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/exdwh/host/ln/npl_hp_sasdata/pibb/icap1126.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+2345462099 
+
+Access Permission
+rw-r--r-- 
+
+Owner Name
+sasdemo_edw 
+
+File Size
+127MB 
+
+File Size (bytes)
+133169152 
+
+
+
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+Format
+
+Informat
+
+Label
+
+
+
+1
+ACCTNO Num 8 BEST10. BEST12. ACCTNO 
+
+2
+NOTENO Num 8 BEST5. BEST12. NOTENO 
+
+3
+PRODUCT Num 8       
+
+4
+BRANCH Num 8       
+
+5
+BRANCHABBR Char 3       
+
+6
+OPEN_BALANCE Num 8 20.2     
+
+7
+CATEGORY1 Char 25 $25.     
+
+8
+CAP Num 8 20.2     
+
+9
+CATEGORY Char 25 $25.     
+
+10
+IND Char 4 $4.     
+
+11
+MARKETVL Num 8       
+
+12
+BALANCE Num 8       
+
+13
+PAIDIND Char 1       
+
+14
+AANO Char 20       
+
+15
+PD Num 8       
+
+16
+LGD Num 8       
+
+17
+CARATE Num 8       
+
+18
+STATUS Char 1       
+
+19
+CHARCAP Num 8       
+
+20
+SUSPEND Num 8       
+
+21
+WRBACK Num 8       
+
+22
+NET Num 8       
+
+23
+WRIOFF_BAL Num 8       
+
+24
+BRANCH1 Char 7       
+
+25
+REPTDATE Num 8       
+
+26
+WRITEOFF Char 1       
+
+
+
+
+The CONTENTS Procedure
+
+
+
+
+
+
+
+
+
+
+Data Set Name
+IHP.ICAP_STAFF1126 
+Observations
+2 
+
+Member Type
+DATA 
+Variables
+26 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+11/21/2026 18:32:26 
+Observation Length
+223 
+
+Last Modified
+11/21/2026 18:32:26 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+CHAR 
+
+Data Set Type
+  
+Reuse Space
+NO 
+
+Label
+  
+Point to Observations
+YES 
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+Sorted
+NO 
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+2 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/exdwh/host/ln/npl_hp_sasdata/pibb/icap_staff1126.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+2345462102 
+
+Access Permission
+rw-r--r-- 
+
+Owner Name
+sasdemo_edw 
+
+File Size
+192KB 
+
+File Size (bytes)
+196608 
+
+
+
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+Format
+
+Informat
+
+Label
+
+
+
+1
+ACCTNO Num 8 BEST10. BEST12. ACCTNO 
+
+2
+NOTENO Num 8 BEST5. BEST12. NOTENO 
+
+3
+PRODUCT Num 8       
+
+4
+BRANCH Num 8       
+
+5
+BRANCHABBR Char 3       
+
+6
+OPEN_BALANCE Num 8 20.2     
+
+7
+CATEGORY1 Char 25 $25.     
+
+8
+CAP Num 8 20.2     
+
+9
+CATEGORY Char 25 $25.     
+
+10
+IND Char 4 $4.     
+
+11
+MARKETVL Num 8       
+
+12
+BALANCE Num 8       
+
+13
+PAIDIND Char 1       
+
+14
+AANO Char 20       
+
+15
+PD Num 8       
+
+16
+LGD Num 8       
+
+17
+CARATE Num 8       
+
+18
+STATUS Char 1       
+
+19
+CHARCAP Num 8       
+
+20
+SUSPEND Num 8       
+
+21
+WRBACK Num 8       
+
+22
+NET Num 8       
+
+23
+WRIOFF_BAL Num 8       
+
+24
+BRANCH1 Char 7       
+
+25
+REPTDATE Num 8       
+
+26
+WRITEOFF Char 1       
