@@ -39,10 +39,9 @@ def submit_checked(sas, statement, action, status="syserr"):
         r"(?m)^\s*ERROR(?:\s+\d+(?:-\d+)?)?:", log
     ):
         raise RuntimeError(f"{action} failed\n{log}")
-    return result
 
 
-def run_job(sas, report_date, contents_only=False):
+def run_job(sas, report_date):
     month = report_date.strftime("%m%y")
     LOGGER.info("Report date %s, member suffix %s", report_date, month)
     for ref, bank in (("HP", "pbb"), ("IHP", "pibb")):
@@ -57,22 +56,6 @@ def run_job(sas, report_date, contents_only=False):
         if not sas.exist(source, libref):
             raise FileNotFoundError(f"Missing SAS input {libref}.{source}")
         outputs.append((libref, source, member, root))
-
-    for libref, source, _, _ in outputs:
-        LOGGER.info("Original metadata for %s.%s", libref, source)
-        result = submit_checked(
-            sas,
-            f"proc contents data={libref}.{source} varnum;\nrun;",
-            f"Inspect {libref}.{source}",
-        )
-        listing = result["LST"].strip()
-        if not listing:
-            raise RuntimeError(f"PROC CONTENTS returned no listing for {libref}.{source}")
-        LOGGER.info("\n%s", listing)
-
-    if contents_only:
-        LOGGER.info("Completed metadata check for all four inputs")
-        return
 
     import polars as pl
 
@@ -134,8 +117,6 @@ def main():
     parser.add_argument("--cfgname", help="SASPy connection profile")
     parser.add_argument("--run-date", type=date.fromisoformat,
                         help="Override the run date for reruns (YYYY-MM-DD)")
-    parser.add_argument("--contents-only", action="store_true",
-                        help="Log original SAS dataset metadata and stop before writing outputs")
     args = parser.parse_args()
 
     now = datetime.now(ZoneInfo("Asia/Singapore"))
@@ -158,7 +139,7 @@ def main():
         LOGGER.info("Opening SAS session for run date %s", run_date)
         options = {"cfgname": args.cfgname} if args.cfgname else {}
         with saspy.SASsession(**options) as sas:
-            run_job(sas, report_date, contents_only=args.contents_only)
+            run_job(sas, report_date)
     except Exception:
         LOGGER.exception("EIMCAPMV failed")
         raise
