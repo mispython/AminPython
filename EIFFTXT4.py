@@ -11,6 +11,7 @@ import polars as pl
 import PBBLNFMT
 
 NPL_FOLDER = "/exdwh/host/ln/npl_hp_sasdata/pbb"
+OUTPUT_PATH = Path("/stgsrcsys/host/holding/pythonpas/EIFFTXT4.WOFFTXT.txt")
 LAYOUT = """
 1 BRANCH $7.
 9 NAME $40.
@@ -153,7 +154,6 @@ def write_extract(data, destination, encoding):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=Path("EIFFTXT4.WOFFTXT.txt"))
     parser.add_argument("--cfgname", help="SASPy connection profile")
     parser.add_argument("--run-date", type=date.fromisoformat,
                         help="Override the run date for a historical rerun (YYYY-MM-DD)")
@@ -183,8 +183,8 @@ def main():
     print(data.select(REPORT_COLUMNS).write_csv(), end="")
     print("TOTALS")
     print(data.select([pl.col(name).sum() for name in SUM_COLUMNS]).write_csv(), end="")
-    write_extract(data, args.output, args.encoding)
-    print(f"EIFFTXT4: {data.height} records from NPL.WOFFTXT and NPL.{member} -> {args.output}")
+    write_extract(data, OUTPUT_PATH, args.encoding)
+    print(f"EIFFTXT4: {data.height} records from NPL.WOFFTXT and NPL.{member} -> {OUTPUT_PATH}")
 
 
 if __name__ == "__main__":
