@@ -1,33 +1,105 @@
-2026-12-05 23:14:27,404 INFO EIIMNPCA run date 2026-12-05, report date 2026-11-30, recovery rate 57.28%
-2026-12-05 23:14:29,396 INFO No encoding value provided. Will try to determine the correct encoding.
-Setting encoding to latin_1 based upon the SAS session encoding value of latin1.
+ORIGINAL 
 
-2026-12-05 23:14:29,410 INFO Assign HP to /dwh/iln_hp
-2026-12-05 23:14:29,421 INFO Assign HP to /dwh/iln_hp completed in 0.0s
-2026-12-05 23:14:29,421 INFO Assign CCRIS to /dwh/icrs_t76
-2026-12-05 23:14:29,430 INFO Assign CCRIS to /dwh/icrs_t76 completed in 0.0s
-2026-12-05 23:14:29,430 INFO Assign NPL to /exdwh/host/ln/npl_hp_sasdata/pibb
-2026-12-05 23:14:29,437 INFO Assign NPL to /exdwh/host/ln/npl_hp_sasdata/pibb completed in 0.0s
-2026-12-05 23:14:29,476 INFO Prepare reporting date and write-off history
-2026-12-05 23:14:29,530 INFO Prepare reporting date and write-off history completed in 0.1s
-2026-12-05 23:14:29,841 INFO Filter CCRIS.ICREDMSUBAC1126 to three required columns in SAS
-2026-12-05 23:14:33,746 INFO Filter CCRIS.ICREDMSUBAC1126 to three required columns in SAS completed in 3.9s
-2026-12-05 23:14:33,746 INFO Transferring 1,136,035 CCRIS rows and three fields to Python
-2026-12-05 23:14:57,242 INFO Prepared 1,136,013 CCRIS account/note keys from three fields in 27.4s
-2026-12-05 23:14:57,244 INFO Load BRCHCD from /dwh/ftp/batch/PBBELF.txt
-2026-12-05 23:14:57,310 INFO Load BRCHCD from /dwh/ftp/batch/PBBELF.txt completed in 0.1s
-2026-12-05 23:14:59,491 ERROR EIIMNPCA failed
-Traceback (most recent call last):
-  File "/stgsrcsys/host/holding/pythonpas/done/EIIMNPCA.py", line 264, in main
-    run_job(sas, report_date, args.woff_dir, args.pbbelf.resolve())
-  File "/stgsrcsys/host/holding/pythonpas/done/EIIMNPCA.py", line 206, in run_job
-    code = load_step(step)
-  File "/stgsrcsys/host/holding/pythonpas/done/EIIMNPCA.py", line 116, in load_step
-    source = (SOURCE_DIR / f"{STEP_PREFIX}{step}.sas").read_text(encoding="ascii")
-  File "/usr/lib64/python3.9/pathlib.py", line 1194, in read_text
-    with self.open(mode='r', encoding=encoding, errors=errors) as f:
-  File "/usr/lib64/python3.9/pathlib.py", line 1180, in open
-    return io.open(self, mode, buffering, encoding, errors, newline,
-  File "/usr/lib64/python3.9/pathlib.py", line 1038, in _opener
-    return self._accessor.open(self, flags, mode)
-FileNotFoundError: [Errno 2] No such file or directory: '/stgsrcsys/host/holding/pythonpas/done/EIIMNP41.sas'
+RECOVERY RATE OF HIRE PURCHASE LOANS - PBB
+ 
+CATEGORY       MONTHS IN         OUTSTANDING BALANCE      AVERAGE        LOAN STATUS                   OUTSTANDING BALANCE                RECOVERY  EXPECTED RECOVERY   TIMING OF DISCOUNT  DISCOUNTED
+               ARREARS           AT CURRENT DATE          DEFAULT RATE                                 AT CURRENT DATE X DEFAULT RATE     RATE      AMOUNT              RECOVERY  RATE      EXPECTED
+               AT CURRENT DATE   (A)                      (B)                                          (C)=(A)X(B)                        (D)       (E)=(C)X(D)         (F)       (G)       RECOVERY(PRESENT VALUE)
+                                    (RM)                                                                  (RM)                                         (RM)                                    (RM)
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+OTHERS         CURRENT           15,989,481,264.78        99.48%         CONTINUE PAYING               15,906,335,962.21                  100.0%    15,906,335,962.21
+                                                          0.16%          SUCCESSFUL REPOSSESSION       25,583,170.02                      57.28%    14,654,039.79
+                                                          0.36%          UNSUCCESSFUL REPOSSESSION     57,562,132.55                      57.28%    32,971,589.53
+                                                          0.21%          - 3-5 MONTHS IN ARREARS       33,577,910.66                      57.28%    19,233,427.22
+                                                          0.15%          - >6 MONTHS IN ARREARS        23,984,221.90                      57.28%    13,738,162.30
+                                                          0.00%          - OTHERS                      0.00                               57.28%    0.00
+ 
+               1-2 MTHS          740,363,266.22           92.30%         CONTINUE PAYING               683,355,294.72                     100.0%    683,355,294.72
+                                                          2.33%          SUCCESSFUL REPOSSESSION       17,250,464.10                      57.28%    9,881,065.84
+                                                          5.37%          UNSUCCESSFUL REPOSSESSION     39,757,507.40                      26.96%    10,716,721.26
+                                                          2.66%          - 3-5 MONTHS IN ARREARS       19,693,662.88                      36.95%    7,276,808.43
+                                                          2.25%          - >6 MONTHS IN ARREARS        16,658,173.49                      20.65%    3,439,912.83
+                                                          0.46%          - OTHERS                      3,405,671.02                       0.00%     0.00
+ 
+               3-5 MTHS          20,251,528.84            0.00%          CONTINUE PAYING               0.00                               100.0%    0.00
+                                                          64.50%         SUCCESSFUL REPOSSESSION       13,062,236.10                      57.28%    7,482,048.84
+                                                          35.50%         UNSUCCESSFUL REPOSSESSION     7,189,292.74                       0.00%     0.00
+                                                          6.23%          - 3-5 MONTHS IN ARREARS       1,261,670.25                       0.00%     0.00
+                                                          10.09%         - >6 MONTHS IN ARREARS        2,043,379.26                       0.00%     0.00
+                                                          19.18%         - OTHERS                      3,884,243.23                       0.00%     0.00
+ 
+               >=6 MTHS          27,885,907.63            0.00%          CONTINUE PAYING               0.00                               100.0%    0.00
+                                                          36.05%         SUCCESSFUL REPOSSESSION       10,052,869.70                      0.00%     0.00
+                                                          63.95%         UNSUCCESSFUL REPOSSESSION     17,833,037.93                      0.00%     0.00
+                                                          1.31%          - 3-5 MONTHS IN ARREARS       365,305.39                         0.00%     0.00
+                                                          5.81%          - >6 MONTHS IN ARREARS        1,620,171.23                       0.00%     0.00
+                                                          56.83%         - OTHERS                      15,847,561.31                      0.00%     0.00
+ 
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+IRREGULAR      N/A               0                        N/A            N/A                           0                                  0.00%     0
+ 
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+REPOSSESSED    N/A               5,994,585.86             N/A            N/A                           5,994,585.86                       57.28%    3,433,698.78
+ 
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+DEFICIT        N/A               18,817,827.81            N/A            N/A                           18,817,827.81                      0.00%     0
+ 
+====================================================================================================================================================================================================================
+TOTAL                            16,802,794,381.14                                                     16,802,794,381.14                            16,668,830,420.96
+ 
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+
+
+OURS :
+
+
+
+RECOVERY RATE OF HIRE PURCHASE LOANS - PIBB
+ 
+CATEGORY       MONTHS IN         OUTSTANDING BALANCE      AVERAGE        LOAN STATUS                   OUTSTANDING BALANCE                RECOVERY  EXPECTED RECOVERY   TIMING OF DISCOUNT  DISCOUNTED
+               ARREARS           AT CURRENT DATE          DEFAULT RATE                                 AT CURRENT DATE X DEFAULT RATE     RATE      AMOUNT              RECOVERY  RATE      EXPECTED
+               AT CURRENT DATE   (A)                      (B)                                          (C)=(A)X(B)                        (D)       (E)=(C)X(D)         (F)       (G)       RECOVERY(PRESENT VALUE)
+                                    (RM)                                                                  (RM)                                         (RM)                                    (RM)
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+OTHERS         CURRENT           15,989,481,264.89        99.48%         CONTINUE PAYING               15,906,335,962.31                  100.0%    15,906,335,962.31
+                                                          0.16%          SUCCESSFUL REPOSSESSION       25,583,170.02                      57.28%    14,654,039.79
+                                                          0.36%          UNSUCCESSFUL REPOSSESSION     57,562,132.55                      57.28%    32,971,589.53
+                                                          0.21%          - 3-5 MONTHS IN ARREARS       33,577,910.66                      57.28%    19,233,427.22
+                                                          0.15%          - >6 MONTHS IN ARREARS        23,984,221.90                      57.28%    13,738,162.30
+                                                          0.00%          - OTHERS                      0.00                               57.28%    0.00
+ 
+               1-2 MTHS          740,363,266.22           92.30%         CONTINUE PAYING               683,355,294.72                     100.0%    683,355,294.72
+                                                          2.33%          SUCCESSFUL REPOSSESSION       17,250,464.10                      57.28%    9,881,065.84
+                                                          5.37%          UNSUCCESSFUL REPOSSESSION     39,757,507.40                      26.96%    10,716,721.26
+                                                          2.66%          - 3-5 MONTHS IN ARREARS       19,693,662.88                      36.95%    7,276,808.43
+                                                          2.25%          - >6 MONTHS IN ARREARS        16,658,173.49                      20.65%    3,439,912.83
+                                                          0.46%          - OTHERS                      3,405,671.02                       0.00%     0.00
+ 
+               3-5 MTHS          20,251,528.84            0.00%          CONTINUE PAYING               0.00                               100.0%    0.00
+                                                          64.50%         SUCCESSFUL REPOSSESSION       13,062,236.10                      57.28%    7,482,048.84
+                                                          35.50%         UNSUCCESSFUL REPOSSESSION     7,189,292.74                       0.00%     0.00
+                                                          6.23%          - 3-5 MONTHS IN ARREARS       1,261,670.25                       0.00%     0.00
+                                                          10.09%         - >6 MONTHS IN ARREARS        2,043,379.26                       0.00%     0.00
+                                                          19.18%         - OTHERS                      3,884,243.23                       0.00%     0.00
+ 
+               >=6 MTHS          27,885,907.63            0.00%          CONTINUE PAYING               0.00                               100.0%    0.00
+                                                          36.05%         SUCCESSFUL REPOSSESSION       10,052,869.70                      0.00%     0.00
+                                                          63.95%         UNSUCCESSFUL REPOSSESSION     17,833,037.93                      0.00%     0.00
+                                                          1.31%          - 3-5 MONTHS IN ARREARS       365,305.39                         0.00%     0.00
+                                                          5.81%          - >6 MONTHS IN ARREARS        1,620,171.23                       0.00%     0.00
+                                                          56.83%         - OTHERS                      15,847,561.31                      0.00%     0.00
+ 
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+IRREGULAR      N/A               0                        N/A            N/A                           0                                  0.00%     0
+ 
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+REPOSSESSED    N/A               5,994,585.86             N/A            N/A                           5,994,585.86                       57.28%    3,433,698.78
+ 
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+DEFICIT        N/A               18,817,827.81            N/A            N/A                           18,817,827.81                      0.00%     0
+ 
+====================================================================================================================================================================================================================
+TOTAL                            16,802,794,381.25                                                     16,802,794,381.25                            16,668,830,421.07
+ 
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
