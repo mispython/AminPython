@@ -1,124 +1,20 @@
-"""Build the PBB and PIBB monthly CAP movement SAS datasets."""
+libname hp  '/exdwh/host/ln/npl_hp_sasdata/pbb' access=readonly;
+libname ihp '/exdwh/host/ln/npl_hp_sasdata/pibb' access=readonly;
 
-import argparse
-from datetime import date, datetime, timedelta
-import logging
-from pathlib import Path
-import re
-from time import perf_counter
-from zoneinfo import ZoneInfo
+/* Ambil suffix MMYY untuk bulan lepas */
+%let mmyy = %sysfunc(intnx(month,%sysfunc(today()),-1,e),mmyyn4.);
 
+proc contents data=hp.cap&mmyy varnum;
+run;
 
-NPL_ROOT = "/exdwh/host/ln/npl_hp_sasdata"
-LOG_DIRECTORY = Path("/host_pq/logs")
-LOGGER = logging.getLogger("EIMCAPMV")
-MOVEMENTS = (
-    ("HP", "CAP", "CAPMOVE", "/dwh/ln_hp"),
-    ("HP", "CAP_STAFF", "CAPMOVE_STAFF", "/dwh/ln_hp"),
-    ("IHP", "ICAP", "ICAPMOVE", "/dwh/ln_ihp"),
-    ("IHP", "ICAP_STAFF", "ICAPMOVE_STAFF", "/dwh/ln_ihp"),
-)
-KEEP = "BRANCH ACCTNO NOTENO PRODUCT OPEN_BALANCE SUSPEND WRBACK WRIOFF_BAL CAP CATEGORY PD LGD".split()
-RENAME = {
-    "OPEN_BALANCE": "CAPOPEN",
-    "SUSPEND": "CAPADD",
-    "WRBACK": "CAPWBACK",
-    "WRIOFF_BAL": "CAPWOFF",
-    "CAP": "CAPCLOSE",
-}
+proc contents data=hp.cap_staff&mmyy varnum;
+run;
 
+proc contents data=ihp.icap&mmyy varnum;
+run;
 
-def submit_checked(sas, statement, action, status="syserr"):
-    result = sas.submit(
-        f"{statement}\n%put NOTE: CAPMV_STATUS=&{status}.;",
-        results="text",
-    )
-    log = result["LOG"]
-    if not re.search(r"(?m)^NOTE: CAPMV_STATUS=0\s*$", log) or re.search(
-        r"(?m)^\s*ERROR(?:\s+\d+(?:-\d+)?)?:", log
-    ):
-        raise RuntimeError(f"{action} failed\n{log}")
-    return log
+proc contents data=ihp.icap_staff&mmyy varnum;
+run;
 
-
-def run_job(sas, report_date):
-    import polars as pl
-
-    month = report_date.strftime("%m%y")
-    LOGGER.info("Report date %s, member suffix %s", report_date, month)
-    for ref, bank in (("HP", "pbb"), ("IHP", "pibb")):
-        folder = f"{NPL_ROOT}/{bank}"
-        submit_checked(sas, f"libname {ref} '{folder}' access=readonly;",
-                       f"Assign input library {ref}", status="syslibrc")
-
-    outputs = []
-    for libref, input_prefix, output_prefix, root in MOVEMENTS:
-        source = f"{input_prefix}{month}"
-        member = f"{output_prefix}{month}"
-        if not sas.exist(source, libref):
-            raise FileNotFoundError(f"Missing SAS input {libref}.{source}")
-        outputs.append((libref, source, member, root))
-
-    for index, (_, _, _, folder) in enumerate(outputs, start=1):
-        submit_checked(sas, f"libname OUT{index} '{folder}';",
-                       f"Assign output folder {folder}", status="syslibrc")
-
-    for libref, source, member, _ in outputs:
-        started = perf_counter()
-        LOGGER.info("Preparing WORK.%s from %s.%s", member, libref, source)
-        source_data = sas.sasdata(source, libref, dsopts={"keep": " ".join(KEEP)}).to_df()
-        data = pl.from_pandas(source_data).rename(str.upper).select(KEEP).rename(RENAME)
-        if sas.df2sd(data.to_pandas(), table=member, libref="WORK") is None or not sas.exist(
-            member, "WORK"
-        ):
-            raise RuntimeError(f"Could not stage WORK.{member}")
-        LOGGER.info("Prepared %s with %s rows in %.1fs",
-                    member, f"{data.height:,}", perf_counter() - started)
-
-    for index, (_, _, member, folder) in enumerate(outputs, start=1):
-        LOGGER.info("Writing %s/%s.sas7bdat", folder, member.lower())
-        submit_checked(
-            sas,
-            f"proc copy in=work out=OUT{index} memtype=data;\n"
-            f"    select {member};\n"
-            "run;",
-            f"Publish {member}",
-        )
-    LOGGER.info("Completed all four CAP movement datasets")
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cfgname", help="SASPy connection profile")
-    parser.add_argument("--run-date", type=date.fromisoformat,
-                        help="Override the run date for reruns (YYYY-MM-DD)")
-    args = parser.parse_args()
-
-    now = datetime.now(ZoneInfo("Asia/Singapore"))
-    run_date = args.run_date or now.date()
-    report_date = run_date.replace(day=1) - timedelta(days=1)
-    LOG_DIRECTORY.mkdir(parents=True, exist_ok=True)
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(message)s",
-        handlers=[
-            logging.FileHandler(LOG_DIRECTORY / f"EIMCAPMV.{now:%Y%m%dT%H%M%S%f}.log",
-                                encoding="utf-8"),
-            logging.StreamHandler(),
-        ],
-    )
-
-    try:
-        import saspy
-
-        LOGGER.info("Opening SAS session for run date %s", run_date)
-        options = {"cfgname": args.cfgname} if args.cfgname else {}
-        with saspy.SASsession(**options) as sas:
-            run_job(sas, report_date)
-    except Exception:
-        LOGGER.exception("EIMCAPMV failed")
-        raise
-
-
-if __name__ == "__main__":
-    main()
+libname hp clear;
+libname ihp clear;
