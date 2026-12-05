@@ -2,8 +2,11 @@
 
 import argparse
 from datetime import date, datetime, timedelta
+import logging
 from pathlib import Path
+import sys
 import tempfile
+from time import perf_counter
 from zoneinfo import ZoneInfo
 
 import polars as pl
@@ -12,6 +15,8 @@ import PBBLNFMT
 
 NPL_FOLDER = "/exdwh/host/ln/npl_hp_sasdata/pibb"
 OUTPUT_PATH = Path("/stgsrcsys/host/holding/pythonpas/EIIFTXT4.WOFFTXT.txt")
+LOG_DIRECTORY = Path("/host_pq/logs")
+LOGGER = logging.getLogger("EIIFTXT4")
 LAYOUT = """
 1 BRANCH $7.
 9 NAME $40.
@@ -83,6 +88,8 @@ SUM_COLUMNS = "IIS OI TOTIIS SP TOTAL CURBAL PREVBAL PAYMENT BALANCE".split()
 
 
 def load_member(sas, member, columns, formats=None):
+    start = perf_counter()
+    LOGGER.info("Reading NPL.%s through SASPy", member)
     if not sas.exist(member, "NPL"):
         raise RuntimeError(f"SAS input NPL.{member} does not exist")
     options = {"keep": " ".join(columns)}
@@ -90,6 +97,8 @@ def load_member(sas, member, columns, formats=None):
         options["format"] = formats
     frame = sas.sasdata(member, "NPL", dsopts=options).to_df()
     data = pl.from_pandas(frame).rename(str.upper)
+    LOGGER.info("Read %s rows from NPL.%s in %.1fs",
+                f"{data.height:,}", member, perf_counter() - start)
     return data.select(columns)
 
 
@@ -140,12 +149,14 @@ def write_extract(data, destination, encoding):
     try:
         with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as file:
             temporary = Path(file.name)
-            for row in ordered.iter_rows():
+            for number, row in enumerate(ordered.iter_rows(), start=1):
                 record = bytearray(b" " * 800)
                 for (start, name, spec), value in zip(fields, row):
                     field = format_field(value, spec, encoding)
                     record[start:start + len(field)] = field
                 file.write(record + b"\n")
+                if number % 100_000 == 0:
+                    LOGGER.info("Formatted %s/%s records", f"{number:,}", f"{data.height:,}")
         temporary.replace(destination)
     finally:
         if temporary is not None:
@@ -155,6 +166,8 @@ def write_extract(data, destination, encoding):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cfgname", help="SASPy connection profile")
+    parser.add_argument("--summary-only", action="store_true",
+                        help="Print report totals without the full account listing")
     parser.add_argument("--run-date", type=date.fromisoformat,
                         help="Override the run date for a historical rerun (YYYY-MM-DD)")
     parser.add_argument("--encoding", default="latin-1",
@@ -163,11 +176,29 @@ def main():
 
     import saspy
 
-    run_date = args.run_date or datetime.now(ZoneInfo("Asia/Singapore")).date()
+    started = datetime.now(ZoneInfo("Asia/Singapore"))
+    run_date = args.run_date or started.date()
+    LOG_DIRECTORY.mkdir(parents=True, exist_ok=True)
+    log_path = LOG_DIRECTORY / f"EIIFTXT4.{started:%Y%m%dT%H%M%S%f}.log"
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(message)s",
+        handlers=[logging.FileHandler(log_path, encoding="utf-8"), logging.StreamHandler()],
+    )
+    try:
+        run_job(saspy, args, run_date)
+    except Exception:
+        LOGGER.exception("Job failed")
+        raise
+
+
+def run_job(saspy, args, run_date):
     report_date = run_date.replace(day=1) - timedelta(days=1)
     member = f"ICAP{report_date:%m%y}"
 
     options = {"cfgname": args.cfgname} if args.cfgname else {}
+    LOGGER.info("Run date %s, reporting date %s. Opening SAS session for %s",
+                run_date, report_date, NPL_FOLDER)
     with saspy.SASsession(**options) as sas:
         sas.libname("NPL", path=NPL_FOLDER, options="access=readonly")
         if str(sas.SYSLIBRC()).strip() != "0":
@@ -176,15 +207,26 @@ def main():
         woff = load_member(sas, "WOFFTXT", woff_columns,
                            {"ISSXDTE": "MMDDYY10.", "DOBMNI": "MMDDYY10."})
         cap = load_member(sas, member, [*KEYS, "CAP"])
+    start = perf_counter()
+    LOGGER.info("Matching CAP by ACCTNO and NOTENO")
     data = merge_cap(woff, cap)
+    LOGGER.info("Prepared %s write-off rows in %.1fs",
+                f"{data.height:,}", perf_counter() - start)
+
+    start = perf_counter()
+    LOGGER.info("Writing %s", OUTPUT_PATH)
+    write_extract(data, OUTPUT_PATH, args.encoding)
+    LOGGER.info("Saved extract in %.1fs", perf_counter() - start)
 
     print("LISTING OF ACCOUNTS FOR BAD DEBT WRITING-OFF EXERCISE")
     print(f"AS AT {report_date:%d/%m/%y}")
-    print(data.select(REPORT_COLUMNS).write_csv(), end="")
+    if not args.summary_only:
+        LOGGER.info("Writing account listing to stdout")
+        data.select(REPORT_COLUMNS).write_csv(sys.stdout)
     print("TOTALS")
     print(data.select([pl.col(name).sum() for name in SUM_COLUMNS]).write_csv(), end="")
-    write_extract(data, OUTPUT_PATH, args.encoding)
-    print(f"EIIFTXT4: {data.height} records from NPL.WOFFTXT and NPL.{member} -> {OUTPUT_PATH}")
+    LOGGER.info("Completed: %s records from NPL.WOFFTXT and NPL.%s -> %s",
+                f"{data.height:,}", member, OUTPUT_PATH)
 
 
 if __name__ == "__main__":
