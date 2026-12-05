@@ -3,7 +3,9 @@
 import argparse
 from datetime import date, datetime, timedelta
 from pathlib import Path
+import sys
 import tempfile
+from time import perf_counter
 from zoneinfo import ZoneInfo
 
 import polars as pl
@@ -83,6 +85,8 @@ SUM_COLUMNS = "IIS OI TOTIIS SP TOTAL CURBAL PREVBAL PAYMENT BALANCE".split()
 
 
 def load_member(sas, member, columns, formats=None):
+    start = perf_counter()
+    print(f"Reading NPL.{member} through SASPy", file=sys.stderr, flush=True)
     if not sas.exist(member, "NPL"):
         raise RuntimeError(f"SAS input NPL.{member} does not exist")
     options = {"keep": " ".join(columns)}
@@ -90,6 +94,8 @@ def load_member(sas, member, columns, formats=None):
         options["format"] = formats
     frame = sas.sasdata(member, "NPL", dsopts=options).to_df()
     data = pl.from_pandas(frame).rename(str.upper)
+    print(f"Read {data.height:,} rows from NPL.{member} in "
+          f"{perf_counter() - start:.1f}s", file=sys.stderr, flush=True)
     return data.select(columns)
 
 
@@ -140,12 +146,15 @@ def write_extract(data, destination, encoding):
     try:
         with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as file:
             temporary = Path(file.name)
-            for row in ordered.iter_rows():
+            for number, row in enumerate(ordered.iter_rows(), start=1):
                 record = bytearray(b" " * 800)
                 for (start, name, spec), value in zip(fields, row):
                     field = format_field(value, spec, encoding)
                     record[start:start + len(field)] = field
                 file.write(record + b"\n")
+                if number % 100_000 == 0:
+                    print(f"Formatted {number:,}/{data.height:,} records",
+                          file=sys.stderr, flush=True)
         temporary.replace(destination)
     finally:
         if temporary is not None:
@@ -155,6 +164,8 @@ def write_extract(data, destination, encoding):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cfgname", help="SASPy connection profile")
+    parser.add_argument("--summary-only", action="store_true",
+                        help="Print report totals without the full account listing")
     parser.add_argument("--run-date", type=date.fromisoformat,
                         help="Override the run date for a historical rerun (YYYY-MM-DD)")
     parser.add_argument("--encoding", default="latin-1",
@@ -168,6 +179,7 @@ def main():
     member = f"CAP{report_date:%m%y}"
 
     options = {"cfgname": args.cfgname} if args.cfgname else {}
+    print(f"Opening SAS session for {NPL_FOLDER}", file=sys.stderr, flush=True)
     with saspy.SASsession(**options) as sas:
         sas.libname("NPL", path=NPL_FOLDER, options="access=readonly")
         if str(sas.SYSLIBRC()).strip() != "0":
@@ -176,14 +188,25 @@ def main():
         woff = load_member(sas, "WOFFTXT", woff_columns,
                            {"ISSXDTE": "MMDDYY10.", "DOBMNI": "MMDDYY10."})
         cap = load_member(sas, member, [*KEYS, "CAP"])
+    start = perf_counter()
+    print("Matching CAP by ACCTNO and NOTENO", file=sys.stderr, flush=True)
     data = merge_cap(woff, cap)
+    print(f"Matched {data.height:,} write-off rows in {perf_counter() - start:.1f}s",
+          file=sys.stderr, flush=True)
+
+    start = perf_counter()
+    print(f"Writing {OUTPUT_PATH}", file=sys.stderr, flush=True)
+    write_extract(data, OUTPUT_PATH, args.encoding)
+    print(f"Saved extract in {perf_counter() - start:.1f}s",
+          file=sys.stderr, flush=True)
 
     print("LISTING OF ACCOUNTS FOR BAD DEBT WRITING-OFF EXERCISE")
     print(f"AS AT {report_date:%d/%m/%y}")
-    print(data.select(REPORT_COLUMNS).write_csv(), end="")
+    if not args.summary_only:
+        print("Writing account listing to stdout", file=sys.stderr, flush=True)
+        data.select(REPORT_COLUMNS).write_csv(sys.stdout)
     print("TOTALS")
     print(data.select([pl.col(name).sum() for name in SUM_COLUMNS]).write_csv(), end="")
-    write_extract(data, OUTPUT_PATH, args.encoding)
     print(f"EIFFTXT4: {data.height} records from NPL.WOFFTXT and NPL.{member} -> {OUTPUT_PATH}")
 
 
