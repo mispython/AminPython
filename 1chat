@@ -1,14 +1,56 @@
-2026-12-05 23:06:52,066 INFO Assign NPL to /exdwh/host/ln/npl_hp_sasdata/pibb completed in 0.0s
-2026-12-05 23:06:52,105 INFO Prepare reporting date and write-off history
-2026-12-05 23:06:52,157 INFO Prepare reporting date and write-off history completed in 0.1s
-2026-12-05 23:06:54,533 ERROR EIIMNPCA failed
-Traceback (most recent call last):
-  File "/stgsrcsys/host/holding/pythonpas/done/EIIMNPCA.py", line 236, in main
-    run_job(sas, report_date, args.woff_dir, args.pbbelf.resolve())
-  File "/stgsrcsys/host/holding/pythonpas/done/EIIMNPCA.py", line 170, in run_job
-    prepare_ccris(sas, f"{CCRIS_PREFIX}{month}")
-  File "/stgsrcsys/host/holding/pythonpas/done/EIIMNPCA.py", line 68, in prepare_ccris
-    pl.from_pandas(frame)
-  File "/sas/python/virt_edw/lib/python3.9/site-packages/polars/convert/general.py", line 715, in from_pandas
-    raise TypeError(msg)
-TypeError: expected pandas DataFrame or Series, got 'NoneType'
+/* Leave RUN_DATE as TODAY() for the scheduled month, or set it to '05DEC2026'd. */
+%let run_date = %sysfunc(today());
+%let report_date = %sysfunc(intnx(month,&run_date,-1,e));
+%let previous_date = %sysfunc(intnx(month,&report_date,-1,e));
+%let opening_date = %sysfunc(intnx(year,&report_date,-1,e));
+%let month = %sysfunc(month(&report_date));
+%let mmyy = %sysfunc(putn(&report_date,mmyyn4.));
+%let opening_mmyy = %sysfunc(putn(&opening_date,mmyyn4.));
+%let hp_suffix = %sysfunc(putn(&month,z2.))4%sysfunc(putn(&report_date,year2.));
+%let wof_suffix = %sysfunc(putn(%sysfunc(month(&previous_date)),z2.))4%sysfunc(putn(&previous_date,year2.));
+
+libname hp     '/dwh/ln_hp' access=readonly;
+libname ihp    '/dwh/iln_hp' access=readonly;
+libname ccris  '/dwh/cris_t76' access=readonly;
+libname iccris '/dwh/icrs_t76' access=readonly;
+libname npl    '/exdwh/host/ln/npl_hp_sasdata/pbb' access=readonly;
+libname inpl   '/exdwh/host/ln/npl_hp_sasdata/pibb' access=readonly;
+
+%macro show(member);
+    %if %sysfunc(exist(&member)) %then %do;
+        title "MNPCA original input &member";
+        proc contents data=&member varnum;
+        run;
+    %end;
+    %else %put WARNING: MNPCA input dataset &member was not found.;
+%mend;
+
+%macro check_inputs;
+    %put NOTE: MNPCA report date %sysfunc(putn(&report_date,date9.));
+
+    %show(hp.hp&hp_suffix);
+    %show(hp.hpwo&hp_suffix);
+    %show(ccris.credmsubac&mmyy);
+    %show(npl.cap&opening_mmyy);
+    %show(npl.wmis);
+
+    %show(ihp.ihp&hp_suffix);
+    %show(ihp.ihpwo&hp_suffix);
+    %show(iccris.icredmsubac&mmyy);
+    %show(inpl.icap&opening_mmyy);
+    %show(inpl.wmis);
+
+    %if &month = 3 or &month = 6 or &month = 9 or &month = 12 %then %do;
+        %show(hp.hp&wof_suffix);
+        %show(ihp.ihp&wof_suffix);
+    %end;
+%mend;
+
+%check_inputs;
+title;
+libname hp clear;
+libname ihp clear;
+libname ccris clear;
+libname iccris clear;
+libname npl clear;
+libname inpl clear;
