@@ -9,6 +9,8 @@ import tempfile
 from time import perf_counter
 from zoneinfo import ZoneInfo
 
+from PBBELF import sas_branch_format
+
 
 JOB = "EIIMNPCA"
 STEP_PREFIX = "EIIMNP"
@@ -20,6 +22,7 @@ WRITE_OFF_FILE = Path("/host_pq/mis/input/WRI2OFF.txt")
 REPORT_DIR = Path("/host_pq/mis/output/report/MNPCA")
 LOG_DIR = Path("/host_pq/logs")
 SOURCE_DIR = Path(__file__).resolve().parent
+PBBELF_PATH = Path("/dwh/ftp/batch/PBBELF.txt")
 LOGGER = logging.getLogger(JOB)
 HP_PREFIX = "IHP"
 CCRIS_PREFIX = "ICREDMSUBAC"
@@ -131,8 +134,7 @@ def load_step(step):
 
 
 def run_job(sas, report_date, woff_dir, branch_format):
-    if not branch_format.is_file():
-        raise FileNotFoundError(f"PBBELF format source not found: {branch_format}")
+    format_code = sas_branch_format(branch_format)
     month = report_date.strftime("%m%y")
     snapshot = f"{report_date:%m}4{report_date:%y}"
     previous = report_date.replace(day=1) - timedelta(days=1)
@@ -167,7 +169,7 @@ def run_job(sas, report_date, woff_dir, branch_format):
            "Prepare reporting date and write-off history")
     prepare_ccris(sas, f"{CCRIS_PREFIX}{month}")
 
-    submit(sas, f"%include {quote(branch_format)};", f"Load PBBELF formats from {branch_format}")
+    submit(sas, format_code, f"Load BRCHCD from {branch_format}")
 
     with tempfile.TemporaryDirectory(prefix=f".{JOB}.", dir=REPORT_DIR) as tmp:
         directory = Path(tmp)
@@ -208,8 +210,8 @@ def main():
     parser.add_argument("--cfgname", help="SASPy connection profile")
     parser.add_argument("--run-date", type=date.fromisoformat, help="Run date override (YYYY-MM-DD)")
     parser.add_argument("--woff-dir", default=HP_DIR, help="Quarterly prior-month HP snapshot library")
-    parser.add_argument("--pbbelf", type=Path, default=SOURCE_DIR / "PBBELF.sas",
-                        help="Path to the user-maintained PBBELF.sas format source")
+    parser.add_argument("--pbbelf", type=Path, default=PBBELF_PATH,
+                        help="Override the user-maintained PBBELF format source path")
     args = parser.parse_args()
 
     now = datetime.now(ZoneInfo("Asia/Singapore"))
