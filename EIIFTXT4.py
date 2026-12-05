@@ -4,6 +4,7 @@ import argparse
 from datetime import date, datetime, timedelta
 import logging
 from pathlib import Path
+import re
 import sys
 import tempfile
 from time import perf_counter
@@ -200,9 +201,15 @@ def run_job(saspy, args, run_date):
     LOGGER.info("Run date %s, reporting date %s. Opening SAS session for %s",
                 run_date, report_date, NPL_FOLDER)
     with saspy.SASsession(**options) as sas:
-        sas.libname("NPL", path=NPL_FOLDER, options="access=readonly")
-        if str(sas.SYSLIBRC()).strip() != "0":
-            raise RuntimeError(f"Could not assign SAS library NPL to {NPL_FOLDER}")
+        result = sas.submit(
+            f"libname NPL '{NPL_FOLDER}' access=readonly;\n"
+            "%put NOTE: TXT4_NPL_LIBRC=&syslibrc.;",
+            results="text",
+        )
+        if not re.search(r"(?m)^NOTE: TXT4_NPL_LIBRC=0\s*$", result["LOG"]):
+            raise RuntimeError(
+                f"Could not assign SAS library NPL to {NPL_FOLDER}\n{result['LOG']}"
+            )
         woff_columns = [name for _, name, _ in FIELDS if name != "CAP"]
         woff = load_member(sas, "WOFFTXT", woff_columns,
                            {"ISSXDTE": "MMDDYY10.", "DOBMNI": "MMDDYY10."})
