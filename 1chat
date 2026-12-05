@@ -1,50 +1,20 @@
-03        %let _OUTPUT1_options = %nrquote();
-104        %let _OUTPUT1_alter = %nrquote();
-105        %let _OUTPUT1_path = %nrquote(/User Written_A57ZX8YI.BK000ABS%(WorkTable%));
-106        %let _OUTPUT1_type = 1;
-107        %let _OUTPUT1_label = %nrquote();
-108        %let _OUTPUT1_col_count = 0;
-109        %let _OUTPUT1_filetype = WorkTable;
-110        
-111        /*---- Start of User Written Code  ----*/
-112        
-113        x 'rm -f /stgsrcsys/host/holding/TRIGGER_ADHOC.txt'
-NOTE: A byte-order mark in the file "/stgsrcsys/host/holding/ADHOC_CONV.sas" (for fileref "#LN00014") indicates that the data is 
-      encoded in "utf-8".  This encoding will be used to process the file.
-113      !                                                    ;
-114        %include '/stgsrcsys/host/holding/ADHOC_CONV.sas';
+"""Load the current BRCHCD definition from the user-maintained SAS source."""
 
-NOTE: The infile "cd /sas/python/virt_edw;source bin/activate;python /stgsrcsys/host/holding/pythonpas/done/EIIMNPCA.py" is:
-      Pipe command="cd /sas/python/virt_edw;source bin/activate;python /stgsrcsys/host/holding/pythonpas/done/EIIMNPCA.py"
+from pathlib import Path
+import re
 
-Traceback (most recent call last):
-  File "/stgsrcsys/host/holding/pythonpas/done/EIIMNPCA.py", line 12, in <module>
-    from PBBELF import sas_branch_format
-ModuleNotFoundError: No module named 'PBBELF'
-NOTE: 4 records were read from the infile "cd /sas/python/virt_edw;source bin/activate;python 
-      /stgsrcsys/host/holding/pythonpas/done/EIIMNPCA.py".
-      The minimum record length was 34.
-      The maximum record length was 81.
-6                                                          The SAS System                           23:02 Saturday, December 5, 2026
 
-NOTE: DATA statement used (Total process time):
-      real time           1.43 seconds
-      cpu time            0.00 seconds
-      
+BRANCH_FORMAT = re.compile(
+    r"""(?imx)^[\t ]*value\s+brchcd\b
+    (?: /\*[\s\S]*?\*/ | '(?:[^']|'')*' | "(?:[^"]|"")*" | [^;/'"] | /(?!\*) )*
+    ;"""
+)
 
-156        /*---- End of User Written Code  ----*/
-157        
-158        %rcSet(&syserr);
-159        %rcSet(&sqlrc);
-160        
-161        
-162        /**  Step end ADHOC_CONV **/
-163        
-164        %let etls_endTime = %sysfunc(datetime(),datetime.);
-165        
 
-NOTE: SAS Institute Inc., SAS Campus Drive, Cary, NC USA 27513-2414
-NOTE: The SAS System used:
-      real time           3.53 seconds
-      cpu time            1.90 seconds
-      
+def sas_branch_format(path: Path) -> str:
+    """Build SAS PROC FORMAT code using the current source definition."""
+    source = path.read_text(encoding="utf-8-sig")
+    matches = list(BRANCH_FORMAT.finditer(source))
+    if len(matches) != 1:
+        raise ValueError(f"Expected one VALUE BRCHCD definition in {path}; found {len(matches)}")
+    return f"proc format;\n{matches[0].group().strip()}\nrun;"
