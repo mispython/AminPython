@@ -56,14 +56,47 @@ def submit(sas, code, label, status="syscc"):
     for warning in re.findall(r"(?m)^WARNING:[^\r\n]*", log):
         LOGGER.warning("%s", warning)
     LOGGER.info("%s completed in %.1fs", label, perf_counter() - started)
+    return log
 
 
 def prepare_ccris(sas, member):
     import polars as pl
 
     started = perf_counter()
-    options = {"keep": " ".join(CCRIS_COLUMNS), "where": "FACILITY in ('34331','34332')"}
-    frame = sas.sasdata(member, "CCRIS", dsopts=options).to_df()
+    columns = " ".join(CCRIS_COLUMNS)
+    log = submit(
+        sas,
+        f"data work.mnp_ccris_in(keep={columns});\n"
+        f"    set ccris.{member}(keep={columns} FACILITY);\n"
+        "    where FACILITY in ('34331','34332');\n"
+        "run;\n"
+        "data _null_;\n"
+        "    if 0 then set work.mnp_ccris_in nobs=row_count;\n"
+        "    put 'NOTE: MNP_CCRIS_ROWS=' row_count;\n"
+        "    stop;\n"
+        "run;",
+        f"Filter CCRIS.{member} to three required columns in SAS",
+    )
+    count = re.search(r"(?m)^NOTE: MNP_CCRIS_ROWS=\s*(\d+)\s*$", log)
+    if count is None:
+        raise RuntimeError(f"Could not determine staged CCRIS row count\n{log}")
+    expected_rows = int(count[1])
+    if expected_rows == 0:
+        submit(sas, "data work.mnp_ccris; set work.mnp_ccris_in; run;",
+               "Create empty CCRIS input with original variable types")
+        return
+    LOGGER.info("Transferring %s CCRIS rows and three fields to Python",
+                f"{expected_rows:,}")
+    frame = sas.sasdata("MNP_CCRIS_IN", "WORK").to_df()
+    if frame is None:
+        sas_log = "\n".join(sas.saslog().splitlines()[-35:])
+        raise RuntimeError(
+            f"SASPy returned no DataFrame for WORK.MNP_CCRIS_IN "
+            f"({expected_rows:,} rows expected)\n{sas_log}"
+        )
+    if len(frame) != expected_rows:
+        raise RuntimeError(f"Incomplete CCRIS transfer: received {len(frame):,} "
+                           f"of {expected_rows:,} rows")
     data = (
         pl.from_pandas(frame)
         .rename(str.upper)
@@ -71,12 +104,7 @@ def prepare_ccris(sas, member):
         .sort("DAYSARR", descending=True, nulls_last=True, maintain_order=True)
         .unique(subset=["ACCTNUM", "NOTENO"], keep="first", maintain_order=True)
     )
-    if data.height == 0:
-        # Copy the source descriptor so the merge has the expected variable types.
-        submit(sas, f"data work.mnp_ccris; set ccris.{member}"
-                    f"(obs=0 keep={' '.join(CCRIS_COLUMNS)}); run;",
-               "Create empty CCRIS input")
-    elif sas.df2sd(data.to_pandas(), table="MNP_CCRIS", libref="WORK") is None or not sas.exist(
+    if sas.df2sd(data.to_pandas(), table="MNP_CCRIS", libref="WORK") is None or not sas.exist(
         "MNP_CCRIS", "WORK"
     ):
         raise RuntimeError("Could not stage filtered CCRIS input")
