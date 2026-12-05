@@ -1,3 +1,11 @@
+03        %let _OUTPUT1_options = %nrquote();
+104        %let _OUTPUT1_alter = %nrquote();
+105        %let _OUTPUT1_path = %nrquote(/User Written_A57ZX8YI.BK000ABS%(WorkTable%));
+106        %let _OUTPUT1_type = 1;
+107        %let _OUTPUT1_label = %nrquote();
+108        %let _OUTPUT1_col_count = 0;
+109        %let _OUTPUT1_filetype = WorkTable;
+110        
 111        /*---- Start of User Written Code  ----*/
 112        
 113        x 'rm -f /stgsrcsys/host/holding/TRIGGER_ADHOC.txt'
@@ -6,27 +14,37 @@ NOTE: A byte-order mark in the file "/stgsrcsys/host/holding/ADHOC_CONV.sas" (fo
 113      !                                                    ;
 114        %include '/stgsrcsys/host/holding/ADHOC_CONV.sas';
 
-NOTE: The infile "cd /sas/python/virt_edw;source bin/activate;python /stgsrcsys/host/holding/pythonpas/done/EIFFTXT4.py" is:
-      Pipe command="cd /sas/python/virt_edw;source bin/activate;python /stgsrcsys/host/holding/pythonpas/done/EIFFTXT4.py"
+NOTE: The infile "cd /sas/python/virt_edw;source bin/activate;python /stgsrcsys/host/holding/pythonpas/done/EIIMNPCA.py" is:
+      Pipe command="cd /sas/python/virt_edw;source bin/activate;python /stgsrcsys/host/holding/pythonpas/done/EIIMNPCA.py"
 
-Opening SAS session for /exdwh/host/ln/npl_hp_sasdata/pbb
-Using SAS Config named: default
-SAS Connection established. Subprocess id is 1714644
-
-SAS Connection terminated. Subprocess id was 1714644
 Traceback (most recent call last):
-  File "/stgsrcsys/host/holding/pythonpas/done/EIFFTXT4.py", line 214, in <module>
-    main()
-6                                                          The SAS System                           16:06 Saturday, December 5, 2026
+  File "/stgsrcsys/host/holding/pythonpas/done/EIIMNPCA.py", line 12, in <module>
+    from PBBELF import sas_branch_format
+ModuleNotFoundError: No module named 'PBBELF'
+NOTE: 4 records were read from the infile "cd /sas/python/virt_edw;source bin/activate;python 
+      /stgsrcsys/host/holding/pythonpas/done/EIIMNPCA.py".
+      The minimum record length was 34.
+      The maximum record length was 81.
+6                                                          The SAS System                           23:02 Saturday, December 5, 2026
 
-  File "/stgsrcsys/host/holding/pythonpas/done/EIFFTXT4.py", line 184, in main
-    sas.libname("NPL", path=NPL_FOLDER, options="access=readonly")
-AttributeError: 'SASsession' object has no attribute 'libname'
-NOTE: 11 records were read from the infile "cd /sas/python/virt_edw;source bin/activate;python 
-      /stgsrcsys/host/holding/pythonpas/done/EIFFTXT4.py".
-      The minimum record length was 0.
-      The maximum record length was 82.
 NOTE: DATA statement used (Total process time):
-      real time           6.06 seconds
+      real time           1.43 seconds
       cpu time            0.00 seconds
+      
+
+156        /*---- End of User Written Code  ----*/
+157        
+158        %rcSet(&syserr);
+159        %rcSet(&sqlrc);
+160        
+161        
+162        /**  Step end ADHOC_CONV **/
+163        
+164        %let etls_endTime = %sysfunc(datetime(),datetime.);
+165        
+
+NOTE: SAS Institute Inc., SAS Campus Drive, Cary, NC USA 27513-2414
+NOTE: The SAS System used:
+      real time           3.53 seconds
+      cpu time            1.90 seconds
       
