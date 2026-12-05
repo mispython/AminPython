@@ -1,12 +1,14 @@
-026-12-05 16:21:54,096 INFO Writing account listing to stdout
-2026-12-05 16:21:54,101 ERROR Job failed
-Traceback (most recent call last):
-  File "/stgsrcsys/host/holding/pythonpas/done/EIIFTXT4.py", line 190, in main
-    run_job(saspy, args, run_date)
-  File "/stgsrcsys/host/holding/pythonpas/done/EIIFTXT4.py", line 232, in run_job
-    data.select(REPORT_COLUMNS).write_csv(sys.stdout)
-  File "/sas/python/virt_edw/lib/python3.9/site-packages/polars/dataframe/frame.py", line 3099, in write_csv
-    self.lazy().sink_csv(
-  File "/sas/python/virt_edw/lib/python3.9/site-packages/polars/lazyframe/frame.py", line 3437, in sink_csv
-    ldf_py = self._ldf.sink_csv(
-TypeError: 'NoneType' object cannot be converted to 'PyString'
+pbb
+/dwh/ln_hp/hp11424.sas7bdat
+/dwh/ln_hp/hpwo11424.sas7bdat
+/dwh/ln_hp/hppd11424.sas7bdat
+/dwh/cris_t76/credmsubac1126.sas7bdat
+
+
+
+pibb
+/dwh/iln_hp/ihp11424.sas7bdat
+/dwh/iln_hp/ihpwo11424.sas7bdat
+/dwh/iln_hp/ihppd11424.sas7bdat
+
+/dwh/icrs_t76/icredmsubac1126.sas7bdat
