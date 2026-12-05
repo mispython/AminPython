@@ -1,95 +1,121 @@
-//EIMCAPMV JOB MSGCLASS=X,MSGLEVEL=(1,1),REGION=64M                     JOB54376
-/*JOBPARM S=S1M1
-//**********************************************************************
-//* MOVEMENT OF CAP
-//* ON MONTHLY BASIS
-//* DATASET: CAPMOVEMMYY
-//*          ICAPMOVEMMYY
-//* ESMR   : 2013-1283
-//**********************************************************************
-//*
-//DELETE  EXEC PGM=IEFBR14
-//DEL01    DD DSN=SAP.PBB.CAP.CAPFTP,
-//            DISP=(MOD,DELETE,DELETE),
-//            SPACE=(CYL,(0))
-//DEL01    DD DSN=SAP.PIBB.CAP.CAPFTP,
-//            DISP=(MOD,DELETE,DELETE),
-//            SPACE=(CYL,(0))
-//*
-//CREATE  EXEC PGM=IEFBR14
-//CRT01    DD DSN=SAP.PBB.CAP.CAPFTP,
-//            DISP=(NEW,CATLG,DELETE),
-//            DCB=(RECFM=FB,LRECL=80,BLKSIZE=24000),
-//            SPACE=(CYL,(100,100),RLSE),UNIT=(SYSDA,5)
-//CRT02    DD DSN=SAP.PIBB.CAP.CAPFTP,
-//            DISP=(NEW,CATLG,DELETE),
-//            DCB=(RECFM=FB,LRECL=80,BLKSIZE=24000),
-//            SPACE=(CYL,(100,100),RLSE),UNIT=(SYSDA,5)
-//*
-//EIBWINGW EXEC SAS609,REGION=8M
-//HP       DD DSN=SAP.PBB.NPL.HP.SASDATA,DISP=SHR
-//IHP      DD DSN=SAP.PIBB.NPL.HP.SASDATA,DISP=SHR
-//MNILN    DD DSN=SAP.PBB.MNILN(0),DISP=SHR
-//CAP      DD DSN=&&TEMP,DISP=(NEW,DELETE,DELETE),
-//            DCB=(RECFM=FS,LRECL=27648,BLKSIZE=27648),
-//            SPACE=(CYL,(600,300)),UNIT=(SYSDA,5)
-//ICAP     DD DSN=&&TEMP,DISP=(NEW,DELETE,DELETE),
-//            DCB=(RECFM=FS,LRECL=27648,BLKSIZE=27648),
-//            SPACE=(CYL,(600,300)),UNIT=(SYSDA,5)
-//SASLIST  DD SYSOUT=X
-//SYSIN    DD *
+"""Build the PBB and PIBB monthly CAP movement SAS datasets."""
 
-OPTIONS YEARCUTOFF=1950 NOCENTER;
-DATA REPTDATE;
-   SET MNILN.REPTDATE;
-   SELECT(DAY(REPTDATE));
-     WHEN (8)  DO; WK = '1'; WK1='4'; END;
-     WHEN(15)  DO; WK = '2'; WK1='1'; END;
-     WHEN(22)  DO; WK = '3'; WK1='2'; END;
-     OTHERWISE DO; WK = '4'; WK1='3'; END;
-   END;
-   CALL SYMPUT('NOWK',PUT(WK,$1.));
-   CALL SYMPUT('REPTMON',PUT(MONTH(REPTDATE),Z2.));
-   CALL SYMPUT('REPTYEAR',PUT(REPTDATE,YEAR2.));
-RUN;
-
-DATA CAP.CAPMOVE&REPTMON&REPTYEAR
-   (KEEP=BRANCH ACCTNO NOTENO PRODUCT OPEN_BALANCE SUSPEND
-         WRBACK WRIOFF_BAL CAP CATEGORY PD LGD
-    RENAME=(OPEN_BALANCE=CAPOPEN SUSPEND=CAPADD WRBACK=CAPWBACK
-            WRIOFF_BAL=CAPWOFF CAP=CAPCLOSE));
-   SET HP.CAP&REPTMON&REPTYEAR;
-RUN;
-
-DATA CAP.CAPMOVE_STAFF&REPTMON&REPTYEAR
-   (KEEP=BRANCH ACCTNO NOTENO PRODUCT OPEN_BALANCE SUSPEND
-         WRBACK WRIOFF_BAL CAP CATEGORY PD LGD
-    RENAME=(OPEN_BALANCE=CAPOPEN SUSPEND=CAPADD WRBACK=CAPWBACK
-            WRIOFF_BAL=CAPWOFF CAP=CAPCLOSE));
-   SET HP.CAP_STAFF&REPTMON&REPTYEAR;
-RUN;
-
-DATA ICAP.ICAPMOVE&REPTMON&REPTYEAR
-   (KEEP=BRANCH ACCTNO NOTENO PRODUCT OPEN_BALANCE SUSPEND
-         WRBACK WRIOFF_BAL CAP CATEGORY PD LGD
-    RENAME=(OPEN_BALANCE=CAPOPEN SUSPEND=CAPADD WRBACK=CAPWBACK
-            WRIOFF_BAL=CAPWOFF CAP=CAPCLOSE));
-   SET IHP.ICAP&REPTMON&REPTYEAR;
-RUN;
-
-DATA ICAP.ICAPMOVE_STAFF&REPTMON&REPTYEAR
-   (KEEP=BRANCH ACCTNO NOTENO PRODUCT OPEN_BALANCE SUSPEND
-         WRBACK WRIOFF_BAL CAP CATEGORY PD LGD
-    RENAME=(OPEN_BALANCE=CAPOPEN SUSPEND=CAPADD WRBACK=CAPWBACK
-            WRIOFF_BAL=CAPWOFF CAP=CAPCLOSE));
-   SET IHP.ICAP_STAFF&REPTMON&REPTYEAR;
-RUN;
+import argparse
+from datetime import date, datetime, timedelta
+import logging
+from pathlib import Path
+import re
+from time import perf_counter
+from zoneinfo import ZoneInfo
 
 
-OUTPUT TO 
+NPL_ROOT = "/exdwh/host/ln/npl_hp_sasdata"
+LOG_DIRECTORY = Path("/host_pq/logs")
+LOGGER = logging.getLogger("EIMCAPMV")
+MOVEMENTS = (
+    ("HP", "CAP", "CAPMOVE", "/dwh/ln_hp"),
+    ("HP", "CAP_STAFF", "CAPMOVE_STAFF", "/dwh/ln_hp"),
+    ("IHP", "ICAP", "ICAPMOVE", "/dwh/ln_ihp"),
+    ("IHP", "ICAP_STAFF", "ICAPMOVE_STAFF", "/dwh/ln_ihp"),
+)
+KEEP = "BRANCH ACCTNO NOTENO PRODUCT OPEN_BALANCE SUSPEND WRBACK WRIOFF_BAL CAP CATEGORY PD LGD"
+RENAME = "OPEN_BALANCE=CAPOPEN SUSPEND=CAPADD WRBACK=CAPWBACK WRIOFF_BAL=CAPWOFF CAP=CAPCLOSE"
 
-libname a '/dwh/ln_hp/CAPMOVE&REPTMON&REPTYEAR';
-libname a '/dwh/ln_hp/CAPMOVE_STAFF&REPTMON&REPTYEAR';
 
-libname a '/dwh/ln_ihp/ICAPMOVE&REPTMON&REPTYEAR';
-libname a '/dwh/ln_ihp/ICAPMOVE_STAFF&REPTMON&REPTYEAR';
+def submit_checked(sas, statement, action, status="syserr"):
+    result = sas.submit(
+        f"{statement}\n%put NOTE: CAPMV_STATUS=&{status}.;",
+        results="text",
+    )
+    log = result["LOG"]
+    if not re.search(r"(?m)^NOTE: CAPMV_STATUS=0\s*$", log) or re.search(
+        r"(?m)^\s*ERROR(?:\s+\d+(?:-\d+)?)?:", log
+    ):
+        raise RuntimeError(f"{action} failed\n{log}")
+    return log
+
+
+def run_job(sas, report_date):
+    month = report_date.strftime("%m%y")
+    LOGGER.info("Report date %s, member suffix %s", report_date, month)
+    for ref, bank in (("HP", "pbb"), ("IHP", "pibb")):
+        folder = f"{NPL_ROOT}/{bank}"
+        submit_checked(sas, f"libname {ref} '{folder}' access=readonly;",
+                       f"Assign input library {ref}", status="syslibrc")
+
+    outputs = []
+    for libref, input_prefix, output_prefix, root in MOVEMENTS:
+        source = f"{input_prefix}{month}"
+        member = f"{output_prefix}{month}"
+        target_folder = Path(root) / member
+        if not sas.exist(source, libref):
+            raise FileNotFoundError(f"Missing SAS input {libref}.{source}")
+        outputs.append((libref, source, member, target_folder))
+
+    for index, (_, _, _, folder) in enumerate(outputs, start=1):
+        folder.mkdir(exist_ok=True)
+        submit_checked(sas, f"libname OUT{index} '{folder}';",
+                       f"Assign output folder {folder}", status="syslibrc")
+
+    for libref, source, member, _ in outputs:
+        started = perf_counter()
+        LOGGER.info("Preparing WORK.%s from %s.%s", member, libref, source)
+        sas_log = submit_checked(
+            sas,
+            f"data work.{member};\n"
+            f"    set {libref}.{source}(keep={KEEP} rename=({RENAME}));\n"
+            "run;",
+            f"Build {member}",
+        )
+        for line in sas_log.splitlines():
+            if line.startswith("NOTE:") and "observations" in line:
+                LOGGER.info("%s", line)
+        LOGGER.info("Prepared %s in %.1fs", member, perf_counter() - started)
+
+    for index, (_, _, member, folder) in enumerate(outputs, start=1):
+        LOGGER.info("Writing %s/%s.sas7bdat", folder, member.lower())
+        submit_checked(
+            sas,
+            f"proc copy in=work out=OUT{index} memtype=data;\n"
+            f"    select {member};\n"
+            "run;",
+            f"Publish {member}",
+        )
+    LOGGER.info("Completed all four CAP movement datasets")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cfgname", help="SASPy connection profile")
+    parser.add_argument("--run-date", type=date.fromisoformat,
+                        help="Override the run date for reruns (YYYY-MM-DD)")
+    args = parser.parse_args()
+
+    now = datetime.now(ZoneInfo("Asia/Singapore"))
+    run_date = args.run_date or now.date()
+    report_date = run_date.replace(day=1) - timedelta(days=1)
+    LOG_DIRECTORY.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(message)s",
+        handlers=[
+            logging.FileHandler(LOG_DIRECTORY / f"EIMCAPMV.{now:%Y%m%dT%H%M%S%f}.log",
+                                encoding="utf-8"),
+            logging.StreamHandler(),
+        ],
+    )
+
+    try:
+        import saspy
+
+        LOGGER.info("Opening SAS session for run date %s", run_date)
+        options = {"cfgname": args.cfgname} if args.cfgname else {}
+        with saspy.SASsession(**options) as sas:
+            run_job(sas, report_date)
+    except Exception:
+        LOGGER.exception("EIMCAPMV failed")
+        raise
+
+
+if __name__ == "__main__":
+    main()
