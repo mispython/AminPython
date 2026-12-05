@@ -1,20 +1,14 @@
-"""Load the current BRCHCD definition from the user-maintained SAS source."""
-
-from pathlib import Path
-import re
-
-
-BRANCH_FORMAT = re.compile(
-    r"""(?imx)^[\t ]*value\s+brchcd\b
-    (?: /\*[\s\S]*?\*/ | '(?:[^']|'')*' | "(?:[^"]|"")*" | [^;/'"] | /(?!\*) )*
-    ;"""
-)
-
-
-def sas_branch_format(path: Path) -> str:
-    """Build SAS PROC FORMAT code using the current source definition."""
-    source = path.read_text(encoding="utf-8-sig")
-    matches = list(BRANCH_FORMAT.finditer(source))
-    if len(matches) != 1:
-        raise ValueError(f"Expected one VALUE BRCHCD definition in {path}; found {len(matches)}")
-    return f"proc format;\n{matches[0].group().strip()}\nrun;"
+2026-12-05 23:06:52,066 INFO Assign NPL to /exdwh/host/ln/npl_hp_sasdata/pibb completed in 0.0s
+2026-12-05 23:06:52,105 INFO Prepare reporting date and write-off history
+2026-12-05 23:06:52,157 INFO Prepare reporting date and write-off history completed in 0.1s
+2026-12-05 23:06:54,533 ERROR EIIMNPCA failed
+Traceback (most recent call last):
+  File "/stgsrcsys/host/holding/pythonpas/done/EIIMNPCA.py", line 236, in main
+    run_job(sas, report_date, args.woff_dir, args.pbbelf.resolve())
+  File "/stgsrcsys/host/holding/pythonpas/done/EIIMNPCA.py", line 170, in run_job
+    prepare_ccris(sas, f"{CCRIS_PREFIX}{month}")
+  File "/stgsrcsys/host/holding/pythonpas/done/EIIMNPCA.py", line 68, in prepare_ccris
+    pl.from_pandas(frame)
+  File "/sas/python/virt_edw/lib/python3.9/site-packages/polars/convert/general.py", line 715, in from_pandas
+    raise TypeError(msg)
+TypeError: expected pandas DataFrame or Series, got 'NoneType'
