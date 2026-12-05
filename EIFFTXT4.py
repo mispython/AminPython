@@ -3,11 +3,11 @@
 import argparse
 from datetime import date, datetime, timedelta
 import logging
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
-import sys
 import tempfile
 from time import perf_counter
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import polars as pl
@@ -16,7 +16,9 @@ import PBBLNFMT
 
 NPL_FOLDER = "/exdwh/host/ln/npl_hp_sasdata/pbb"
 OUTPUT_PATH = Path("/stgsrcsys/host/holding/pythonpas/EIFFTXT4.WOFFTXT.txt")
+REMOTE_FILENAME = "HPTXT1.txt"
 LOG_DIRECTORY = Path("/host_pq/logs")
+SFTP_CONTROL_FILE = Path("/sasdata/dwh/control/ctl_dwh_sftp_info.sas7bdat")
 LOGGER = logging.getLogger("EIFFTXT4")
 LAYOUT = """
 1 BRANCH $7.
@@ -158,10 +160,74 @@ def write_extract(data, destination, encoding):
                 file.write(record + b"\n")
                 if number % 100_000 == 0:
                     LOGGER.info("Formatted %s/%s records", f"{number:,}", f"{data.height:,}")
+        # Validate the bytes actually written before publishing the extract.
+        record_count = 0
+        with temporary.open("rb") as file:
+            for record_count, line in enumerate(file, start=1):
+                if len(line) != 801 or not line.endswith(b"\n") or b"\r" in line:
+                    raise ValueError(f"Invalid fixed-width record at line {record_count}; "
+                                     "expected 800 bytes followed by LF")
+        if record_count != data.height:
+            raise ValueError(f"Extract contains {record_count} records; expected {data.height}")
+        LOGGER.info("Validated %s records at 800 bytes each", f"{record_count:,}")
         temporary.replace(destination)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
+
+
+def get_sftp_info(control_file, host_desc):
+    import pandas as pd
+
+    control = pd.read_sas(control_file, format="sas7bdat", encoding="utf-8")
+    control.columns = control.columns.str.strip().str.upper()
+    required = ["HOST_DESC", "SFTP_ID", "SFTP_PW", "HOST_IP"]
+    missing = sorted(set(required).difference(control.columns))
+    if missing:
+        raise ValueError(f"SFTP control file is missing columns: {', '.join(missing)}")
+
+    rows = control.loc[control["HOST_DESC"].fillna("").str.strip().eq(host_desc)]
+    if len(rows) != 1:
+        raise ValueError(f"Expected one SFTP row for {host_desc!r}; found {len(rows)}")
+    row = rows.iloc[0]
+    values = []
+    for column in required[1:]:
+        value = "" if pd.isna(row[column]) else str(row[column]).strip()
+        if not value:
+            raise ValueError(f"SFTP row for {host_desc!r} is missing {column}")
+        values.append(value)
+    return tuple(values)
+
+
+def upload_extract(args):
+    import paramiko
+
+    username, password, hostname = get_sftp_info(args.sftp_control, args.sftp_host_desc)
+    destination = PurePosixPath(args.sftp_remote_dir) / REMOTE_FILENAME
+    temporary = destination.with_name(f".{destination.name}.{uuid4().hex}.tmp")
+    LOGGER.info("Uploading %s to %s at %s", OUTPUT_PATH.name,
+                args.sftp_host_desc, destination)
+
+    with paramiko.SSHClient() as client:
+        client.load_system_host_keys()
+        if args.sftp_known_hosts:
+            client.load_host_keys(str(args.sftp_known_hosts))
+        client.set_missing_host_key_policy(paramiko.RejectPolicy())
+        client.connect(hostname, username=username, password=password, timeout=30,
+                       banner_timeout=30, auth_timeout=30, look_for_keys=False,
+                       allow_agent=False)
+        with client.open_sftp() as sftp:
+            sftp.get_channel().settimeout(60)
+            try:
+                sftp.put(str(OUTPUT_PATH), str(temporary), confirm=True)
+                sftp.posix_rename(str(temporary), str(destination))
+            except Exception:
+                try:
+                    sftp.remove(str(temporary))
+                except OSError:
+                    LOGGER.debug("Could not remove temporary remote file", exc_info=True)
+                raise
+    LOGGER.info("SFTP completed: %s", destination)
 
 
 def main():
@@ -169,11 +235,22 @@ def main():
     parser.add_argument("--cfgname", help="SASPy connection profile")
     parser.add_argument("--summary-only", action="store_true",
                         help="Print report totals without the full account listing")
+    parser.add_argument("--sftp-control", type=Path,
+                        help="Override the default ctl_dwh_sftp_info.sas7bdat path")
+    parser.add_argument("--sftp-host-desc", help="HOST_DESC in the SFTP control file")
+    parser.add_argument("--sftp-remote-dir", help="Destination folder on the SFTP server")
+    parser.add_argument("--sftp-known-hosts", type=Path,
+                        help="Additional trusted SSH known_hosts file")
     parser.add_argument("--run-date", type=date.fromisoformat,
                         help="Override the run date for a historical rerun (YYYY-MM-DD)")
     parser.add_argument("--encoding", default="latin-1",
                         help="Single-byte encoding for output character fields")
     args = parser.parse_args()
+    sftp_destination = (args.sftp_host_desc, args.sftp_remote_dir)
+    if (any(sftp_destination) or args.sftp_control or args.sftp_known_hosts) and not all(sftp_destination):
+        parser.error("SFTP requires --sftp-host-desc and --sftp-remote-dir")
+    if all(sftp_destination):
+        args.sftp_control = args.sftp_control or SFTP_CONTROL_FILE
 
     import saspy
 
@@ -224,12 +301,17 @@ def run_job(saspy, args, run_date):
     LOGGER.info("Writing %s", OUTPUT_PATH)
     write_extract(data, OUTPUT_PATH, args.encoding)
     LOGGER.info("Saved extract in %.1fs", perf_counter() - start)
+    if args.sftp_control:
+        upload_extract(args)
 
     print("LISTING OF ACCOUNTS FOR BAD DEBT WRITING-OFF EXERCISE")
     print(f"AS AT {report_date:%d/%m/%y}")
     if not args.summary_only:
         LOGGER.info("Writing account listing to stdout")
-        data.select(REPORT_COLUMNS).write_csv(sys.stdout)
+        listing = data.select(REPORT_COLUMNS)
+        print(listing.head(0).write_csv(), end="")
+        for batch in listing.iter_slices(n_rows=10_000):
+            print(batch.write_csv(include_header=False), end="")
     print("TOTALS")
     print(data.select([pl.col(name).sum() for name in SUM_COLUMNS]).write_csv(), end="")
     LOGGER.info("Completed: %s records from NPL.WOFFTXT and NPL.%s -> %s",
