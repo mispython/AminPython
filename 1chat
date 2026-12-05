@@ -101,3 +101,61 @@ DEFICIT        N/A               18,817,827.81            N/A            N/A    
 TOTAL                            16,802,794,381.25                                                     16,802,794,381.25                            16,668,830,421.07
  
 --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+
+
+
+
+
+/* Reproduce the original CURRENT selection for the November 2026 PIBB report. */
+libname hp '/dwh/iln_hp' access=readonly;
+libname ccris '/dwh/icrs_t76' access=readonly;
+
+data work.mnp_check_ccris;
+    set ccris.icredmsubac1126(
+        keep=acctnum noteno daysarr facility
+        rename=(acctnum=acctno daysarr=dayarr)
+    );
+    where facility in ('34331','34332');
+    keep acctno noteno dayarr;
+run;
+
+proc sort data=work.mnp_check_ccris;
+    by acctno noteno descending dayarr;
+run;
+
+proc sort data=work.mnp_check_ccris nodupkey;
+    by acctno noteno;
+run;
+
+proc sort data=hp.ihp11426(
+    keep=acctno noteno balance product dayarr borstat user5 paidind
+) out=work.mnp_check_hp;
+    by acctno noteno;
+run;
+
+data work.mnp_check_current;
+    merge work.mnp_check_hp(in=a) work.mnp_check_ccris;
+    by acctno noteno;
+    if a and product in (128,130) and balance > 0
+         and dayarr <= 30 and borstat not in ('F','I','R','E','W','Z')
+         and user5 not in ('N') and paidind = 'M';
+    continue_paying = balance * (99.48 / 100);
+run;
+
+proc summary data=work.mnp_check_current;
+    var balance continue_paying;
+    output out=work.mnp_check_total(drop=_type_ _freq_)
+        n(balance)=current_accounts
+        sum(balance continue_paying)=current_balance current_continue_paying;
+run;
+
+data _null_;
+    set work.mnp_check_total;
+    putlog current_accounts=comma16.
+           current_balance=comma20.2
+           current_continue_paying=comma20.2;
+run;
+
+libname hp clear;
+libname ccris clear;
