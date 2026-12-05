@@ -13,8 +13,13 @@
 //PGM      DD DSN=SAP.BNM.PROGRAM,DISP=SHR
 //BT       DD DSN=SAP.BT.SASDATA.DAILY(-4),DISP=SHR
 //CCRIS    DD DSN=SAP.PBB.CCRIS.CREDSUB,DISP=SHR
+/dwh/cris_t86/provsubac1126.sas7bdat
+
 //BASE     DD DSN=SAP.PBB.CCRIS.BTBASE,DISP=OLD
+/dwh/btrade_d/btdtl261130.sas7bdat
+
 //MTHBTRD  DD DSN=SAP.PBB.CCRIS2.MTHBTRD,
+output report to /dwh/ftp/drr
 //            DISP=(NEW,CATLG,DELETE),
 //            SPACE=(CYL,(150,80),RLSE),
 //            UNIT=SYSDA,
@@ -58,8 +63,8 @@ RUN;
        MERGE BTDTL(IN=A) PROVSUB(IN=B);BY ACCTNO;
        IF A;
     RUN;
-
-    DATA BASE.BTBASE&REPTMON(KEEP=ACCTNO TRANSREX TRANSREF BRANCH
+libname BASE3 '/stgsrcsys/host/holding';
+    DATA BASE3.BTBASE&REPTMON(KEEP=ACCTNO TRANSREX TRANSREF BRANCH
        OUTSTAND PRODTYPE DAYS FACILITY);
        SET BTBASE;
        IF RETAILID = 'R' THEN PRODTYPE=000;
@@ -70,7 +75,7 @@ RUN;
     RUN;
 
     DATA _NULL_;
-       SET BASE.BTBASE&REPTMON;
+       SET BASE3.BTBASE&REPTMON;
        FILE MTHBTRD;
        PUT @001 BRANCH     5.
            @007 ACCTNO    10.
@@ -119,8 +124,13 @@ EOB
 //PGM      DD DSN=SAP.BNM.PROGRAM,DISP=SHR
 //BT       DD DSN=SAP.IBT.SASDATA.DAILY(-4),DISP=SHR
 //CCRIS    DD DSN=SAP.PBB.CCRIS.CREDSUB,DISP=SHR
+/dwh/icrs_t86/iprovsubac1126.sas7bdat
+
 //BASE     DD DSN=SAP.PIBB.CCRIS.BTBASE,DISP=OLD
+/dwh/ibtrad_d/ibtdtl261130.sas7bdat
+
 //MTHBTRD  DD DSN=SAP.PIBB.CCRIS2.MTHBTRD,
+output report to /dwh/ftp/drr
 //            DISP=(NEW,CATLG,DELETE),
 //            SPACE=(CYL,(150,80),RLSE),
 //            UNIT=SYSDA,
@@ -164,8 +174,8 @@ RUN;
        MERGE BTDTL(IN=A) PROVSUB(IN=B);BY ACCTNO;
        IF A;
     RUN;
-
-    DATA BASE.IBTBASE&REPTMON(KEEP=ACCTNO TRANSREX TRANSREF BRANCH
+libname BASE2 '/stgsrcsys/host/holding/pythonpas';
+    DATA BASE2.IBTBASE&REPTMON(KEEP=ACCTNO TRANSREX TRANSREF BRANCH
        OUTSTAND PRODTYPE DAYS);
        SET BTBASE;
        IF RETAILID = 'R' THEN PRODTYPE=000;
@@ -176,7 +186,7 @@ RUN;
     RUN;
 
     DATA _NULL_;
-       SET BASE.IBTBASE&REPTMON;
+       SET BASE2.IBTBASE&REPTMON;
        FILE MTHBTRD;
        PUT @001 BRANCH     5.
            @007 ACCTNO    10.
@@ -185,6 +195,8 @@ RUN;
            @033 DAYS      10.
            ;
     RUN;
+
+
 //*----------------------------------------------------------------
 //* FTP TO SAS CCRIS SERVER
 //*----------------------------------------------------------------
