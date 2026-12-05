@@ -1,28 +1,59 @@
- 'cp -p /dwh/lnd_ln/ln261201.sas7bdat /dwh/lnd_ln/ln261201.sas7org';
-x 'cp -p /dwh/ilnd_ln/iln261201.sas7bdat /dwh/ilnd_ln/iln261201.sas7org';
-x 'cp -p /dwh/lnd_hp/hp261201.sas7bdat /dwh/lnd_hp/hp261201.sas7org';
-x 'cp -p /dwh/lnd_hp/hpwo261201.sas7bdat /dwh/lnd_hp/hpwo261201.sas7org';
-x 'cp -p /dwh/ilnd_hp/ihp261201.sas7bdat /dwh/ilnd_hp/ihp261201.sas7org';
-x 'cp -p /dwh/ilnd_hp/ihpwo261201.sas7bdat /dwh/ilnd_hp/ihpwo261201.sas7org';
+/* Reproduce the original CURRENT selection for the November 2026 PIBB report. */
+libname hp '/dwh/iln_hp' access=readonly;
+libname ccris '/dwh/icrs_t76' access=readonly;
 
-x 'cp -p /dwh/ccc_jb/ln261201.sas7bdat /dwh/ccc_jb/ln261201.sas7org';
-x 'cp -p /dwh/ccc_kcg/ln261201.sas7bdat /dwh/ccc_kcg/ln261201.sas7org';
-x 'cp -p /dwh/ccc_kku/ln261201.sas7bdat /dwh/ccc_kku/ln261201.sas7org';
-x 'cp -p /dwh/ccc_klg/ln261201.sas7bdat /dwh/ccc_klg/ln261201.sas7org';
-x 'cp -p /dwh/ccc_mlk/ln261201.sas7bdat /dwh/ccc_mlk/ln261201.sas7org';
-x 'cp -p /dwh/ccc_png/ln261201.sas7bdat /dwh/ccc_png/ln261201.sas7org';
-x 'cp -p /dwh/ccc_prk/ln261201.sas7bdat /dwh/ccc_prk/ln261201.sas7org';
-x 'cp -p /dwh/ccc_spi/ln261201.sas7bdat /dwh/ccc_spi/ln261201.sas7org';
-x 'cp -p /dwh/ccc_srb/ln261201.sas7bdat /dwh/ccc_srb/ln261201.sas7org';
-x 'cp -p /dwh/sro/ln261201.sas7bdat /dwh/sro/ln261201.sas7org';
+data work.mnp_check_ccris;
+    set ccris.icredmsubac1126(
+        keep=acctnum noteno daysarr facility
+        rename=(acctnum=acctno daysarr=dayarr)
+    );
+    where facility in ('34331','34332');
+    keep acctno noteno dayarr;
+run;
 
-x 'cp -p /dwh/iccc_jb/iln261201.sas7bdat /dwh/iccc_jb/iln261201.sas7org';
-x 'cp -p /dwh/iccc_kcg/iln261201.sas7bdat /dwh/iccc_kcg/iln261201.sas7org';
-x 'cp -p /dwh/iccc_kku/iln261201.sas7bdat /dwh/iccc_kku/iln261201.sas7org';
-x 'cp -p /dwh/iccc_klg/iln261201.sas7bdat /dwh/iccc_klg/iln261201.sas7org';
-x 'cp -p /dwh/iccc_mlk/iln261201.sas7bdat /dwh/iccc_mlk/iln261201.sas7org';
-x 'cp -p /dwh/iccc_png/iln261201.sas7bdat /dwh/iccc_png/iln261201.sas7org';
-x 'cp -p /dwh/iccc_prk/iln261201.sas7bdat /dwh/iccc_prk/iln261201.sas7org';
-x 'cp -p /dwh/iccc_spi/iln261201.sas7bdat /dwh/iccc_spi/iln261201.sas7org';
-x 'cp -p /dwh/iccc_srb/iln261201.sas7bdat /dwh/iccc_srb/iln261201.sas7org';
-x 'cp -p /dwh/isro/iln261201.sas7bdat /dwh/isro/iln261201.sas7org';
+proc sort data=work.mnp_check_ccris;
+    by acctno noteno descending dayarr;
+run;
+
+proc sort data=work.mnp_check_ccris nodupkey;
+    by acctno noteno;
+run;
+
+proc sort data=hp.ihp11426(
+    keep=acctno noteno balance product dayarr borstat user5 paidind
+) out=work.mnp_check_hp;
+    by acctno noteno;
+run;
+
+data work.mnp_check_current;
+    merge work.mnp_check_hp(in=a) work.mnp_check_ccris;
+    by acctno noteno;
+    if a and product in (128,130) and balance > 0
+         and dayarr <= 30 and borstat not in ('F','I','R','E','W','Z')
+         and user5 not in ('N') and paidind = 'M';
+    continue_paying = balance * (99.48 / 100);
+run;
+
+proc summary data=work.mnp_check_current;
+    var balance continue_paying;
+    output out=work.mnp_check_total(drop=_type_ _freq_)
+        n(balance)=current_accounts
+        sum(balance continue_paying)=current_balance current_continue_paying;
+run;
+
+data _null_;
+    set work.mnp_check_total;
+    original_balance = 15989481264.78;
+    original_continue = 15906335962.21;
+    balance_diff = round(current_balance - original_balance, 0.01);
+    continue_diff = round(current_continue_paying - original_continue, 0.01);
+
+    putlog 'MNPCA_CHECK CURRENT accounts=' current_accounts comma16.;
+    putlog 'MNPCA_CHECK Balance actual=' current_balance comma20.2
+           ' original=' original_balance comma20.2 ' diff=' balance_diff 12.2;
+    putlog 'MNPCA_CHECK Continue paying actual=' current_continue_paying comma20.2
+           ' original=' original_continue comma20.2 ' diff=' continue_diff 12.2;
+run;
+
+libname hp clear;
+libname ccris clear;
