@@ -2,7 +2,9 @@
 
 import argparse
 from datetime import date, datetime, timedelta
+import logging
 from pathlib import Path
+import re
 import sys
 import tempfile
 from time import perf_counter
@@ -14,6 +16,8 @@ import PBBLNFMT
 
 NPL_FOLDER = "/exdwh/host/ln/npl_hp_sasdata/pbb"
 OUTPUT_PATH = Path("/stgsrcsys/host/holding/pythonpas/EIFFTXT4.WOFFTXT.txt")
+LOG_DIRECTORY = Path("/host_pq/logs")
+LOGGER = logging.getLogger("EIFFTXT4")
 LAYOUT = """
 1 BRANCH $7.
 9 NAME $40.
@@ -86,7 +90,7 @@ SUM_COLUMNS = "IIS OI TOTIIS SP TOTAL CURBAL PREVBAL PAYMENT BALANCE".split()
 
 def load_member(sas, member, columns, formats=None):
     start = perf_counter()
-    print(f"Reading NPL.{member} through SASPy", file=sys.stderr, flush=True)
+    LOGGER.info("Reading NPL.%s through SASPy", member)
     if not sas.exist(member, "NPL"):
         raise RuntimeError(f"SAS input NPL.{member} does not exist")
     options = {"keep": " ".join(columns)}
@@ -94,8 +98,8 @@ def load_member(sas, member, columns, formats=None):
         options["format"] = formats
     frame = sas.sasdata(member, "NPL", dsopts=options).to_df()
     data = pl.from_pandas(frame).rename(str.upper)
-    print(f"Read {data.height:,} rows from NPL.{member} in "
-          f"{perf_counter() - start:.1f}s", file=sys.stderr, flush=True)
+    LOGGER.info("Read %s rows from NPL.%s in %.1fs",
+                f"{data.height:,}", member, perf_counter() - start)
     return data.select(columns)
 
 
@@ -153,8 +157,7 @@ def write_extract(data, destination, encoding):
                     record[start:start + len(field)] = field
                 file.write(record + b"\n")
                 if number % 100_000 == 0:
-                    print(f"Formatted {number:,}/{data.height:,} records",
-                          file=sys.stderr, flush=True)
+                    LOGGER.info("Formatted %s/%s records", f"{number:,}", f"{data.height:,}")
         temporary.replace(destination)
     finally:
         if temporary is not None:
@@ -174,40 +177,63 @@ def main():
 
     import saspy
 
-    run_date = args.run_date or datetime.now(ZoneInfo("Asia/Singapore")).date()
+    started = datetime.now(ZoneInfo("Asia/Singapore"))
+    run_date = args.run_date or started.date()
+    LOG_DIRECTORY.mkdir(parents=True, exist_ok=True)
+    log_path = LOG_DIRECTORY / f"EIFFTXT4.{started:%Y%m%dT%H%M%S%f}.log"
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(message)s",
+        handlers=[logging.FileHandler(log_path, encoding="utf-8"), logging.StreamHandler()],
+    )
+    try:
+        run_job(saspy, args, run_date)
+    except Exception:
+        LOGGER.exception("Job failed")
+        raise
+
+
+def run_job(saspy, args, run_date):
     report_date = run_date.replace(day=1) - timedelta(days=1)
     member = f"CAP{report_date:%m%y}"
 
     options = {"cfgname": args.cfgname} if args.cfgname else {}
-    print(f"Opening SAS session for {NPL_FOLDER}", file=sys.stderr, flush=True)
+    LOGGER.info("Run date %s, reporting date %s. Opening SAS session for %s",
+                run_date, report_date, NPL_FOLDER)
     with saspy.SASsession(**options) as sas:
-        sas.libname("NPL", path=NPL_FOLDER, options="access=readonly")
-        if str(sas.SYSLIBRC()).strip() != "0":
-            raise RuntimeError(f"Could not assign SAS library NPL to {NPL_FOLDER}")
+        result = sas.submit(
+            f"libname NPL '{NPL_FOLDER}' access=readonly;\n"
+            "%put NOTE: TXT4_NPL_LIBRC=&syslibrc.;",
+            results="text",
+        )
+        if not re.search(r"(?m)^NOTE: TXT4_NPL_LIBRC=0\s*$", result["LOG"]):
+            raise RuntimeError(
+                f"Could not assign SAS library NPL to {NPL_FOLDER}\n{result['LOG']}"
+            )
         woff_columns = [name for _, name, _ in FIELDS if name != "CAP"]
         woff = load_member(sas, "WOFFTXT", woff_columns,
                            {"ISSXDTE": "MMDDYY10.", "DOBMNI": "MMDDYY10."})
         cap = load_member(sas, member, [*KEYS, "CAP"])
     start = perf_counter()
-    print("Matching CAP by ACCTNO and NOTENO", file=sys.stderr, flush=True)
+    LOGGER.info("Matching CAP by ACCTNO and NOTENO")
     data = merge_cap(woff, cap)
-    print(f"Matched {data.height:,} write-off rows in {perf_counter() - start:.1f}s",
-          file=sys.stderr, flush=True)
+    LOGGER.info("Prepared %s write-off rows in %.1fs",
+                f"{data.height:,}", perf_counter() - start)
 
     start = perf_counter()
-    print(f"Writing {OUTPUT_PATH}", file=sys.stderr, flush=True)
+    LOGGER.info("Writing %s", OUTPUT_PATH)
     write_extract(data, OUTPUT_PATH, args.encoding)
-    print(f"Saved extract in {perf_counter() - start:.1f}s",
-          file=sys.stderr, flush=True)
+    LOGGER.info("Saved extract in %.1fs", perf_counter() - start)
 
     print("LISTING OF ACCOUNTS FOR BAD DEBT WRITING-OFF EXERCISE")
     print(f"AS AT {report_date:%d/%m/%y}")
     if not args.summary_only:
-        print("Writing account listing to stdout", file=sys.stderr, flush=True)
+        LOGGER.info("Writing account listing to stdout")
         data.select(REPORT_COLUMNS).write_csv(sys.stdout)
     print("TOTALS")
     print(data.select([pl.col(name).sum() for name in SUM_COLUMNS]).write_csv(), end="")
-    print(f"EIFFTXT4: {data.height} records from NPL.WOFFTXT and NPL.{member} -> {OUTPUT_PATH}")
+    LOGGER.info("Completed: %s records from NPL.WOFFTXT and NPL.%s -> %s",
+                f"{data.height:,}", member, OUTPUT_PATH)
 
 
 if __name__ == "__main__":
