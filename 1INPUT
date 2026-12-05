@@ -1,396 +1,1289 @@
-2524449 wmk69917  20   0 2202388 132844  67320 S  99.4   0.0  19:58.71 /sasapp/sashomeEDW/SASFoundation/9.4/sasexe/sas -noterminal -netencryptalgorithm AES -metaserver svdwh002 -metaport 8565 -metarepository Foundation -locale en_US -o+
-2539129 sasdemo+  20   0 9942040 821060  89508 R  99.4   0.1   7:20.37 python /stgsrcsys/host/holding/pas/EIFFCCD1.py
-2526910 sasdemo+  20   0  105.6g  96.0g  88700 R  98.7   9.5  25:39.85 python /stgsrcsys/host/holding/pas/EIFFCCD1.py
-
-
-#!/usr/bin/env python3
-"""TEST - Convert NPLOBAL, WIIS, WAQ and WSP2 to Parquet."""
-from pathlib import Path
-from time import perf_counter
-from pandas.io.sas.sas7bdat import SAS7BDATReader
-import pyarrow as pa
-import pyarrow.parquet as pq
-
-INPUT_FOLDER = Path("/exdwh/host/ln/npl_hp_sasdata/pibb/woff")
-OUTPUT_FOLDER = Path("/stgsrcsys/host/holding/pas")
-DATASETS = ("nplobal", "wiis", "waq", "wsp2")
-CHUNK_ROWS = 50_000
-ENCODING = "latin-1"
-
-
-def text(value):
-    if value is None:
-        return ""
-    return value.decode(ENCODING) if isinstance(value, bytes) else str(value)
-
-
-def convert(source, destination):
-    started = perf_counter()
-    temporary = destination.with_suffix(".parquet.tmp")
-    count = 0
-    try:
-        with SAS7BDATReader(source, encoding=ENCODING, convert_dates=False) as reader:
-            expected = reader.row_count
-            schema = pa.schema([
-                pa.field(text(col.name), pa.string() if col.ctype == b"s" else pa.float64(),
-                         metadata={"sas_type": "Character" if col.ctype == b"s" else "Numeric",
-                                   "sas_length": str(col.length),
-                                   "sas_format": text(col.format),
-                                   "sas_label": text(col.label)})
-                for col in reader.columns
-            ])
-            with pq.ParquetWriter(temporary, schema, compression="snappy") as writer:
-                while True:
-                    frame = reader.read(CHUNK_ROWS)
-                    if frame is None or frame.empty:
-                        break
-                    table = pa.Table.from_pandas(frame, schema=schema, preserve_index=False)
-                    writer.write_table(table)
-                    count += len(frame)
-                    print(f"{source.name}: {count:,} / {expected:,}", flush=True)
-                    del table, frame
-        actual = pq.ParquetFile(temporary).metadata.num_rows
-        if count != expected or actual != expected:
-            raise RuntimeError(f"{source.name}: record count mismatch")
-        temporary.replace(destination)
-        print(f"Completed: {destination} ({perf_counter() - started:.1f} seconds)", flush=True)
-    finally:
-        temporary.unlink(missing_ok=True)
-
-
-def main():
-    # Check all inputs before starting conversion.
-    for name in DATASETS:
-        source = INPUT_FOLDER / (name + ".sas7bdat")
-        if not source.is_file():
-            raise FileNotFoundError(source)
-    OUTPUT_FOLDER.mkdir(parents=True, exist_ok=True)
-    for name in DATASETS:
-        convert(INPUT_FOLDER / (name + ".sas7bdat"),
-                OUTPUT_FOLDER / (name + ".parquet"))
-
-
-if __name__ == "__main__":
-    main()
-
-
-
-
-=============================================================================================
-
-
-#!/usr/bin/env python3
-"""TEST: four Parquet inputs back to SAS7BDAT, preserving SAS field lengths.
-Requires a SASPy Latin-1 session and folders shared with the SAS server.
-"""
-import csv
-import re
-import math
-from pathlib import Path
-import pyarrow.parquet as pq
-from pandas.io.sas.sas7bdat import SAS7BDATReader
-
-INPUT_FOLDER = Path('/stgsrcsys/host/holding/pas')
-OUTPUT_FOLDER = INPUT_FOLDER / 'sas7bdat'
-DATASETS = ('nplobal', 'wiis', 'waq', 'wsp2')
-SASPY_SETTINGS = {}  # Use the existing SASPy connection profile.
-BATCH_ROWS = 50000
-
-def sas_number(value):
-    value = float(value)
-    if not math.isfinite(value): raise ValueError('Numeric value exceeds SAS double range')
-    return format(value, '.17g')
-
-
-
-
-"""Write genuine SAS7BDAT through an existing SASPy connection profile.
-
-SAS builds a unique table in remote WORK. Download it to a local staging file,
-validate the binary, then atomically publish it in the Python host's holding dir.
-"""
-from pathlib import Path
-from decimal import Decimal
-import math
-import ntpath
-import posixpath
-import re
-import uuid
-
-
-
-class SASOutput:
-    """Shared-folder TXT export: SAS reads locally, without DataFrame transfer."""
-    def __init__(self, config):
-        self.config = config
-        self.session = None
-
-    def connect(self):
-        if self.session is None:
-            import saspy
-            self.session = saspy.SASsession(**self.config)
-        return self.session
-
-    def write(self, path, rows, columns, character_columns, validate, schema):
-        path = Path(path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        bridge = path.parent / 'sas_bridge'
-        bridge.mkdir(exist_ok=True)
-        text = bridge / (path.stem + '.txt')
-        temporary = text.with_suffix('.txt.tmp')
-        # Values are hex-encoded for character fields; preserve Latin-1 byte lengths.
-        with temporary.open('w', encoding='ascii', newline='') as handle:
-            writer = csv.writer(handle, lineterminator='\n')
-            for row in rows:
-                record = []
-                for col in columns:
-                    kind, width = schema[col]
-                    value = row.get(col)
-                    if value is None:
-                        record.append('')
-                    elif kind == 'Char':
-                        encoded = str(value).encode('latin-1')
-                        if len(encoded) > width:
-                            raise ValueError(f'{path.stem}.{col}: value exceeds supplied length {width}')
-                        record.append(encoded.ljust(width, b' ').hex())
-                    else:
-                        record.append(sas_number(value))
-                writer.writerow(record)
-        temporary.replace(text)
-        quote = lambda v: "'" + str(v).replace("'", "''") + "'"
-        lengths = '\n'.join(f'length {c} {"$" if schema[c][0] == "Char" else ""}{schema[c][1]};' for c in columns)
-        formats = []
-        for c in columns:
-            attrs = self.attributes[c]
-            fmt = attrs.get(b'sas_format', b'').decode('utf-8')
-            label = attrs.get(b'sas_label', b'').decode('utf-8')
-            if fmt:
-                if not re.fullmatch(r'\$?[A-Za-z0-9_]*\d*\.\d*', fmt):
-                    raise ValueError(f'Unsupported SAS format: {fmt}')
-                formats.append(f'format {c} {fmt};')
-            if label:
-                formats.append(f'label {c} {quote(label)};')
-        formats = '\n'.join(formats)
-        inputs = '\n'.join(f'{c} :$hex{schema[c][1] * 2}.' if schema[c][0] == 'Char' else f'{c} :best32.' for c in columns)
-        member = '_w' + uuid.uuid4().hex[:20]
-        stage = path.parent / (member + '.sas7bdat')
-        session = self.connect()
-        session.submit('%let _wof_encoding=%sysfunc(getoption(encoding));', results='TEXT')
-        if session.symget('_wof_encoding').strip().upper() not in ('LATIN1', 'WLATIN1'):
-            raise RuntimeError('This export preserves Latin-1 input lengths; configure the SASPy session with encoding LATIN1 or WLATIN1')
-        try:
-            code = f"""
-libname wofout {quote(path.parent)};
-data wofout.{member}(encoding='latin1');
-{lengths}
-{formats}
-infile {quote(text)} dsd dlm=',' truncover termstr=lf lrecl=10485760;
-input
-{inputs}
-;
-run;
-"""
-            result = session.submit(code, results='TEXT')
-            log = result['LOG']
-            if re.search(r'^ERROR(?:\s|:)', log, re.MULTILINE) or int(session.SYSERR()) > 4:
-                raise RuntimeError('SAS export failed: ' + log)
-            if not stage.is_file():
-                raise RuntimeError('SAS server must share the output and sas_bridge folder with Python')
-            validate(stage, columns, len(rows))
-            stage.replace(path)
-        finally:
-            stage.unlink(missing_ok=True)
-
-    def close(self):
-        if self.session is not None:
-            self.session.endsas()
-            self.session = None
-
-
-
-
-
-
-
-class ParquetRows:
-    def __init__(self, parquet):
-        self.parquet = parquet
-    def __len__(self):
-        return self.parquet.metadata.num_rows
-    def __iter__(self):
-        for batch in self.parquet.iter_batches(batch_size=BATCH_ROWS):
-            yield from batch.to_pylist()
-
-
-def convert(source, destination, writer):
-    parquet = pq.ParquetFile(source)
-    try:
-        columns = parquet.schema_arrow.names
-        schema = {}
-        for field in parquet.schema_arrow:
-            if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]{0,31}', field.name):
-                raise ValueError(f'Unsupported SAS column name: {field.name}')
-            attrs = field.metadata or {}
-            if attrs.get(b'sas_type') not in (b'Character', b'Numeric') or b'sas_length' not in attrs:
-                raise ValueError(f'{source}: SAS type/length metadata missing for {field.name}')
-            kind = 'Char' if attrs[b'sas_type'] == b'Character' else 'Num'
-            width = int(attrs[b'sas_length'])
-            if not (1 <= width <= 32767 if kind == 'Char' else 3 <= width <= 8):
-                raise ValueError(f'Invalid SAS length: {field.name}')
-            schema[field.name] = (kind, width)
-        def validate(path, expected, count):
-            with SAS7BDATReader(path, encoding='latin-1', convert_dates=False) as reader:
-                if reader.column_names != expected or reader.row_count != count:
-                    raise RuntimeError('SAS row count or columns differ')
-                for col in reader.columns:
-                    kind, width = schema[col.name]
-                    if col.length != width or col.ctype != (b's' if kind == 'Char' else b'd'):
-                        raise RuntimeError(f'SAS type/length mismatch: {col.name}')
-        writer.attributes = {f.name: f.metadata or {} for f in parquet.schema_arrow}
-        writer.write(destination, ParquetRows(parquet), columns, set(), validate, schema)
-        print(f'{destination}: {parquet.metadata.num_rows:,} rows', flush=True)
-    finally:
-        parquet.close()
-
-
-def main():
-    writer = SASOutput(SASPY_SETTINGS)
-    try:
-        for member in DATASETS:
-            convert(INPUT_FOLDER / (member + '.parquet'), OUTPUT_FOLDER / (member + '.sas7bdat'), writer)
-    finally:
-        writer.close()
-
-
-if __name__ == '__main__':
-    main()
-
-
-
-==============================================================================================================
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-#!/usr/bin/env python3
-"""TEST - Convert LNNOTE SAS7BDAT to Parquet."""
-
-from pathlib import Path
-from time import perf_counter
-
-from pandas.io.sas.sas7bdat import SAS7BDATReader
-import pyarrow as pa
-import pyarrow.parquet as pq
-
-
-INPUT_FILE = Path(
-    "/sas/ln/dwh/enrichment/enrh_ln_note_d26.sas7bdat"
-)
-OUTPUT_FILE = Path(
-    "/stgsrcsys/host/holding/pas/enrh_ln_note_d26.parquet"
-)
-
-CHUNK_ROWS = 50_000
-ENCODING = "latin-1"
-
-
-def text(value):
-    if value is None:
-        return ""
-    if isinstance(value, bytes):
-        return value.decode(ENCODING)
-    return str(value)
-
-
-def main():
-    started = perf_counter()
-    OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
-    temporary = OUTPUT_FILE.with_suffix(".parquet.tmp")
-    total = 0
-
-    try:
-        with SAS7BDATReader(
-            INPUT_FILE,
-            encoding=ENCODING,
-            convert_dates=False,
-        ) as reader:
-            expected = reader.row_count
-
-            # Preserve SAS field definitions as Parquet metadata.
-            schema = pa.schema([
-                pa.field(
-                    text(column.name),
-                    pa.string()
-                    if column.ctype == b"s"
-                    else pa.float64(),
-                    metadata={
-                        "sas_type": (
-                            "Character"
-                            if column.ctype == b"s"
-                            else "Numeric"
-                        ),
-                        "sas_length": str(column.length),
-                        "sas_format": text(column.format),
-                        "sas_label": text(column.label),
-                    },
-                )
-                for column in reader.columns
-            ])
-
-            with pq.ParquetWriter(
-                temporary,
-                schema,
-                compression="snappy",
-            ) as writer:
-                while True:
-                    chunk = reader.read(CHUNK_ROWS)
-
-                    if chunk is None or chunk.empty:
-                        break
-
-                    table = pa.Table.from_pandas(
-                        chunk,
-                        schema=schema,
-                        preserve_index=False,
-                    )
-                    writer.write_table(table)
-                    total += len(chunk)
-
-                    print(
-                        f"Converted: {total:,} / {expected:,}",
-                        flush=True,
-                    )
-
-                    del table, chunk
-
-        actual = pq.ParquetFile(temporary).metadata.num_rows
-
-        if total != expected or actual != expected:
-            raise RuntimeError(
-                f"Count mismatch: SAS={expected}, "
-                f"read={total}, Parquet={actual}"
-            )
-
-        temporary.replace(OUTPUT_FILE)
-
-        print(f"Output: {OUTPUT_FILE}")
-        print(f"Records: {total:,}")
-        print(f"Elapsed: {perf_counter() - started:.1f} seconds")
-
-    finally:
-        temporary.unlink(missing_ok=True)
-
-
-if __name__ == "__main__":
-    main()
+THIS IS EIFMNP41
+
+/*****************************************/
+/*    GENERATE CAP REPORT BY COMPANY     */
+/*****************************************/
+
+OPTIONS MISSING=0;
+
+DATA REPTDATE;
+   SET LOAN.REPTDATE;
+   REPTDATE=REPTDATE;
+   SELECT;
+   WHEN(1<= DAY(REPTDATE)<= 8) DO;
+        WK = '1';
+     END;
+     WHEN(9<= DAY(REPTDATE)<= 15) DO;
+        WK = '2';
+     END;
+     WHEN(16<= DAY(REPTDATE)<= 22) DO;
+        WK = '3';
+     END;
+     OTHERWISE DO;
+        WK = '4';
+     END;
+   END;
+   CALL SYMPUT('REPTMON',PUT(MONTH(REPTDATE),Z2.));
+   CALL SYMPUT('NOWK',PUT(WK,$1.));
+   CALL SYMPUT('REPTYEAR',PUT(REPTDATE,YEAR2.));
+RUN;
+
+/* TO BE FURNISHED -RATE */
+DATA REC_RATE;
+   INFILE TEXT;
+   INPUT @001 REC_RATE 5.2;
+   CALL SYMPUT('RECRATE',REC_RATE);
+RUN;
+
+DATA LAYOUT;
+   FORMAT GROUPIND $15.;
+   GROUPIND='OTHERS';OUTPUT;
+   GROUPIND='IRREGULAR';OUTPUT;
+   GROUPIND='REPOSSESSED';OUTPUT;
+   GROUPIND='DEFICIT';OUTPUT;
+   GROUPIND='TOTAL';OUTPUT;
+RUN;
+
+DATA HP;
+   SET HP.HP&REPTMON&NOWK&REPTYEAR;
+RUN;
+
+DATA CREDSUB(KEEP=ACCTNUM DAYSARR NOTENO
+             RENAME=(ACCTNUM=ACCTNO DAYSARR=DAYARR));
+   SET CCRIS.CREDMSUBAC&REPTMON&REPTYEAR;
+   WHERE FACILITY IN ('34331','34332');
+RUN;
+
+PROC SORT DATA=CREDSUB;BY ACCTNO NOTENO DESCENDING DAYARR;RUN;
+PROC SORT DATA=CREDSUB NODUPKEY;BY ACCTNO NOTENO;RUN;
+PROC SORT DATA=HP;BY ACCTNO NOTENO;RUN;
+
+DATA HP;
+   MERGE HP(IN=A) CREDSUB(IN=B);BY ACCTNO NOTENO;
+   IF A;
+RUN;
+
+DATA CURRENT MONTH1T2 MONTH3T5 MONTH6AB IRREGULAR REPOSSESSED DEFICIT;
+   SET HP;
+   IF PRODUCT IN (700,705,720,725,380,381) AND BALANCE >0 THEN DO;
+      IF DAYARR<=30 AND BORSTAT NOT IN ('F','I','R','E','W','Z') AND
+         USER5 NOT IN ('N') AND PAIDIND='M'
+      THEN OUTPUT CURRENT;
+   IF 31<=DAYARR<=89 AND BORSTAT NOT IN ('F','I','R','E','W','Z')
+             AND USER5 NOT IN ('N') AND PAIDIND='M'
+      THEN OUTPUT MONTH1T2;
+   IF BORSTAT NOT IN ('F','I','R','E','W','Z') AND ((USER5 IN ('N')
+             AND DAYARR<=182) OR 90<=DAYARR<=182) AND PAIDIND='M'
+      THEN OUTPUT MONTH3T5;
+   IF BORSTAT NOT IN ('F','I','R','E','W','Z') AND ((USER5 IN ('N')
+             AND DAYARR>=183) OR DAYARR>=183) AND PAIDIND='M'
+      THEN OUTPUT MONTH6AB;
+   IF BORSTAT='I' AND PAIDIND='M' THEN OUTPUT IRREGULAR;
+   IF BORSTAT='R' AND PAIDIND='M' THEN OUTPUT REPOSSESSED;
+   IF BORSTAT='F' AND PAIDIND='M' THEN OUTPUT DEFICIT;
+   END;
+RUN;
+
+/* CURRENT GROUP */
+DATA CURRENT_GRP;
+   FORMAT CATEGORY $30. GROUPIND SUBGIND $15. RECRATE 5.2;
+   SET CURRENT;
+   CATEGORY='SUCCESSFUL REPOSSESSION';
+   GROUPIND='OTHERS';
+   SUBGIND='CURRENT';
+   RECRATE=&RECRATE;
+   RATE=0.14;
+   OBDEFAULT=BALANCE*(RATE/100);
+   EXPECTEDREC=OBDEFAULT*(RECRATE/100);
+   CAPROVISION=OBDEFAULT-EXPECTEDREC;
+   OUTPUT;
+   CATEGORY='UNSUCCESSFUL REPOSSESSION';
+   GROUPIND='OTHERS';
+   SUBGIND='CURRENT';
+   RECRATE=&RECRATE;
+   RATE=0.32;
+   OBDEFAULT=BALANCE*(RATE/100);
+   EXPECTEDREC=OBDEFAULT*(RECRATE/100);
+   CAPROVISION=OBDEFAULT-EXPECTEDREC;
+   OUTPUT;
+   CATEGORY='- 3-5 MONTHS IN ARREARS';
+   GROUPIND='OTHERS';
+   SUBGIND='CURRENT';
+   RECRATE=&RECRATE;
+   RATE=0.18;
+   OBDEFAULT=BALANCE*(RATE/100);
+   EXPECTEDREC=OBDEFAULT*(RECRATE/100);
+   CAPROVISION=0;
+   *CAPROVISION=OBDEFAULT-EXPECTEDREC;
+   OUTPUT;
+   CATEGORY='- >6 MONTHS IN ARREARS';
+   GROUPIND='OTHERS';
+   SUBGIND='CURRENT';
+   RECRATE=&RECRATE;
+   RATE=0.14;
+   OBDEFAULT=BALANCE*(RATE/100);
+   EXPECTEDREC=OBDEFAULT*(RECRATE/100);
+   CAPROVISION=0;
+   *CAPROVISION=OBDEFAULT-EXPECTEDREC;
+   OUTPUT;
+   CATEGORY='- OTHERS';
+   GROUPIND='OTHERS';
+   SUBGIND='CURRENT';
+   RECRATE=&RECRATE;
+   RATE=0.00;
+   OBDEFAULT=BALANCE*(RATE/100);
+   EXPECTEDREC=OBDEFAULT*(RECRATE/100);
+   CAPROVISION=0;
+   *CAPROVISION=OBDEFAULT-EXPECTEDREC;
+   OUTPUT;
+   CATEGORY='CONTINUE PAYING';
+   GROUPIND='OTHERS';
+   SUBGIND='CURRENT';
+   RECRATE=100;
+   RATE=99.54;
+   OBDEFAULT=BALANCE*(RATE/100);
+   EXPECTEDREC=OBDEFAULT*(RECRATE/100);
+   CAPROVISION=0;
+   *CAPROVISION=OBDEFAULT-EXPECTEDREC;
+   OUTPUT;
+RUN;
+
+PROC SUMMARY DATA=CURRENT_GRP NWAY;
+CLASS GROUPIND SUBGIND CATEGORY RATE RECRATE;
+VAR OBDEFAULT EXPECTEDREC CAPROVISION BALANCE;
+OUTPUT OUT=CURRENT_GRP(DROP=_TYPE_ _FREQ_) SUM=;
+RUN;
+DATA CURRENT_GRP;
+   FORMAT BALANCE OBDEFAULT EXPECTEDREC CAPROVISION COMMA20.2
+GROUP SUBGROUP $15.;
+   SET CURRENT_GRP;
+   IF CATEGORY='CONTINUE PAYING' THEN DO;
+      GROUP='OTHERS';SUBGROUP='CURRENT';NO=11;
+      BAL=PUT(BALANCE,COMMA20.2);
+   END;
+   IF CATEGORY='SUCCESSFUL REPOSSESSION' THEN DO;
+      GROUP=' ';SUBGROUP=' ';NO=12;
+   END;
+   IF CATEGORY='UNSUCCESSFUL REPOSSESSION' THEN DO;
+      GROUP=' ';SUBGROUP=' ';NO=13;
+   END;
+   IF CATEGORY='- 3-5 MONTHS IN ARREARS' THEN DO;
+      GROUP=' ';SUBGROUP=' ';NO=14;
+   END;
+   IF CATEGORY='- >6 MONTHS IN ARREARS' THEN DO;
+      GROUP=' ';SUBGROUP=' ';NO=15;
+   END;
+   IF CATEGORY='- OTHERS' THEN DO;
+      GROUP=' ';SUBGROUP=' ';NO=16;
+   END;
+RUN;
+/* END */
+
+/* 3-5 MONTHS */
+DATA MONTH3T5_GRP;
+   FORMAT CATEGORY $30. GROUPIND SUBGIND $15. RECRATE 5.2;
+   SET MONTH3T5;
+   CATEGORY='CONTINUE PAYING';
+   GROUPIND='OTHERS';
+   SUBGIND='3-5 MTHS';
+   RECRATE=100;
+   RATE=0.00;
+   OBDEFAULT=BALANCE*(RATE/100);
+   EXPECTEDREC=OBDEFAULT*(RECRATE/100);
+   CAPROVISION=0;
+   *CAPROVISION=OBDEFAULT-EXPECTEDREC;
+   OUTPUT;
+   CATEGORY='SUCCESSFUL REPOSSESSION';
+   GROUPIND='OTHERS';
+   SUBGIND='3-5 MTHS';
+   RECRATE=&RECRATE;
+   RATE=61.87;
+   OBDEFAULT=BALANCE*(RATE/100);
+   EXPECTEDREC=OBDEFAULT*(RECRATE/100);
+   CAPROVISION=OBDEFAULT-EXPECTEDREC;
+   OUTPUT;
+   CATEGORY='UNSUCCESSFUL REPOSSESSION';
+   GROUPIND='OTHERS';
+   SUBGIND='3-5 MTHS';
+   RECRATE=0.00;
+   RATE=38.13;
+   OBDEFAULT=BALANCE*(RATE/100);
+   EXPECTEDREC=OBDEFAULT*(RECRATE/100);
+   CAPROVISION=OBDEFAULT-EXPECTEDREC;
+   OUTPUT;
+   CATEGORY='- 3-5 MONTHS IN ARREARS';
+   GROUPIND='OTHERS';
+   SUBGIND='3-5 MTHS';
+   RECRATE=0.00;
+   RATE=5.34;
+   OBDEFAULT=BALANCE*(RATE/100);
+   EXPECTEDREC=OBDEFAULT*(RECRATE/100);
+   CAPROVISION=0;
+   *CAPROVISION=OBDEFAULT-EXPECTEDREC;
+   OUTPUT;
+   CATEGORY='- >6 MONTHS IN ARREARS';
+   GROUPIND='OTHERS';
+   SUBGIND='3-5 MTHS';
+   RECRATE=0.00;
+   RATE=10.13;
+   OBDEFAULT=BALANCE*(RATE/100);
+   EXPECTEDREC=OBDEFAULT*(RECRATE/100);
+   CAPROVISION=0;
+   *CAPROVISION=OBDEFAULT-EXPECTEDREC;
+   OUTPUT;
+   CATEGORY='- OTHERS';
+   GROUPIND='OTHERS';
+   SUBGIND='3-5 MTHS';
+   RECRATE=0.00;
+   RATE=22.66;
+   OBDEFAULT=BALANCE*(RATE/100);
+   EXPECTEDREC=OBDEFAULT*(RECRATE/100);
+   CAPROVISION=0;
+   *CAPROVISION=OBDEFAULT-EXPECTEDREC;
+   OUTPUT;
+RUN;
+
+PROC SUMMARY DATA=MONTH3T5_GRP NWAY;
+CLASS GROUPIND SUBGIND CATEGORY RATE RECRATE;
+VAR OBDEFAULT EXPECTEDREC CAPROVISION BALANCE;
+OUTPUT OUT=MONTH3T5_GRP(DROP=_TYPE_ _FREQ_) SUM=;
+RUN;
+DATA MONTH3T5_GRP;
+   FORMAT BALANCE OBDEFAULT EXPECTEDREC CAPROVISION COMMA20.2
+   GROUP SUBGROUP $15.;
+   SET MONTH3T5_GRP;
+   IF CATEGORY='CONTINUE PAYING' THEN DO;
+      GROUP=' ';SUBGROUP='3-5 MTHS';NO=31;BAL=PUT(BALANCE,COMMA20.2);
+   END;
+   IF CATEGORY='SUCCESSFUL REPOSSESSION' THEN DO;
+      GROUP=' ';SUBGROUP=' ';NO=32;
+   END;
+   IF CATEGORY='UNSUCCESSFUL REPOSSESSION' THEN DO;
+      GROUP=' ';SUBGROUP=' ';NO=33;
+   END;
+   IF CATEGORY='- 3-5 MONTHS IN ARREARS' THEN DO;
+      GROUP=' ';SUBGROUP=' ';NO=34;
+   END;
+   IF CATEGORY='- >6 MONTHS IN ARREARS' THEN DO;
+      GROUP=' ';SUBGROUP=' ';NO=35;
+   END;
+   IF CATEGORY='- OTHERS' THEN DO;
+      GROUP=' ';SUBGROUP=' ';NO=36;
+   END;
+RUN;
+/* END */
+
+/* 6 & ABOVE */
+DATA MONTH6AB_GRP;
+   FORMAT CATEGORY $30. GROUPIND SUBGIND $15. RECRATE 5.2;
+   SET MONTH6AB;
+   CATEGORY='CONTINUE PAYING';
+   GROUPIND='OTHERS';
+   SUBGIND='>=6 MTHS';
+   RECRATE=100;
+   RATE=0.00;
+   OBDEFAULT=BALANCE*(RATE/100);
+   EXPECTEDREC=OBDEFAULT*(RECRATE/100);
+   CAPROVISION=0;
+   *CAPROVISION=OBDEFAULT-EXPECTEDREC;
+   OUTPUT;
+   CATEGORY='SUCCESSFUL REPOSSESSION';
+   GROUPIND='OTHERS';
+   SUBGIND='>=6 MTHS';
+   RECRATE=0.00;
+   RATE=34.56;
+   OBDEFAULT=BALANCE*(RATE/100);
+   EXPECTEDREC=OBDEFAULT*(RECRATE/100);
+   CAPROVISION=OBDEFAULT-EXPECTEDREC;
+   OUTPUT;
+   CATEGORY='UNSUCCESSFUL REPOSSESSION';
+   GROUPIND='OTHERS';
+   SUBGIND='>=6 MTHS';
+   RECRATE=0.00;
+   RATE=65.44;
+   OBDEFAULT=BALANCE*(RATE/100);
+   EXPECTEDREC=OBDEFAULT*(RECRATE/100);
+   CAPROVISION=OBDEFAULT-EXPECTEDREC;
+   OUTPUT;
+   CATEGORY='- 3-5 MONTHS IN ARREARS';
+   GROUPIND='OTHERS';
+   SUBGIND='>=6 MTHS';
+   RECRATE=0.00;
+   RATE=1.10;
+   OBDEFAULT=BALANCE*(RATE/100);
+   EXPECTEDREC=OBDEFAULT*(RECRATE/100);
+   CAPROVISION=0;
+   *CAPROVISION=OBDEFAULT-EXPECTEDREC;
+   OUTPUT;
+   CATEGORY='- >6 MONTHS IN ARREARS';
+   GROUPIND='OTHERS';
+   SUBGIND='>=6 MTHS';
+   RECRATE=0.00;
+   RATE=7.13;
+   OBDEFAULT=BALANCE*(RATE/100);
+   EXPECTEDREC=OBDEFAULT*(RECRATE/100);
+   CAPROVISION=0;
+   *CAPROVISION=OBDEFAULT-EXPECTEDREC;
+   OUTPUT;
+   CATEGORY='- OTHERS';
+   GROUPIND='OTHERS';
+   SUBGIND='>=6 MTHS';
+   RECRATE=0.00;
+   RATE=57.21;
+   OBDEFAULT=BALANCE*(RATE/100);
+   EXPECTEDREC=OBDEFAULT*(RECRATE/100);
+   CAPROVISION=0;
+   *CAPROVISION=OBDEFAULT-EXPECTEDREC;
+   OUTPUT;
+RUN;
+
+PROC SUMMARY DATA=MONTH6AB_GRP NWAY;
+CLASS GROUPIND SUBGIND CATEGORY RATE RECRATE;
+VAR OBDEFAULT EXPECTEDREC CAPROVISION BALANCE;
+OUTPUT OUT=MONTH6AB_GRP(DROP=_TYPE_ _FREQ_) SUM=;
+RUN;
+DATA MONTH6AB_GRP;
+   FORMAT BALANCE OBDEFAULT EXPECTEDREC CAPROVISION COMMA20.2
+   GROUP SUBGROUP $15.;
+   SET MONTH6AB_GRP;
+   IF CATEGORY='CONTINUE PAYING' THEN DO;
+      GROUP=' ';SUBGROUP='>=6 MTHS';NO=41;BAL=PUT(BALANCE,COMMA20.2);
+   END;
+   IF CATEGORY='SUCCESSFUL REPOSSESSION' THEN DO;
+      GROUP=' ';SUBGROUP=' ';NO=42;
+   END;
+   IF CATEGORY='UNSUCCESSFUL REPOSSESSION' THEN DO;
+      GROUP=' ';SUBGROUP=' ';NO=43;
+   END;
+   IF CATEGORY='- 3-5 MONTHS IN ARREARS' THEN DO;
+      GROUP=' ';SUBGROUP=' ';NO=44;
+   END;
+   IF CATEGORY='- >6 MONTHS IN ARREARS' THEN DO;
+      GROUP=' ';SUBGROUP=' ';NO=45;
+   END;
+   IF CATEGORY='- OTHERS' THEN DO;
+      GROUP=' ';SUBGROUP=' ';NO=46;
+   END;
+RUN;
+/* END */
+
+/* 1-2 MONTHS */
+   /* CALCULATE 1-2 MONTHS RECOVERY RATE USING 3-5MONTH */
+DATA FROM3T5;
+   SET MONTH3T5_GRP;
+   IND='COUNTRATE';
+   IF CATEGORY IN ('CONTINUE PAYING','SUCCESSFUL REPOSSESSION',
+      'UNSUCCESSFUL REPOSSESSION') THEN OUTPUT;
+RUN;
+
+PROC SUMMARY DATA=FROM3T5 NWAY;
+CLASS IND;VAR OBDEFAULT EXPECTEDREC;
+OUTPUT OUT=FROM3T5 SUM=;
+RUN;
+
+DATA FROM3T5;
+   FORMAT RATEA 5.2;
+   SET FROM3T5;
+   RATEA=(EXPECTEDREC/OBDEFAULT)*100;
+   CALL SYMPUT('RATEA',RATEA);
+RUN;
+
+   /* CALCULATE 1-2 MONTHS RECOVERY RATE USING >=6MONTHS */
+DATA FROM6AB;
+   SET MONTH6AB_GRP;
+   IND='COUNTRATE';
+   IF CATEGORY='SUCCESSFUL REPOSSESSION' THEN DO;
+      EXPECTEDREC_NEW=(&RECRATE*OBDEFAULT)/100;
+   END;
+   IF CATEGORY IN ('CONTINUE PAYING','SUCCESSFUL REPOSSESSION',
+      'UNSUCCESSFUL REPOSSESSION') THEN OUTPUT;
+RUN;
+
+PROC SUMMARY DATA=FROM6AB NWAY;
+CLASS IND;VAR OBDEFAULT EXPECTEDREC EXPECTEDREC_NEW;
+OUTPUT OUT=FROM6AB SUM=;
+RUN;
+
+DATA FROM6AB;
+   FORMAT RATEB 5.2;
+   SET FROM6AB;
+   RATEB=(EXPECTEDREC_NEW/OBDEFAULT)*100;
+   CALL SYMPUT('RATEB',RATEB);
+RUN;
+
+DATA MONTH1T2_GRP;
+   FORMAT CATEGORY $30. GROUPIND SUBGIND $15. RECRATE 5.2;
+   SET MONTH1T2;
+   CATEGORY='CONTINUE PAYING';
+   GROUPIND='OTHERS';
+   SUBGIND='1-2 MTHS';
+   RECRATE=100;
+   RATE=92.83;
+   OBDEFAULT=BALANCE*(RATE/100);
+   EXPECTEDREC=OBDEFAULT*(RECRATE/100);
+   CAPROVISION=0;
+   *CAPROVISION=OBDEFAULT-EXPECTEDREC;
+   OUTPUT;
+   CATEGORY='SUCCESSFUL REPOSSESSION';
+   GROUPIND='OTHERS';
+   SUBGIND='1-2 MTHS';
+   RECRATE=&RECRATE;
+   RATE=2.39;
+   OBDEFAULT=BALANCE*(RATE/100);
+   EXPECTEDREC=OBDEFAULT*(RECRATE/100);
+   CAPROVISION=OBDEFAULT-EXPECTEDREC;
+   OUTPUT;
+   CATEGORY='UNSUCCESSFUL REPOSSESSION';
+   GROUPIND='OTHERS';
+   SUBGIND='1-2 MTHS';
+   RECRATE=0.00;
+   RATE=4.78;
+   OBDEFAULT=BALANCE*(RATE/100);
+   EXPECTEDREC=OBDEFAULT*(RECRATE/100);
+   CAPROVISION=OBDEFAULT-EXPECTEDREC;
+   OUTPUT;
+   CATEGORY='- 3-5 MONTHS IN ARREARS';
+   GROUPIND='OTHERS';
+   SUBGIND='1-2 MTHS';
+   RECRATE=ROUND(&RATEA,0.01);
+   RATE=2.28;
+   OBDEFAULT=BALANCE*(RATE/100);
+   EXPECTEDREC=OBDEFAULT*(RECRATE/100);
+   CAPROVISION=0;
+   *CAPROVISION=OBDEFAULT-EXPECTEDREC;
+   OUTPUT;
+   CATEGORY='- >6 MONTHS IN ARREARS';
+   GROUPIND='OTHERS';
+   SUBGIND='1-2 MTHS';
+   RECRATE=ROUND(&RATEB,0.01);
+   RATE=2.04;
+   OBDEFAULT=BALANCE*(RATE/100);
+   EXPECTEDREC=OBDEFAULT*(RECRATE/100);
+   CAPROVISION=0;
+   *CAPROVISION=OBDEFAULT-EXPECTEDREC;
+   OUTPUT;
+   CATEGORY='- OTHERS';
+   GROUPIND='OTHERS';
+   SUBGIND='1-2 MTHS';
+   RECRATE=0.00;
+   RATE=0.46;
+   OBDEFAULT=BALANCE*(RATE/100);
+   EXPECTEDREC=OBDEFAULT*(RECRATE/100);
+   CAPROVISION=0;
+   *CAPROVISION=OBDEFAULT-EXPECTEDREC;
+   OUTPUT;
+RUN;
+
+PROC SUMMARY DATA=MONTH1T2_GRP NWAY;
+CLASS GROUPIND SUBGIND CATEGORY RATE RECRATE;
+VAR OBDEFAULT EXPECTEDREC CAPROVISION BALANCE;
+OUTPUT OUT=MONTH1T2_GRP(DROP=_TYPE_ _FREQ_) SUM=;
+RUN;
+
+DATA FROM1T2;
+   SET MONTH1T2_GRP;
+   IND='COUNTRATE';
+   IF CATEGORY IN ('UNSUCCESSFUL REPOSSESSION') THEN DO;
+      CALL SYMPUT('SUMOUTBAL',OBDEFAULT);
+   END;
+   IF CATEGORY IN ('- 3-5 MONTHS IN ARREARS','- >6 MONTHS IN ARREARS',
+      '- OTHERS') THEN OUTPUT;
+RUN;
+
+PROC SUMMARY DATA=FROM1T2 NWAY;
+CLASS IND;VAR OBDEFAULT EXPECTEDREC;
+OUTPUT OUT=FROM1T2 SUM=;
+RUN;
+
+DATA FROM1T2;
+   FORMAT RATEC 5.2 SUMBAL COMMA20.2;
+   SET FROM1T2;
+   SUMBAL=&SUMOUTBAL;
+   RATEC=(EXPECTEDREC/SUMBAL)*100;
+   CALL SYMPUT('RATEC',RATEC);
+   CALL SYMPUT('SUMRECBAL',EXPECTEDREC);
+RUN;
+
+DATA MONTH1T2_GRP;
+   *FORMAT RECRATE 5.2;
+   SET MONTH1T2_GRP;
+   IF CATEGORY='UNSUCCESSFUL REPOSSESSION' THEN DO;
+      EXPECTEDREC=&SUMRECBAL;
+   RECRATE=&RATEC;
+   CAPROVISION=OBDEFAULT-EXPECTEDREC;
+   END;
+RUN;
+
+DATA MONTH1T2_GRP;
+   FORMAT BALANCE OBDEFAULT EXPECTEDREC CAPROVISION COMMA20.2
+   GROUP SUBGROUP $15.;
+   SET MONTH1T2_GRP;
+   IF CATEGORY='CONTINUE PAYING' THEN DO;
+      GROUP=' ';SUBGROUP='1-2 MTHS';NO=21;BAL=PUT(BALANCE,COMMA20.2);
+   END;
+   IF CATEGORY='SUCCESSFUL REPOSSESSION' THEN DO;
+      GROUP=' ';SUBGROUP=' ';NO=22;
+   END;
+   IF CATEGORY='UNSUCCESSFUL REPOSSESSION' THEN DO;
+      GROUP=' ';SUBGROUP=' ';NO=23;
+   END;
+   IF CATEGORY='- 3-5 MONTHS IN ARREARS' THEN DO;
+      GROUP=' ';SUBGROUP=' ';NO=24;
+   END;
+   IF CATEGORY='- >6 MONTHS IN ARREARS' THEN DO;
+      GROUP=' ';SUBGROUP=' ';NO=25;
+   END;
+   IF CATEGORY='- OTHERS' THEN DO;
+      GROUP=' ';SUBGROUP=' ';NO=26;
+   END;
+RUN;
+/* END */
+
+/* IRREGULAR */
+DATA IRREGUALR_GRP;
+   SET IRREGULAR;
+   RECRATE=0.00;GROUPIND='IRREGULAR';
+   OBDEFAULT=BALANCE;
+   EXPECTEDREC=OBDEFAULT*(0.00/100);
+   CAPROVISION=OBDEFAULT-EXPECTEDREC;
+   NO=51;
+RUN;
+
+PROC SUMMARY DATA=IRREGUALR_GRP NWAY;
+CLASS GROUPIND NO RECRATE;
+VAR OBDEFAULT EXPECTEDREC CAPROVISION BALANCE;
+OUTPUT OUT=IRREGUALR_GRP(DROP=_TYPE_ _FREQ_) SUM=;
+RUN;
+
+DATA IRREGUALR_GRP;
+   FORMAT GROUP $15.;
+   SET IRREGUALR_GRP;
+   GROUP='IRREGUALR';
+RUN;
+/* END */
+
+/* REPOSSESSED */
+DATA REPOSSESSED_GRP;
+   SET REPOSSESSED;
+   RECRATE=&RECRATE;GROUPIND='REPOSSESSED';
+   OBDEFAULT=BALANCE;
+   EXPECTEDREC=OBDEFAULT*(RECRATE/100);
+   CAPROVISION=OBDEFAULT-EXPECTEDREC;
+   NO=61;
+RUN;
+
+PROC SUMMARY DATA=REPOSSESSED_GRP NWAY;
+CLASS GROUPIND NO RECRATE;
+VAR OBDEFAULT EXPECTEDREC CAPROVISION BALANCE;
+OUTPUT OUT=REPOSSESSED_GRP(DROP=_TYPE_ _FREQ_) SUM=;
+RUN;
+
+DATA REPOSSESSED_GRP;
+   FORMAT GROUP $15.;
+   SET REPOSSESSED_GRP;
+   GROUP='REPOSSESSED';
+RUN;
+/* END */
+
+/* DEFICIT */
+DATA DEFICIT_GRP;
+   SET DEFICIT;
+   RECRATE=0.00;GROUPIND='DEFICIT';
+   EXPECTEDREC=OBDEFAULT*(0.00/100);
+   OBDEFAULT=BALANCE;
+   CAPROVISION=OBDEFAULT-EXPECTEDREC;
+   NO=71;
+RUN;
+
+PROC SUMMARY DATA=DEFICIT_GRP NWAY;
+CLASS GROUPIND NO RECRATE;
+VAR OBDEFAULT EXPECTEDREC CAPROVISION BALANCE;
+OUTPUT OUT=DEFICIT_GRP(DROP=_TYPE_ _FREQ_) SUM=;
+RUN;
+
+DATA DEFICIT_GRP;
+   FORMAT GROUP $15.;
+   SET DEFICIT_GRP;
+   GROUP='DEFICIT';
+RUN;
+/* END */
+
+/* COMBINE */
+DATA COMBINE;
+   SET CURRENT_GRP MONTH1T2_GRP MONTH3T5_GRP MONTH6AB_GRP
+   IRREGUALR_GRP REPOSSESSED_GRP DEFICIT_GRP;
+RUN;
+DATA TOTAL;
+   SET COMBINE;
+   GROUPIND='TOTAL';
+   IF GROUP = ' ' AND SUBGROUP = ' ' THEN DO;
+      BALANCE=.;
+   END;
+   IF CATEGORY IN ('- 3-5 MONTHS IN ARREARS','- >6 MONTHS IN ARREARS',
+      '- OTHERS') THEN DO;
+      EXPECTEDREC=.;
+   END;
+RUN;
+
+PROC SORT DATA=TOTAL;BY NO;RUN;
+
+PROC SUMMARY DATA=TOTAL NWAY;
+CLASS GROUPIND;VAR BALANCE OBDEFAULT EXPECTEDREC;
+OUTPUT OUT=TOTAL SUM=;
+RUN;
+
+DATA COMBINE;
+   SET COMBINE TOTAL;
+RUN;
+
+PROC SORT DATA=COMBINE;BY GROUPIND;RUN;
+PROC SORT DATA=LAYOUT;BY GROUPIND;RUN;
+
+DATA COMBINE;
+   FORMAT RATE1 RECRATE1 $6.;
+   MERGE COMBINE(IN=A) LAYOUT(IN=B);BY GROUPIND;
+   IF GROUPIND='IRREGULAR' THEN NO=51;
+   IF GROUPIND='REPOSSESSED' THEN NO=61;
+   IF GROUPIND='DEFICIT' THEN NO=71;
+   IF GROUPIND='TOTAL' THEN NO=81;
+   IF RECRATE=. THEN RECRATE=0;
+   RATE1=COMPRESS(PUT(RATE,5.2))||'%';
+   RECRATE1=COMPRESS(PUT(RECRATE,5.2))||'%';
+   IF GROUPIND NE 'OTHERS' AND RATE=. THEN RATE1='N/A';
+   IF GROUPIND NE 'OTHERS' AND SUBGROUP=' ' THEN SUBGROUP='N/A';
+   IF GROUPIND NE 'OTHERS' AND CATEGORY=' ' THEN CATEGORY='N/A';
+RUN;
+
+PROC SORT DATA=COMBINE;BY NO;RUN;
+/* END */
+
+DATA _NULL_;
+   FILE OUTPUT1;
+   SET COMBINE;
+   IF _N_=1 THEN DO;
+      PUT @001 'RECOVERY RATE OF HIRE PURCHASE LOANS - PBB';
+      PUT @001 ' ';
+      PUT @001 'CATEGORY'
+          @016 'MONTHS IN'
+          @034 'OUTSTANDING BALANCE'
+          @059 'AVERAGE'
+          @074 'LOAN STATUS'
+          @104 'OUTSTANDING BALANCE'
+          @139 'RECOVERY'
+          @149 'EXPECTED RECOVERY'
+          @169 'TIMING OF'
+          @179 'DISCOUNT'
+          @189 'DISCOUNTED';
+      PUT @001 ' '
+          @016 'ARREARS'
+          @034 'AT CURRENT DATE'
+          @059 'DEFAULT RATE'
+          @074 ' '
+          @104 'AT CURRENT DATE X DEFAULT RATE'
+          @139 'RATE'
+          @149 'AMOUNT'
+          @169 'RECOVERY'
+          @179 'RATE'
+          @189 'EXPECTED';
+      PUT @001 ' '
+          @016 'AT CURRENT DATE'
+          @034 '(A)'
+          @059 '(B)'
+          @074 ' '
+          @104 '(C)=(A)X(B)'
+          @139 '(D)'
+          @149 '(E)=(C)X(D)'
+          @169 '(F)'
+          @179 '(G)'
+          @189 'RECOVERY(PRESENT VALUE)';
+      PUT @001 ' '
+          @016 ' '
+          @034 '   (RM)'
+          @059 ' '
+          @074 ' '
+          @104 '   (RM)'
+          @139 ' '
+          @149 '   (RM)'
+          @169 ' '
+          @179 ' '
+          @189 '   (RM)';
+      PUT @001 212*'-';
+   END;
+
+   IF GROUPIND='OTHERS' AND SUBGIND='CURRENT' THEN DO;
+      PUT @001 GROUP
+          @016 SUBGROUP
+          @034 BAL
+          @059 RATE1
+          @074 CATEGORY
+          @104 OBDEFAULT
+          @139 RECRATE1
+          @149 EXPECTEDREC;
+      IF NO=16 THEN DO;
+         PUT @001 ' ';
+      END;
+   END;
+
+   IF GROUPIND='OTHERS' AND SUBGIND='1-2 MTHS' THEN DO;
+      PUT @001 GROUP
+          @016 SUBGROUP
+          @034 BAL
+          @059 RATE1
+          @074 CATEGORY
+          @104 OBDEFAULT
+          @139 RECRATE1
+          @149 EXPECTEDREC;
+      IF NO=26 THEN DO;
+         PUT @001 ' ';
+      END;
+   END;
+
+   IF GROUPIND='OTHERS' AND SUBGIND='3-5 MTHS' THEN DO;
+      PUT @001 GROUP
+          @016 SUBGROUP
+          @034 BAL
+          @059 RATE1
+          @074 CATEGORY
+          @104 OBDEFAULT
+          @139 RECRATE1
+          @149 EXPECTEDREC;
+      IF NO=36 THEN DO;
+         PUT @001 ' ';
+      END;
+   END;
+
+   IF GROUPIND='OTHERS' AND SUBGIND='>=6 MTHS' THEN DO;
+      PUT @001 GROUP
+          @016 SUBGROUP
+          @034 BAL
+          @059 RATE1
+          @074 CATEGORY
+          @104 OBDEFAULT
+          @139 RECRATE1
+          @149 EXPECTEDREC;
+      IF NO=46 THEN DO;
+         PUT @001 ' ';
+         PUT @001 212*'-';
+      END;
+   END;
+
+   IF GROUPIND='IRREGULAR' THEN DO;
+      PUT @001 'IRREGULAR'
+          @016 SUBGROUP
+          @034 BALANCE
+          @059 RATE1
+          @074 CATEGORY
+          @104 OBDEFAULT
+          @139 RECRATE1
+          @149 EXPECTEDREC;
+      IF NO=51 THEN DO;
+         PUT @001 ' ';
+         PUT @001 212*'-';
+      END;
+   END;
+
+   IF GROUPIND='REPOSSESSED' THEN DO;
+      PUT @001 'REPOSSESSED'
+          @016 SUBGROUP
+          @034 BALANCE
+          @059 RATE1
+          @074 CATEGORY
+          @104 OBDEFAULT
+          @139 RECRATE1
+          @149 EXPECTEDREC;
+      IF NO=61 THEN DO;
+         PUT @001 ' ';
+         PUT @001 212*'-';
+      END;
+   END;
+
+   IF GROUPIND='DEFICIT' THEN DO;
+      PUT @001 'DEFICIT'
+          @016 SUBGROUP
+          @034 BALANCE
+          @059 RATE1
+          @074 CATEGORY
+          @104 OBDEFAULT
+          @139 RECRATE1
+          @149 EXPECTEDREC;
+      IF NO=71 THEN DO;
+         PUT @001 ' ';
+         PUT @001 212*'=';
+      END;
+   END;
+
+   IF GROUPIND='TOTAL' THEN DO;
+      PUT @001 'TOTAL'
+          @034 BALANCE
+          @104 BALANCE
+          @149 EXPECTEDREC;
+      IF NO=81 THEN DO;
+         PUT @001 ' ';
+         PUT @001 212*'-';
+      END;
+   END;
+RUN;
+
+/* GET CAP */
+DATA CAP;
+   SET COMBINE;
+   IF SUBGIND= ' ' THEN SUBGIND=GROUPIND;
+   IF CATEGORY IN ('SUCCESSFUL REPOSSESSION',
+   'UNSUCCESSFUL REPOSSESSION','N/A');
+RUN;
+
+PROC SUMMARY DATA=CAP NWAY;
+CLASS SUBGIND;VAR CAPROVISION;
+OUTPUT OUT=NPL.CAP1OLD(KEEP=SUBGIND CAPROVISION
+RENAME=(SUBGIND=CATEGORY) ) SUM=;
+RUN;
+
+
+TGHIS IS EIFMNP42
+
+
+OPTIONS MISSING=0 LINESIZE=200 PAGESIZE=100;
+%INC PGM(PBBELF);
+DATA REPTDATE;
+   SET LOAN.REPTDATE;
+   SELECT;
+   WHEN(1<= DAY(REPTDATE)<= 8) DO;
+        WK = '1';
+     END;
+     WHEN(9<= DAY(REPTDATE)<= 15) DO;
+        WK = '2';
+     END;
+     WHEN(16<= DAY(REPTDATE)<= 22) DO;
+        WK = '3';
+     END;
+     OTHERWISE DO;
+        WK = '4';
+     END;
+   END;
+
+   YEAREND=MDY(1,1,YEAR(REPTDATE))-1;
+
+   PREVMON=MDY(MONTH(REPTDATE),1,YEAR(REPTDATE))-1;
+   CALL SYMPUT('REPTMON',PUT(MONTH(REPTDATE),Z2.));
+   CALL SYMPUT('NOWK',PUT(WK,$1.));
+   CALL SYMPUT('REPTYEAR',PUT(REPTDATE,YEAR2.));
+   CALL SYMPUT('REPTDAY',PUT(DAY(REPTDATE),Z2.));
+   CALL SYMPUT('REPTMON1',PUT(MONTH(PREVMON),Z2.));
+   CALL SYMPUT('REPTYEAR1',PUT(PREVMON,YEAR2.));
+   CALL SYMPUT('REPTDATE',REPTDATE);
+   CALL SYMPUT('LMON',PUT(MONTH(YEAREND),Z2.));
+   CALL SYMPUT('LYEAR',PUT(YEAREND,YEAR2.));
+RUN;
+
+DATA REPTDATE;
+   SET REPTDATE;
+   DATE=COMPRESS(&REPTDAY||'/'||&REPTMON||'/'||&REPTYEAR);
+   CALL SYMPUT('DATE',DATE);
+RUN;
+
+DATA CREDSUB(KEEP=ACCTNUM DAYSARR NOTENO
+             RENAME=(ACCTNUM=ACCTNO DAYSARR=DAYARR));
+   SET CCRIS.CREDMSUBAC&REPTMON&REPTYEAR;
+   WHERE FACILITY IN ('34331','34332');
+RUN;
+
+DATA HP;
+   FORMAT IND $4.;
+   SET HP.HP&REPTMON&NOWK&REPTYEAR;
+   IF BALANCE >0;
+   BRANCHABBR=PUT(BRANCH,BRCHCD.);
+   IF PRODUCT IN (700,705,720,725,380,381) THEN IND='PBB';
+   *IF PRODUCT IN (128,130) THEN IND='PIBB';
+   IF IND NE ' ';
+RUN;
+
+PROC SORT DATA=CREDSUB;BY ACCTNO NOTENO DESCENDING DAYARR;RUN;
+PROC SORT DATA=CREDSUB NODUPKEY;BY ACCTNO NOTENO;RUN;
+PROC SORT DATA=HP;BY ACCTNO NOTENO;RUN;
+
+DATA HP;
+   MERGE HP(IN=A) CREDSUB(IN=B);BY ACCTNO NOTENO;
+   IF A;
+RUN;
+
+DATA PBB(KEEP=ACCTNO NOTENO BRANCH BRANCHABBR PRODUCT
+   CATEGORY IND BALANCE AANO PAIDIND MARKETVL);
+   FORMAT CATEGORY $20.;
+   SET HP;
+   AANO = SUBSTR(LEFT(VINNO),1,13);
+      IF DAYARR<=30 AND BORSTAT NOT IN ('F','I','R','E','W','Z')
+         AND USER5 NOT IN ('N') AND PAIDIND='M'
+      THEN DO;
+   CATEGORY='CURRENT';
+   END;
+   IF 31<=DAYARR<=89 AND BORSTAT NOT IN ('F','I','R','E','W','Z')
+             AND USER5 NOT IN ('N') AND PAIDIND='M'
+      THEN DO;
+         CATEGORY='1-2 MTHS';
+      END;
+   IF BORSTAT NOT IN ('F','I','R','E','W','Z') AND ((USER5 IN ('N')
+             AND DAYARR<=182) OR 90<=DAYARR<=182) AND PAIDIND='M'
+      THEN DO;
+         CATEGORY='3-5 MTHS';
+   END;
+   IF BORSTAT NOT IN ('F','I','R','E','W','Z') AND ((USER5 IN ('N')
+             AND DAYARR>=183) OR DAYARR>=183) AND PAIDIND='M'
+      THEN DO;
+         CATEGORY='>=6 MTHS';
+   END;
+   IF BORSTAT='I' AND PAIDIND='M' THEN DO;
+         CATEGORY='IRREGULAR';
+   END;
+   IF BORSTAT='R' AND PAIDIND='M' THEN DO;
+         CATEGORY='REPOSSESSED';
+   END;
+   IF BORSTAT='F' AND PAIDIND='M' THEN DO;
+         CATEGORY='DEFICIT';
+   END;
+   IF CATEGORY NE ' ';
+RUN;
+
+/* PBB */
+PROC SUMMARY DATA=PBB NWAY;
+CLASS CATEGORY;VAR BALANCE;
+OUTPUT OUT=NPL.SUMBALOLD(KEEP=CATEGORY BALANCE) SUM=;
+RUN;
+
+PROC SORT DATA=NPL.CAP1OLD;BY CATEGORY;RUN;
+PROC SORT DATA=NPL.SUMBALOLD;BY CATEGORY;RUN;
+
+DATA COUNTCAP(KEEP=CATEGORY CARATE);
+   MERGE NPL.CAP1OLD NPL.SUMBALOLD;BY CATEGORY;
+   CARATE=(CAPROVISION/BALANCE)*100;
+   IF CATEGORY IN ('>=6 MTHS','IRREGULAR','DEFICIT') THEN CARATE=100;
+RUN;
+
+PROC SORT DATA=PBB;BY CATEGORY;RUN;
+PROC SORT DATA=COUNTCAP;BY CATEGORY;RUN;
+
+DATA NPL.CAPOLD&REPTMON&REPTYEAR;
+   FORMAT CAP 20.2;
+   MERGE PBB(IN=A) COUNTCAP(IN=B);BY CATEGORY;
+   IF A;
+   CAP=(BALANCE*CARATE)/100;
+RUN;
+
+/* GET OPENING BALANCE */
+DATA OPENBAL(KEEP=ACCTNO NOTENO CAP CATEGORY PRODUCT BRANCH
+              BRANCHABBR RENAME=(CAP=OPEN_BALANCE
+              CATEGORY=CATEGORY1));
+   SET NPL.CAP&LMON&LYEAR;
+   IF CATEGORY NE ' ';
+   *IF IND='PBB' THEN OUTPUT OPENBAL;
+RUN;
+
+PROC SORT DATA=OPENBAL;BY ACCTNO NOTENO;RUN;
+PROC SORT DATA=NPL.CAPOLD&REPTMON&REPTYEAR;
+BY ACCTNO NOTENO;RUN;
+
+DATA INDVHP;
+   MERGE OPENBAL(IN=B)
+         NPL.CAPOLD&REPTMON&REPTYEAR(IN=A);
+         BY ACCTNO NOTENO;
+   IF B AND NOT A THEN STATUS='P';
+   IF A AND NOT B THEN STATUS='C';
+   IF STATUS='P' THEN CATEGORY=CATEGORY1;
+   IF PRODUCT IN (983,993) THEN CAP=0;
+RUN;
+
+DATA NPL.CAPOLD&REPTMON&REPTYEAR;
+   SET INDVHP;
+   IF CAP=. THEN CAP=0;
+   IF OPEN_BALANCE=. THEN OPEN_BALANCE=0;
+   CHARCAP=CAP-OPEN_BALANCE;
+
+   IF STATUS='P' THEN DO;
+      IF CAP<OPEN_BALANCE THEN DO;
+         SUSPEND=0;
+      WRBACK=CAP-OPEN_BALANCE;
+   END;
+   END;
+
+   IF STATUS='C' THEN DO;
+      SUSPEND=CAP;
+   WRBACK=CAP-SUSPEND;
+   END;
+
+   IF STATUS NOT IN ('P','C') THEN DO;
+      IF CHARCAP<0 THEN DO;
+      WRBACK=CHARCAP;
+   END;
+   ELSE DO;
+      SUSPEND=CHARCAP;
+   END;
+   END;
+
+   IF SUSPEND=. THEN SUSPEND=0;
+   IF WRBACK=. THEN WRBACK=0;
+   WRBACK=WRBACK*-1;
+   NET=SUSPEND-WRBACK;
+   WRIOFF_BAL=0;
+   BRANCH1 = BRANCHABBR||' '||PUT(BRANCH,Z3.);
+
+RUN;
+
+ * WRITTEN OFF FIGURE TO BE PROVIDED BY HPCC FOR HARDCODING UNTIL
+   YEAR END *;
+%MACRO PROCESS;
+  %IF "&REPTMON" ="03" OR
+      "&REPTMON" ="06" OR
+      "&REPTMON" ="09" OR
+      "&REPTMON" ="12" %THEN %DO;
+   DATA WOFF(KEEP=ACCTNO NOTENO WRIOFF_BAL);
+     INFILE WMIS;
+     INPUT @142 ACCTNO    10.
+           @152 NOTENO    5.
+           @162 IISWOFF  16.2
+           @178 SPWOFF   16.2
+           @210 DDWOFF    2.
+           @213 MMWOFF    2.
+           @216 YYWOFF    4.
+           @220 CAPBAL   16.2
+           @236 COSTCTR   4.
+     ;
+     WRIOFF_BAL=CAPBAL;
+     WOFFDT = PUT(MMWOFF,Z2.)||'/'||PUT(YYWOFF,Z4.);
+     IF ((3000<=COSTCTR<=3999) OR COSTCTR IN (4043,4048)) THEN DELETE;
+     ELSE                          OUTPUT WOFF;
+   RUN;
+
+   DATA HPWO(KEEP=ACCTNO NOTENO CATEGORY);
+     SET WOF.HP&REPTMON1&NOWK&REPTYEAR1;
+     FORMAT CATEGORY $20.;
+     IF DAYARR<=30 AND BORSTAT NOT IN ('F','I','R','E','W','Z')
+      AND USER5 NOT IN ('N') AND PAIDIND='M'
+      THEN DO;
+      CATEGORY='CURRENT';
+     END;
+     IF 31<=DAYARR<=89 AND BORSTAT NOT IN ('F','I','R','E','W','Z')
+        AND USER5 NOT IN ('N') AND PAIDIND='M'
+        THEN DO;
+         CATEGORY='1-2 MTHS';
+     END;
+     IF BORSTAT NOT IN ('F','I','R','E','W','Z') AND ((USER5 IN ('N')
+        AND DAYARR<=182) OR 90<=DAYARR<=182) AND PAIDIND='M'
+        THEN DO;
+          CATEGORY='3-5 MTHS';
+     END;
+     IF BORSTAT NOT IN ('F','I','R','E','W','Z') AND ((USER5 IN ('N')
+        AND DAYARR>=183) OR DAYARR>=183) AND PAIDIND='M'
+        THEN DO;
+        CATEGORY='>=6 MTHS';
+     END;
+     IF BORSTAT='I' AND PAIDIND='M' THEN DO;
+        CATEGORY='IRREGULAR';
+     END;
+     IF BORSTAT='R' AND PAIDIND='M' THEN DO;
+        CATEGORY='REPOSSESSED';
+     END;
+     IF BORSTAT='F' AND PAIDIND='M' THEN DO;
+        CATEGORY='DEFICIT';
+     END;
+  RUN;
+
+  PROC SORT DATA=WOFF;BY ACCTNO NOTENO;RUN;
+  PROC SORT DATA=HPWO;BY ACCTNO NOTENO;RUN;
+
+  DATA WOFF;
+     MERGE WOFF(IN=A) HPWO(IN=B);BY ACCTNO NOTENO;
+     IF A;
+  RUN;
+
+  DATA WOFF;
+     SET WOFF;
+     REPTDATE=&REPTDATE;
+  RUN;
+
+  PROC APPEND DATA=WOFF BASE=NPL.WMIS FORCE;RUN;
+%END;
+%MEND;
+%PROCESS;
+
+PROC SORT DATA=NPL.WMIS OUT=WOFF;BY ACCTNO;RUN;
+PROC SORT DATA=NPL.CAPOLD&REPTMON&REPTYEAR;BY ACCTNO;RUN;
+
+DATA NPL.CAPOLD&REPTMON&REPTYEAR;
+   MERGE NPL.CAPOLD&REPTMON&REPTYEAR(IN=A)
+         WOFF(IN=B);
+   BY ACCTNO;
+   IF B THEN WRITEOFF = 'Y';ELSE WRITEOFF = 'N';
+   IF A;
+RUN;
+
+DATA NPL.CAPOLD&REPTMON&REPTYEAR;
+   SET NPL.CAPOLD&REPTMON&REPTYEAR;
+      IF STATUS='P' AND WRITEOFF = 'Y' THEN DO;
+         SUSPEND=WRIOFF_BAL-OPEN_BALANCE;
+         IF SUSPEND<0 THEN DO;
+            WRBACK=OPEN_BALANCE-WRIOFF_BAL;
+            SUSPEND=0;
+         END;
+         ELSE DO;
+            WRBACK=0;
+   END;
+      END;
+   NET=SUSPEND-WRBACK;
+RUN;
+
+DATA WOF(KEEP=ACCTNO NOTENO PRODUCT);
+   SET HP.HPWO&REPTMON&NOWK&REPTYEAR;
+RUN;
+
+PROC SORT DATA=WOF;BY ACCTNO NOTENO;RUN;
+PROC SORT DATA=NPL.CAPOLD&REPTMON&REPTYEAR;BY ACCTNO NOTENO;RUN;
+
+DATA NPL.CAPOLD&REPTMON&REPTYEAR;
+   MERGE NPL.CAPOLD&REPTMON&REPTYEAR(IN=A) WOF(IN=B);
+   BY ACCTNO NOTENO;IF A;
+RUN;
+
+* GENERATE SUMMARY REPORT *;
+
+%LET TBL1=PBB MOVEMENT OF CAP BY BRANCH AS AT;
+
+PROC TABULATE DATA=NPL.CAPOLD&REPTMON&REPTYEAR
+FORMAT=COMMA20.2
+MISSING NOSEPS FORMCHAR(1,2,3,4,5,6,7,8,9,10,11)='|-+++++++++';
+CLASS BRANCH1 BRANCHABBR;
+VAR BALANCE OPEN_BALANCE SUSPEND WRBACK WRIOFF_BAL CAP NET;
+TABLE BRANCH1=' ' ALL='TOTAL',N='NO OF ACCOUNT'*F=COMMA7.
+   SUM=' '*(BALANCE='BALANCE'
+            OPEN_BALANCE='OPENING BALANCE'
+            SUSPEND='CHARGE FOR THE YEAR'
+            WRBACK='WRITTEN BACK TO P & L'
+            WRIOFF_BAL='WRITTEN-OFF'
+            CAP='CLOSING BALANCE'
+            NET='NET INCREASE/DECREASE')/ BOX='BRANCH' RTS=15;
+   TITLE1 &TBL1 &DATE;
+RUN;
+
+
+
+
+
+
+
+TGHIS IS EIFMNP43
+
+
+
+OPTIONS MISSING=0 LINESIZE=200 PAGESIZE=100;
+%INC PGM(PBBELF);
+DATA REPTDATE;
+   SET LOAN.REPTDATE;
+   SELECT;
+   WHEN(1<= DAY(REPTDATE)<= 8) DO;
+        WK = '1';
+     END;
+     WHEN(9<= DAY(REPTDATE)<= 15) DO;
+        WK = '2';
+     END;
+     WHEN(16<= DAY(REPTDATE)<= 22) DO;
+        WK = '3';
+     END;
+     OTHERWISE DO;
+        WK = '4';
+     END;
+   END;
+
+   CALL SYMPUT('REPTMON',PUT(MONTH(REPTDATE),Z2.));
+   CALL SYMPUT('NOWK',PUT(WK,$1.));
+   CALL SYMPUT('REPTYEAR',PUT(REPTDATE,YEAR2.));
+   CALL SYMPUT('REPTDAY',PUT(DAY(REPTDATE),Z2.));
+RUN;
+
+DATA REPTDATE;
+   SET REPTDATE;
+   DATE=COMPRESS(&REPTDAY||'/'||&REPTMON||'/'||&REPTYEAR);
+   CALL SYMPUT('DATE',DATE);
+RUN;
+
+%LET TBL3=PBB MOVEMENT OF CAP BY CATEGORY AS AT;
+
+DATA BYCAT;
+   SET NPL.CAPOLD&REPTMON&REPTYEAR;
+   IF CATEGORY='CURRENT' THEN NO=1;
+   IF CATEGORY='1-2 MTHS' THEN NO=2;
+   IF CATEGORY='3-5 MTHS' THEN NO=3;
+   IF CATEGORY='>=6 MTHS' THEN NO=4;
+   IF CATEGORY='IRREGULAR' THEN NO=5;
+   IF CATEGORY='REPOSSESSED' THEN NO=6;
+   IF CATEGORY='DEFICIT' THEN NO=7;
+RUN;
+
+PROC SORT DATA=BYCAT;BY NO;RUN;
+
+PROC TABULATE DATA=BYCAT FORMAT=COMMA20.2 MISSING
+FORMCHAR(1,2,3,4,5,6,7,8,9,10,11)='|-+++++++++';
+CLASS NO CATEGORY BRANCH1;
+VAR BALANCE OPEN_BALANCE SUSPEND WRBACK WRIOFF_BAL CAP NET;
+TABLE NO*(CATEGORY=' '*(BRANCH1=' ' )ALL='SUB TOTAL') ALL='GRAND TOTAL',
+      SUM=' '*(BALANCE='BALANCE'
+            OPEN_BALANCE='OPENING BALANCE'
+      SUSPEND='CHARGE FOR THE YEAR'
+      WRBACK='WRITTEN BACK TO P & L'
+      WRIOFF_BAL='WRITTEN-OFF'
+               CAP='CLOSING BALANCE'
+               NET='NET INCREASE/DECREASE')/
+               BOX='              CATEGORY      BRANCH' RTS=40;
+TITLE1 &TBL3 &DATE;
+RUN;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+TGHIS IS EIFMNP44
+
+
+
+DATA REPTDATE;
+   SET LOAN.REPTDATE;
+   SELECT;
+   WHEN(1<= DAY(REPTDATE)<= 8) DO;
+        WK = '1';
+     END;
+     WHEN(9<= DAY(REPTDATE)<= 15) DO;
+        WK = '2';
+     END;
+     WHEN(16<= DAY(REPTDATE)<= 22) DO;
+        WK = '3';
+     END;
+     OTHERWISE DO;
+        WK = '4';
+     END;
+   END;
+
+   CALL SYMPUT('REPTMON',PUT(MONTH(REPTDATE),Z2.));
+   CALL SYMPUT('NOWK',PUT(WK,$1.));
+   CALL SYMPUT('REPTYEAR',PUT(REPTDATE,YEAR2.));
+   CALL SYMPUT('REPTDAY',PUT(DAY(REPTDATE),Z2.));
+RUN;
+
+DATA _NULL_;
+   SET NPL.CAPOLD&REPTMON&REPTYEAR;
+   FILE CCRIS;
+   PUT @001 ACCTNO  10.
+       @012 NOTENO  Z5.
+       @018 BRANCH  Z5.
+       @024 CAP     20.2
+       @045 AANO    $CHAR13.
+       ;
+RUN;
+
