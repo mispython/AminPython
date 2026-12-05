@@ -1,149 +1,214 @@
-"""Build the PBB and PIBB monthly CAP movement SAS datasets."""
+//EIBM2CBT JOB MSGCLASS=X,MSGLEVEL=(1,1),REGION=128M                    JOB50635
+/*JOBPARM S=S1M1
+//**********************************************************************
+//* EVERY 5TH OF THE MONTH GENERATE TRADE BILLS BASE TO CCRIS
+//* ESMR : 2015-2301
+//**********************************************************************
+//DELETE  EXEC PGM=IEFBR14
+//DD1      DD DSN=SAP.PBB.CCRIS2.MTHBTRD,
+//            DISP=(MOD,DELETE,DELETE),UNIT=SYSDA,
+//            SPACE=(CYL,1,RLSE)
+//*
+//EIBM2CBT EXEC SAS609
+//PGM      DD DSN=SAP.BNM.PROGRAM,DISP=SHR
+//BT       DD DSN=SAP.BT.SASDATA.DAILY(-4),DISP=SHR
+//CCRIS    DD DSN=SAP.PBB.CCRIS.CREDSUB,DISP=SHR
+//BASE     DD DSN=SAP.PBB.CCRIS.BTBASE,DISP=OLD
+//MTHBTRD  DD DSN=SAP.PBB.CCRIS2.MTHBTRD,
+//            DISP=(NEW,CATLG,DELETE),
+//            SPACE=(CYL,(150,80),RLSE),
+//            UNIT=SYSDA,
+//            DCB=(LRECL=55,RECFM=FB,BLKSIZE=0)
+//SASLIST  DD SYSOUT=X
+//SORTWK01 DD UNIT=SYSDA,SPACE=(CYL,(1000,500))
+//SORTWK02 DD UNIT=SYSDA,SPACE=(CYL,(1000,500))
+//SYSIN    DD *
 
-import argparse
-from datetime import date, datetime, timedelta
-import logging
-from pathlib import Path
-import re
-from time import perf_counter
-from zoneinfo import ZoneInfo
-
-
-NPL_ROOT = "/exdwh/host/ln/npl_hp_sasdata"
-LOG_DIRECTORY = Path("/host_pq/logs")
-LOGGER = logging.getLogger("EIMCAPMV")
-MOVEMENTS = (
-    ("HP", "CAP", "CAPMOVE", "/dwh/ln_hp"),
-    ("HP", "CAP_STAFF", "CAPMOVE_STAFF", "/dwh/ln_hp"),
-    ("IHP", "ICAP", "ICAPMOVE", "/dwh/ln_ihp"),
-    ("IHP", "ICAP_STAFF", "ICAPMOVE_STAFF", "/dwh/ln_ihp"),
-)
-KEEP = "BRANCH ACCTNO NOTENO PRODUCT OPEN_BALANCE SUSPEND WRBACK WRIOFF_BAL CAP CATEGORY PD LGD".split()
-RENAME = {
-    "OPEN_BALANCE": "CAPOPEN",
-    "SUSPEND": "CAPADD",
-    "WRBACK": "CAPWBACK",
-    "WRIOFF_BAL": "CAPWOFF",
-    "CAP": "CAPCLOSE",
-}
-SAS_RENAME = " ".join(f"{source}={target}" for source, target in RENAME.items())
+OPTIONS YEARCUTOFF=1950 NOCENTER NODATE NONUMBER MISSING=0;
 
 
-def submit_checked(sas, statement, action, status="syserr"):
-    result = sas.submit(
-        f"{statement}\n%put NOTE: CAPMV_STATUS=&{status}.;",
-        results="text",
-    )
-    log = result["LOG"]
-    if not re.search(r"(?m)^NOTE: CAPMV_STATUS=0\s*$", log) or re.search(
-        r"(?m)^\s*ERROR(?:\s+\d+(?:-\d+)?)?:", log
-    ):
-        raise RuntimeError(f"{action} failed\n{log}")
+DATA REPTDATE (KEEP=REPTDATE);
+  SET BT.REPTDATE;
+  IF MONTH(REPTDATE)+1 = 13 THEN DO;
+     MM = 1;
+     YY = YEAR(REPTDATE)+1;
+  END;
+  ELSE DO;
+     MM = MONTH(REPTDATE)+1;
+     YY = YEAR(REPTDATE);
+  END;
+  SDATE = MDY(MM,1,YY);
+  DATE  = MDY(MONTH(TODAY()),1,YEAR(TODAY()))-1;
+  CALL SYMPUT('REPTYEAR', PUT(REPTDATE, YEAR2.));
+  CALL SYMPUT('REPTMON', PUT(MONTH(REPTDATE), Z2.));
+  CALL SYMPUT('REPTDAY', PUT(DAY(REPTDATE), Z2.));
+  CALL SYMPUT('RDATE', PUT(REPTDATE, YYMMDDN.));
+  CALL SYMPUT('DATE', PUT(DATE, YYMMDDN.));
+  CALL SYMPUT('SDATE',PUT(SDATE,Z5.));
+RUN;
+
+    PROC SORT DATA=CCRIS.PROVSUBAC&REPTMON&REPTYEAR NODUPKEY
+    OUT=PROVSUB(KEEP=MASTACC IMPAIRED_LOAN RENAME=(MASTACC=ACCTNO));
+    BY MASTACC;RUN;
+
+    PROC SORT DATA=BT.BTDTL&REPTYEAR&REPTMON&REPTDAY OUT=BTDTL;
+    BY ACCTNO;RUN;
+
+    DATA BTBASE;
+       MERGE BTDTL(IN=A) PROVSUB(IN=B);BY ACCTNO;
+       IF A;
+    RUN;
+
+    DATA BASE.BTBASE&REPTMON(KEEP=ACCTNO TRANSREX TRANSREF BRANCH
+       OUTSTAND PRODTYPE DAYS FACILITY);
+       SET BTBASE;
+       IF RETAILID = 'R' THEN PRODTYPE=000;
+       DAYS = &SDATE-MATDATE;
+       IF (DIRCTIND = 'D' AND RETAILID = 'R' AND OUTSTAND > 0 AND
+          DAYS >= 31) OR (DIRCTIND = 'D' AND OUTSTAND > 0 AND
+          IMPAIRED_LOAN='Y') THEN OUTPUT;
+    RUN;
+
+    DATA _NULL_;
+       SET BASE.BTBASE&REPTMON;
+       FILE MTHBTRD;
+       PUT @001 BRANCH     5.
+           @007 ACCTNO    10.
+           @018 TRANSREF  10.
+           @029 PRODTYPE  Z3.
+           @033 DAYS      10.
+           ;
+    RUN;
+//*----------------------------------------------------------------
+//* FTP TO SAS CCRIS SERVER
+//*----------------------------------------------------------------
+//*%OPC SCAN
+//*%OPC SETVAR TODD=(ODD - 5CD)
+//*%OPC SETVAR TOYYYY=(OYYYY-5CD)
+//*%OPC SETVAR TOMM=(OMM-5CD)
+//RUNSFTP  EXEC COZBATCH,COZPARM='PARM#CER'
+//CMD.SYSUT1 DD DISP=SHR,DSN=OPER.PBB.PARMLIB(COZD2CCR)
+//           DD *
+lzopts servercp=$servercp,notrim,overflow=trunc,mode=text
+lzopts linerule=$lr
+cd /ftp
+cd Download
+put //SAP.PBB.CCRIS2.MTHBTRD    MNIBASE_BT%TOYYYY.%TOMM.%TODD.
+EOB
 
 
-def run_job(sas, report_date):
-    month = report_date.strftime("%m%y")
-    LOGGER.info("Report date %s, member suffix %s", report_date, month)
-    for ref, bank in (("HP", "pbb"), ("IHP", "pibb")):
-        folder = f"{NPL_ROOT}/{bank}"
-        submit_checked(sas, f"libname {ref} '{folder}' access=readonly;",
-                       f"Assign input library {ref}", status="syslibrc")
-
-    outputs = []
-    for libref, input_prefix, output_prefix, root in MOVEMENTS:
-        source = f"{input_prefix}{month}"
-        member = f"{output_prefix}{month}"
-        if not sas.exist(source, libref):
-            raise FileNotFoundError(f"Missing SAS input {libref}.{source}")
-        outputs.append((libref, source, member, root))
-
-    import polars as pl
-
-    for index, (_, _, _, folder) in enumerate(outputs, start=1):
-        submit_checked(sas, f"libname OUT{index} '{folder}';",
-                       f"Assign output folder {folder}", status="syslibrc")
-
-    for index, (libref, source, member, _) in enumerate(outputs, start=1):
-        started = perf_counter()
-        LOGGER.info("Preparing WORK.%s from %s.%s", member, libref, source)
-        source_data = sas.sasdata(source, libref, dsopts={"keep": " ".join(KEEP)}).to_df()
-        data = (
-            pl.from_pandas(source_data)
-            .rename(str.upper)
-            .select(KEEP)
-            .with_columns(pl.col("CATEGORY").cast(pl.String))
-            .rename(RENAME)
-        )
-        stage = f"CAPSTG{index}"
-        if sas.df2sd(
-            data.to_pandas(), table=stage, libref="WORK", char_lengths={"CATEGORY": 25}
-        ) is None or not sas.exist(
-            stage, "WORK"
-        ):
-            raise RuntimeError(f"Could not stage WORK.{stage}")
-
-        # Compile the original variable attributes without reading any source rows.
-        submit_checked(
-            sas,
-            f"data work.{member};\n"
-            f"    if 0 then set {libref}.{source}"
-            f"(obs=0 keep={' '.join(KEEP)} rename=({SAS_RENAME}));\n"
-            f"    set work.{stage};\n"
-            "run;",
-            f"Apply original metadata to {member}",
-        )
-        submit_checked(
-            sas,
-            f"proc datasets lib=work nolist; delete {stage}; quit;",
-            f"Remove staging dataset {stage}",
-        )
-        LOGGER.info("Prepared %s with %s rows in %.1fs",
-                    member, f"{data.height:,}", perf_counter() - started)
-
-    for index, (_, _, member, folder) in enumerate(outputs, start=1):
-        LOGGER.info("Writing %s/%s.sas7bdat", folder, member.lower())
-        submit_checked(
-            sas,
-            f"proc copy in=work out=OUT{index} memtype=data;\n"
-            f"    select {member};\n"
-            "run;",
-            f"Publish {member}",
-        )
-    LOGGER.info("Completed all four CAP movement datasets")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cfgname", help="SASPy connection profile")
-    parser.add_argument("--run-date", type=date.fromisoformat,
-                        help="Override the run date for reruns (YYYY-MM-DD)")
-    args = parser.parse_args()
-
-    now = datetime.now(ZoneInfo("Asia/Singapore"))
-    run_date = args.run_date or now.date()
-    report_date = run_date.replace(day=1) - timedelta(days=1)
-    LOG_DIRECTORY.mkdir(parents=True, exist_ok=True)
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(message)s",
-        handlers=[
-            logging.FileHandler(LOG_DIRECTORY / f"EIMCAPMV.{now:%Y%m%dT%H%M%S%f}.log",
-                                encoding="utf-8"),
-            logging.StreamHandler(),
-        ],
-    )
-
-    try:
-        import saspy
-
-        LOGGER.info("Opening SAS session for run date %s", run_date)
-        options = {"cfgname": args.cfgname} if args.cfgname else {}
-        with saspy.SASsession(**options) as sas:
-            run_job(sas, report_date)
-    except Exception:
-        LOGGER.exception("EIMCAPMV failed")
-        raise
 
 
-if __name__ == "__main__":
-    main()
+=========================================================================================================
+
+
+//EIIM2CBT JOB MSGCLASS=X,MSGLEVEL=(1,1),REGION=128M                    JOB50635
+/*JOBPARM S=S1M1
+//**********************************************************************
+//* EVERY 5TH OF THE MONTH GENERATE TRADE BILLS BASE TO CCRIS
+//* ESMR : 2015-2301
+//**********************************************************************
+//DELETE  EXEC PGM=IEFBR14
+//DD1      DD DSN=SAP.PIBB.CCRIS2.MTHBTRD,
+//            DISP=(MOD,DELETE,DELETE),UNIT=SYSDA,
+//            SPACE=(CYL,1,RLSE)
+//*
+//EIIM2CBT EXEC SAS609
+//PGM      DD DSN=SAP.BNM.PROGRAM,DISP=SHR
+//BT       DD DSN=SAP.IBT.SASDATA.DAILY(-4),DISP=SHR
+//CCRIS    DD DSN=SAP.PBB.CCRIS.CREDSUB,DISP=SHR
+//BASE     DD DSN=SAP.PIBB.CCRIS.BTBASE,DISP=OLD
+//MTHBTRD  DD DSN=SAP.PIBB.CCRIS2.MTHBTRD,
+//            DISP=(NEW,CATLG,DELETE),
+//            SPACE=(CYL,(150,80),RLSE),
+//            UNIT=SYSDA,
+//            DCB=(LRECL=50,RECFM=FB,BLKSIZE=0)
+//SASLIST  DD SYSOUT=X
+//SORTWK01 DD UNIT=SYSDA,SPACE=(CYL,(1000,500))
+//SORTWK02 DD UNIT=SYSDA,SPACE=(CYL,(1000,500))
+//SYSIN    DD *
+
+OPTIONS YEARCUTOFF=1950 NOCENTER NODATE NONUMBER MISSING=0;
+
+
+DATA REPTDATE (KEEP=REPTDATE);
+  SET BT.REPTDATE;
+  IF MONTH(REPTDATE)+1 = 13 THEN DO;
+     MM = 1;
+     YY = YEAR(REPTDATE)+1;
+  END;
+  ELSE DO;
+     MM = MONTH(REPTDATE)+1;
+     YY = YEAR(REPTDATE);
+  END;
+  SDATE = MDY(MM,1,YY);
+  DATE  = MDY(MONTH(TODAY()),1,YEAR(TODAY()))-1;
+  CALL SYMPUT('REPTYEAR', PUT(REPTDATE, YEAR2.));
+  CALL SYMPUT('REPTMON', PUT(MONTH(REPTDATE), Z2.));
+  CALL SYMPUT('REPTDAY', PUT(DAY(REPTDATE), Z2.));
+  CALL SYMPUT('RDATE', PUT(REPTDATE, YYMMDDN.));
+  CALL SYMPUT('DATE', PUT(DATE, YYMMDDN.));
+  CALL SYMPUT('SDATE',PUT(SDATE,Z5.));
+RUN;
+
+    PROC SORT DATA=CCRIS.IPROVSUBAC&REPTMON&REPTYEAR NODUPKEY
+    OUT=PROVSUB(KEEP=MASTACC IMPAIRED_LOAN RENAME=(MASTACC=ACCTNO));
+    BY MASTACC;RUN;
+
+    PROC SORT DATA=BT.IBTDTL&REPTYEAR&REPTMON&REPTDAY OUT=BTDTL;
+    BY ACCTNO;RUN;
+
+    DATA BTBASE;
+       MERGE BTDTL(IN=A) PROVSUB(IN=B);BY ACCTNO;
+       IF A;
+    RUN;
+
+    DATA BASE.IBTBASE&REPTMON(KEEP=ACCTNO TRANSREX TRANSREF BRANCH
+       OUTSTAND PRODTYPE DAYS);
+       SET BTBASE;
+       IF RETAILID = 'R' THEN PRODTYPE=000;
+       DAYS = &SDATE-MATDATE;
+       IF (DIRCTIND = 'D' AND RETAILID = 'R' AND OUTSTAND > 0 AND
+          DAYS >= 31) OR (DIRCTIND = 'D' AND OUTSTAND > 0 AND
+          IMPAIRED_LOAN='Y') THEN OUTPUT;
+    RUN;
+
+    DATA _NULL_;
+       SET BASE.IBTBASE&REPTMON;
+       FILE MTHBTRD;
+       PUT @001 BRANCH     5.
+           @007 ACCTNO    10.
+           @018 TRANSREF  10.
+           @029 PRODTYPE  Z3.
+           @033 DAYS      10.
+           ;
+    RUN;
+//*----------------------------------------------------------------
+//* FTP TO SAS CCRIS SERVER
+//*----------------------------------------------------------------
+//*%OPC SCAN
+//*%OPC SETVAR TODD=(ODD - 5CD)
+//*%OPC SETVAR TOYYYY=(OYYYY - 5CD)
+//*%OPC SETVAR TOMM=(OMM - 5CD)
+//RUNSFTP  EXEC COZBATCH,COZPARM='PARM#CER'
+//CMD.SYSUT1 DD DISP=SHR,DSN=OPER.PBB.PARMLIB(COZD2CCR)
+//           DD *
+lzopts servercp=$servercp,notrim,overflow=trunc,mode=text
+lzopts linerule=$lr
+cd /ftp
+cd Download
+put //SAP.PIBB.CCRIS2.MTHBTRD    MNIBASE_BT_PIBB%TOYYYY.%TOMM.%TODD.
+EOB
+
+
+
+
+
+
+
+
+
+
+
