@@ -1,226 +1,26 @@
-//EIBM2CBT JOB MSGCLASS=X,MSGLEVEL=(1,1),REGION=128M                    JOB50635
-/*JOBPARM S=S1M1
-//**********************************************************************
-//* EVERY 5TH OF THE MONTH GENERATE TRADE BILLS BASE TO CCRIS
-//* ESMR : 2015-2301
-//**********************************************************************
-//DELETE  EXEC PGM=IEFBR14
-//DD1      DD DSN=SAP.PBB.CCRIS2.MTHBTRD,
-//            DISP=(MOD,DELETE,DELETE),UNIT=SYSDA,
-//            SPACE=(CYL,1,RLSE)
-//*
-//EIBM2CBT EXEC SAS609
-//PGM      DD DSN=SAP.BNM.PROGRAM,DISP=SHR
-//BT       DD DSN=SAP.BT.SASDATA.DAILY(-4),DISP=SHR
-//CCRIS    DD DSN=SAP.PBB.CCRIS.CREDSUB,DISP=SHR
-/dwh/cris_t86/provsubac1126.sas7bdat
+/* Use the previous month-end. For a fixed check, use %let report_date = '30NOV2026'd; */
+%let report_date = %sysfunc(intnx(month,%sysfunc(today()),-1,e));
+%let yymmdd = %sysfunc(putn(&report_date,yymmddn6.));
+%let mmyy = %sysfunc(putn(&report_date,mmyyn4.));
 
-//BASE     DD DSN=SAP.PBB.CCRIS.BTBASE,DISP=OLD
-/dwh/btrade_d/btdtl261130.sas7bdat
+libname bt     '/dwh/btrade_d' access=readonly;
+libname ccris  '/dwh/cris_t86' access=readonly;
+libname ibt    '/dwh/ibtrad_d' access=readonly;
+libname iccris '/dwh/icrs_t86' access=readonly;
 
-//MTHBTRD  DD DSN=SAP.PBB.CCRIS2.MTHBTRD,
-output report to /dwh/ftp/drr
-//            DISP=(NEW,CATLG,DELETE),
-//            SPACE=(CYL,(150,80),RLSE),
-//            UNIT=SYSDA,
-//            DCB=(LRECL=55,RECFM=FB,BLKSIZE=0)
-//SASLIST  DD SYSOUT=X
-//SORTWK01 DD UNIT=SYSDA,SPACE=(CYL,(1000,500))
-//SORTWK02 DD UNIT=SYSDA,SPACE=(CYL,(1000,500))
-//SYSIN    DD *
+proc contents data=bt.btdtl&yymmdd varnum;
+run;
 
-OPTIONS YEARCUTOFF=1950 NOCENTER NODATE NONUMBER MISSING=0;
+proc contents data=ccris.provsubac&mmyy varnum;
+run;
 
+proc contents data=ibt.ibtdtl&yymmdd varnum;
+run;
 
-DATA REPTDATE (KEEP=REPTDATE);
-  SET BT.REPTDATE;
-  IF MONTH(REPTDATE)+1 = 13 THEN DO;
-     MM = 1;
-     YY = YEAR(REPTDATE)+1;
-  END;
-  ELSE DO;
-     MM = MONTH(REPTDATE)+1;
-     YY = YEAR(REPTDATE);
-  END;
-  SDATE = MDY(MM,1,YY);
-  DATE  = MDY(MONTH(TODAY()),1,YEAR(TODAY()))-1;
-  CALL SYMPUT('REPTYEAR', PUT(REPTDATE, YEAR2.));
-  CALL SYMPUT('REPTMON', PUT(MONTH(REPTDATE), Z2.));
-  CALL SYMPUT('REPTDAY', PUT(DAY(REPTDATE), Z2.));
-  CALL SYMPUT('RDATE', PUT(REPTDATE, YYMMDDN.));
-  CALL SYMPUT('DATE', PUT(DATE, YYMMDDN.));
-  CALL SYMPUT('SDATE',PUT(SDATE,Z5.));
-RUN;
+proc contents data=iccris.iprovsubac&mmyy varnum;
+run;
 
-    PROC SORT DATA=CCRIS.PROVSUBAC&REPTMON&REPTYEAR NODUPKEY
-    OUT=PROVSUB(KEEP=MASTACC IMPAIRED_LOAN RENAME=(MASTACC=ACCTNO));
-    BY MASTACC;RUN;
-
-    PROC SORT DATA=BT.BTDTL&REPTYEAR&REPTMON&REPTDAY OUT=BTDTL;
-    BY ACCTNO;RUN;
-
-    DATA BTBASE;
-       MERGE BTDTL(IN=A) PROVSUB(IN=B);BY ACCTNO;
-       IF A;
-    RUN;
-libname BASE3 '/stgsrcsys/host/holding';
-    DATA BASE3.BTBASE&REPTMON(KEEP=ACCTNO TRANSREX TRANSREF BRANCH
-       OUTSTAND PRODTYPE DAYS FACILITY);
-       SET BTBASE;
-       IF RETAILID = 'R' THEN PRODTYPE=000;
-       DAYS = &SDATE-MATDATE;
-       IF (DIRCTIND = 'D' AND RETAILID = 'R' AND OUTSTAND > 0 AND
-          DAYS >= 31) OR (DIRCTIND = 'D' AND OUTSTAND > 0 AND
-          IMPAIRED_LOAN='Y') THEN OUTPUT;
-    RUN;
-
-    DATA _NULL_;
-       SET BASE3.BTBASE&REPTMON;
-       FILE MTHBTRD;
-       PUT @001 BRANCH     5.
-           @007 ACCTNO    10.
-           @018 TRANSREF  10.
-           @029 PRODTYPE  Z3.
-           @033 DAYS      10.
-           ;
-    RUN;
-//*----------------------------------------------------------------
-//* FTP TO SAS CCRIS SERVER
-//*----------------------------------------------------------------
-//*%OPC SCAN
-//*%OPC SETVAR TODD=(ODD - 5CD)
-//*%OPC SETVAR TOYYYY=(OYYYY-5CD)
-//*%OPC SETVAR TOMM=(OMM-5CD)
-//RUNSFTP  EXEC COZBATCH,COZPARM='PARM#CER'
-//CMD.SYSUT1 DD DISP=SHR,DSN=OPER.PBB.PARMLIB(COZD2CCR)
-//           DD *
-lzopts servercp=$servercp,notrim,overflow=trunc,mode=text
-lzopts linerule=$lr
-cd /ftp
-cd Download
-put //SAP.PBB.CCRIS2.MTHBTRD    MNIBASE_BT%TOYYYY.%TOMM.%TODD.
-EOB
-
-
-
-
-
-
-=========================================================================================================
-
-
-//EIIM2CBT JOB MSGCLASS=X,MSGLEVEL=(1,1),REGION=128M                    JOB50635
-/*JOBPARM S=S1M1
-//**********************************************************************
-//* EVERY 5TH OF THE MONTH GENERATE TRADE BILLS BASE TO CCRIS
-//* ESMR : 2015-2301
-//**********************************************************************
-//DELETE  EXEC PGM=IEFBR14
-//DD1      DD DSN=SAP.PIBB.CCRIS2.MTHBTRD,
-//            DISP=(MOD,DELETE,DELETE),UNIT=SYSDA,
-//            SPACE=(CYL,1,RLSE)
-//*
-//EIIM2CBT EXEC SAS609
-//PGM      DD DSN=SAP.BNM.PROGRAM,DISP=SHR
-//BT       DD DSN=SAP.IBT.SASDATA.DAILY(-4),DISP=SHR
-//CCRIS    DD DSN=SAP.PBB.CCRIS.CREDSUB,DISP=SHR
-/dwh/icrs_t86/iprovsubac1126.sas7bdat
-
-//BASE     DD DSN=SAP.PIBB.CCRIS.BTBASE,DISP=OLD
-/dwh/ibtrad_d/ibtdtl261130.sas7bdat
-
-//MTHBTRD  DD DSN=SAP.PIBB.CCRIS2.MTHBTRD,
-output report to /dwh/ftp/drr
-//            DISP=(NEW,CATLG,DELETE),
-//            SPACE=(CYL,(150,80),RLSE),
-//            UNIT=SYSDA,
-//            DCB=(LRECL=50,RECFM=FB,BLKSIZE=0)
-//SASLIST  DD SYSOUT=X
-//SORTWK01 DD UNIT=SYSDA,SPACE=(CYL,(1000,500))
-//SORTWK02 DD UNIT=SYSDA,SPACE=(CYL,(1000,500))
-//SYSIN    DD *
-
-OPTIONS YEARCUTOFF=1950 NOCENTER NODATE NONUMBER MISSING=0;
-
-
-DATA REPTDATE (KEEP=REPTDATE);
-  SET BT.REPTDATE;
-  IF MONTH(REPTDATE)+1 = 13 THEN DO;
-     MM = 1;
-     YY = YEAR(REPTDATE)+1;
-  END;
-  ELSE DO;
-     MM = MONTH(REPTDATE)+1;
-     YY = YEAR(REPTDATE);
-  END;
-  SDATE = MDY(MM,1,YY);
-  DATE  = MDY(MONTH(TODAY()),1,YEAR(TODAY()))-1;
-  CALL SYMPUT('REPTYEAR', PUT(REPTDATE, YEAR2.));
-  CALL SYMPUT('REPTMON', PUT(MONTH(REPTDATE), Z2.));
-  CALL SYMPUT('REPTDAY', PUT(DAY(REPTDATE), Z2.));
-  CALL SYMPUT('RDATE', PUT(REPTDATE, YYMMDDN.));
-  CALL SYMPUT('DATE', PUT(DATE, YYMMDDN.));
-  CALL SYMPUT('SDATE',PUT(SDATE,Z5.));
-RUN;
-
-    PROC SORT DATA=CCRIS.IPROVSUBAC&REPTMON&REPTYEAR NODUPKEY
-    OUT=PROVSUB(KEEP=MASTACC IMPAIRED_LOAN RENAME=(MASTACC=ACCTNO));
-    BY MASTACC;RUN;
-
-    PROC SORT DATA=BT.IBTDTL&REPTYEAR&REPTMON&REPTDAY OUT=BTDTL;
-    BY ACCTNO;RUN;
-
-    DATA BTBASE;
-       MERGE BTDTL(IN=A) PROVSUB(IN=B);BY ACCTNO;
-       IF A;
-    RUN;
-libname BASE2 '/stgsrcsys/host/holding/pythonpas';
-    DATA BASE2.IBTBASE&REPTMON(KEEP=ACCTNO TRANSREX TRANSREF BRANCH
-       OUTSTAND PRODTYPE DAYS);
-       SET BTBASE;
-       IF RETAILID = 'R' THEN PRODTYPE=000;
-       DAYS = &SDATE-MATDATE;
-       IF (DIRCTIND = 'D' AND RETAILID = 'R' AND OUTSTAND > 0 AND
-          DAYS >= 31) OR (DIRCTIND = 'D' AND OUTSTAND > 0 AND
-          IMPAIRED_LOAN='Y') THEN OUTPUT;
-    RUN;
-
-    DATA _NULL_;
-       SET BASE2.IBTBASE&REPTMON;
-       FILE MTHBTRD;
-       PUT @001 BRANCH     5.
-           @007 ACCTNO    10.
-           @018 TRANSREF  10.
-           @029 PRODTYPE  Z3.
-           @033 DAYS      10.
-           ;
-    RUN;
-
-
-//*----------------------------------------------------------------
-//* FTP TO SAS CCRIS SERVER
-//*----------------------------------------------------------------
-//*%OPC SCAN
-//*%OPC SETVAR TODD=(ODD - 5CD)
-//*%OPC SETVAR TOYYYY=(OYYYY - 5CD)
-//*%OPC SETVAR TOMM=(OMM - 5CD)
-//RUNSFTP  EXEC COZBATCH,COZPARM='PARM#CER'
-//CMD.SYSUT1 DD DISP=SHR,DSN=OPER.PBB.PARMLIB(COZD2CCR)
-//           DD *
-lzopts servercp=$servercp,notrim,overflow=trunc,mode=text
-lzopts linerule=$lr
-cd /ftp
-cd Download
-put //SAP.PIBB.CCRIS2.MTHBTRD    MNIBASE_BT_PIBB%TOYYYY.%TOMM.%TODD.
-EOB
-
-
-
-
-
-
-
-
-
-
-
+libname bt clear;
+libname ccris clear;
+libname ibt clear;
+libname iccris clear;
