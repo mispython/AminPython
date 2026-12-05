@@ -18,8 +18,14 @@ MOVEMENTS = (
     ("IHP", "ICAP", "ICAPMOVE", "/dwh/ln_ihp"),
     ("IHP", "ICAP_STAFF", "ICAPMOVE_STAFF", "/dwh/ln_ihp"),
 )
-KEEP = "BRANCH ACCTNO NOTENO PRODUCT OPEN_BALANCE SUSPEND WRBACK WRIOFF_BAL CAP CATEGORY PD LGD"
-RENAME = "OPEN_BALANCE=CAPOPEN SUSPEND=CAPADD WRBACK=CAPWBACK WRIOFF_BAL=CAPWOFF CAP=CAPCLOSE"
+KEEP = "BRANCH ACCTNO NOTENO PRODUCT OPEN_BALANCE SUSPEND WRBACK WRIOFF_BAL CAP CATEGORY PD LGD".split()
+RENAME = {
+    "OPEN_BALANCE": "CAPOPEN",
+    "SUSPEND": "CAPADD",
+    "WRBACK": "CAPWBACK",
+    "WRIOFF_BAL": "CAPWOFF",
+    "CAP": "CAPCLOSE",
+}
 
 
 def submit_checked(sas, statement, action, status="syserr"):
@@ -36,6 +42,8 @@ def submit_checked(sas, statement, action, status="syserr"):
 
 
 def run_job(sas, report_date):
+    import polars as pl
+
     month = report_date.strftime("%m%y")
     LOGGER.info("Report date %s, member suffix %s", report_date, month)
     for ref, bank in (("HP", "pbb"), ("IHP", "pibb")):
@@ -47,30 +55,25 @@ def run_job(sas, report_date):
     for libref, input_prefix, output_prefix, root in MOVEMENTS:
         source = f"{input_prefix}{month}"
         member = f"{output_prefix}{month}"
-        target_folder = Path(root) / member
         if not sas.exist(source, libref):
             raise FileNotFoundError(f"Missing SAS input {libref}.{source}")
-        outputs.append((libref, source, member, target_folder))
+        outputs.append((libref, source, member, root))
 
     for index, (_, _, _, folder) in enumerate(outputs, start=1):
-        folder.mkdir(exist_ok=True)
         submit_checked(sas, f"libname OUT{index} '{folder}';",
                        f"Assign output folder {folder}", status="syslibrc")
 
     for libref, source, member, _ in outputs:
         started = perf_counter()
         LOGGER.info("Preparing WORK.%s from %s.%s", member, libref, source)
-        sas_log = submit_checked(
-            sas,
-            f"data work.{member};\n"
-            f"    set {libref}.{source}(keep={KEEP} rename=({RENAME}));\n"
-            "run;",
-            f"Build {member}",
-        )
-        for line in sas_log.splitlines():
-            if line.startswith("NOTE:") and "observations" in line:
-                LOGGER.info("%s", line)
-        LOGGER.info("Prepared %s in %.1fs", member, perf_counter() - started)
+        source_data = sas.sasdata(source, libref, dsopts={"keep": " ".join(KEEP)}).to_df()
+        data = pl.from_pandas(source_data).rename(str.upper).select(KEEP).rename(RENAME)
+        if sas.df2sd(data.to_pandas(), table=member, libref="WORK") is None or not sas.exist(
+            member, "WORK"
+        ):
+            raise RuntimeError(f"Could not stage WORK.{member}")
+        LOGGER.info("Prepared %s with %s rows in %.1fs",
+                    member, f"{data.height:,}", perf_counter() - started)
 
     for index, (_, _, member, folder) in enumerate(outputs, start=1):
         LOGGER.info("Writing %s/%s.sas7bdat", folder, member.lower())
