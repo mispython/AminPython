@@ -5,7 +5,6 @@ from datetime import date, datetime, timedelta
 import logging
 from pathlib import Path
 import re
-import sys
 import tempfile
 from time import perf_counter
 from zoneinfo import ZoneInfo
@@ -229,7 +228,10 @@ def run_job(saspy, args, run_date):
     print(f"AS AT {report_date:%d/%m/%y}")
     if not args.summary_only:
         LOGGER.info("Writing account listing to stdout")
-        data.select(REPORT_COLUMNS).write_csv(sys.stdout)
+        listing = data.select(REPORT_COLUMNS)
+        print(listing.head(0).write_csv(), end="")
+        for batch in listing.iter_slices(n_rows=10_000):
+            print(batch.write_csv(include_header=False), end="")
     print("TOTALS")
     print(data.select([pl.col(name).sum() for name in SUM_COLUMNS]).write_csv(), end="")
     LOGGER.info("Completed: %s records from NPL.WOFFTXT and NPL.%s -> %s",
