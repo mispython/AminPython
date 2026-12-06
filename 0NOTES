@@ -1,5 +1,18 @@
 /host_pq/mis/input/WRI2OFF.txt
 
+psftp> find ls -l *HPRECOVERYRATE*
+psftp: unknown command "find"
+psftp> ls -l *HPRECOVERYRATE*
+Listing directory /ftp/Upload/-l
+Unable to open -l: no such file or directory
+psftp> ls *HPRECOVERYRATE*
+Listing directory /ftp/Upload
+-rw-rw-r--    1 operaja  weblogic        6 Dec  4 20:13 HPRECOVERYRATE
+psftp>
+
+
+
+
 
 
 /host_pq/mis/output/report/MNPCA
