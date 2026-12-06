@@ -605,11 +605,13 @@ def main(bank):
     report_date = selected.replace(day=1) - timedelta(days=1)
     job = "EIBMCCAP" if bank == "pbb" else "EIIMCCAP"
     LOG_DIR.mkdir(parents=True, exist_ok=True)
+    log_path = LOG_DIR / f"{job}.{now:%Y%m%dT%H%M%S%f}.log"
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
-        handlers=[logging.FileHandler(LOG_DIR / f"{job}.{now:%Y%m%dT%H%M%S%f}.log", encoding="utf-8"),
+        handlers=[logging.FileHandler(log_path, encoding="utf-8"),
                   logging.StreamHandler()],
     )
+    LOGGER.info("Log file: %s", log_path)
     try:
         import polars as pl
         import saspy
