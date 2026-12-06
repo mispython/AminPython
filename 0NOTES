@@ -11,7 +11,9 @@ Listing directory /ftp/Upload
 psftp>
 
 
-
+from file CTL_DWH_SFTP_INFO
+SFTP_ID	SFTP_PW	HOST_IP	HOST_DESC
+ftpcris	abcd1234	192.168.7.46	eCCRIS Server (svccr001)
 
 
 
