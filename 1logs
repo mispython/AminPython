@@ -1,10 +1,7 @@
-- This is job EIBMCCAP
-- [x] This is job EIFFTXT4
-- [x] This is job EIIMCCAP
-- [x] This is job EIIFTXT4
-- [x] This is job EIMCAPMV
-- [x] This is job EIFMNPCA
-- [x] This is job EIIMNPCA
-- [x] This is job EIBM2CBT
-- [x] This is job EIIM2CBT
-Status keseluruhan: 19 done, 6 t
+[ ] This is job EIBX1503 — CPU2_020
+[ ] This is job EIBM1503 — CPU2_030
+[ ] This is job EIBMSPCL — CPU2_032
+[ ] This is job EIBMERGE — CPU2_033
+[ ] This is job EIIM1503 — CPU2_035
+[ ] This is job EIIMSPCL — CPU2_037
+[ ] This is job EIIMERGE — CPU2_038
