@@ -1,4 +1,4 @@
-"""Download the EIBMBTMY test file from DRR, or recovery rates from eCCRIS."""
+"""Download PBB and PIBB recovery rates from eCCRIS."""
 
 import argparse
 from pathlib import Path
@@ -101,10 +101,10 @@ def main():
                         help="Override HOST_DESC from the SFTP control file")
     target = parser.add_mutually_exclusive_group()
     target.add_argument("--test-drr", dest="test_drr", action="store_true",
-                        help="Download the existing EIBMBTMY file from DRR (default)")
+                        help="Download the existing EIBMBTMY file from DRR")
     target.add_argument("--eccris", dest="test_drr", action="store_false",
-                        help="Download the recovery rate files from eCCRIS")
-    parser.set_defaults(test_drr=True)
+                        help="Download the recovery rate files from eCCRIS (default)")
+    parser.set_defaults(test_drr=False)
     parser.add_argument("--sftp-control", type=Path, default=CONTROL_FILE)
     parser.add_argument("--host-key", help="Verified SSH host-key fingerprint for PSFTP")
     parser.add_argument("--bank", choices=("both", "pbb", "pibb"), default="both")
