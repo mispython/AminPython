@@ -1,72 +1,39 @@
-"""Download published CCAP reports and extracts for comparison."""
+%let file = SAP.PIBB.FSAS5.TEXT;
 
-import argparse
-from datetime import datetime
-import logging
-from pathlib import Path
-from tempfile import TemporaryDirectory
-from zoneinfo import ZoneInfo
+filename oldfile "/stgsrcsys/host/holding/pythonpas/&file";
+filename newfile "/host_pq/mis/output/report/CCAP/&file";
 
-from DOWNLOAD_HPRATE import CONTROL_FILE, connection_details, run_psftp
-from FTPM2CAP import DESTINATIONS
+data work.old_rows;
+    length old_text $32767;
+    infile oldfile lrecl=32767 truncover;
+    input;
+    line_no = _n_;
+    old_text = _infile_;
+run;
 
+data work.new_rows;
+    length new_text $32767;
+    infile newfile lrecl=32767 truncover;
+    input;
+    line_no = _n_;
+    new_text = _infile_;
+run;
 
-OUTPUT_DIR = Path("/stgsrcsys/host/holding/pythonpas")
-LOG_DIR = Path("/host_pq/logs")
-LOGGER = logging.getLogger("GET_CCAP_OUTPUT")
+data _null_;
+    merge work.old_rows(in=old) work.new_rows(in=new) end=eof;
+    by line_no;
 
+    original_lines + old;
+    python_lines + new;
+    if not old or not new or old_text ne new_text then do;
+        different_lines + 1;
+        if different_lines = 1 then first_diff = line_no;
+    end;
+    retain first_diff;
 
-def download(args):
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    saved = []
-    with TemporaryDirectory(prefix=".ccap-reference-", dir=OUTPUT_DIR) as temporary:
-        root = Path(temporary)
-        for key, (host_desc, remote_dir, files) in DESTINATIONS.items():
-            if args.destination not in ("both", key):
-                continue
-            local = root / key
-            local.mkdir()
-            credentials = connection_details(args.sftp_control, host_desc)
-            commands = [f"cd {remote_dir}"]
-            commands.extend(f'get "{remote}" "{source}"' for source, remote in files.items())
-            host_key = args.ccris_host_key if key == "ccris" else args.drr_host_key
-            LOGGER.info("Downloading %s files from %s in %s", len(files), host_desc, remote_dir)
-            run_psftp(local, commands, credentials, host_key)
-            for source in files:
-                staged = local / source
-                if not staged.is_file():
-                    raise FileNotFoundError(f"Reference download did not produce {source}")
-                saved.append(staged)
-        for staged in saved:
-            final = OUTPUT_DIR / staged.name
-            size = staged.stat().st_size
-            staged.replace(final)
-            LOGGER.info("Saved %s (%s bytes)", final, size)
+    if eof then putlog 'PIBB_COMPARE ' original_lines= python_lines=
+                         different_lines= first_diff=;
+run;
 
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--destination", choices=("both", "ccris", "drr"), default="both")
-    parser.add_argument("--sftp-control", type=Path, default=CONTROL_FILE)
-    parser.add_argument("--ccris-host-key", help="Verified eCCRIS SSH host-key fingerprint")
-    parser.add_argument("--drr-host-key", help="Verified DRR SSH host-key fingerprint")
-    args = parser.parse_args()
-
-    LOG_DIR.mkdir(parents=True, exist_ok=True)
-    now = datetime.now(ZoneInfo("Asia/Singapore"))
-    log_path = LOG_DIR / f"GET_CCAP_OUTPUT.{now:%Y%m%dT%H%M%S%f}.log"
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(message)s",
-        handlers=[logging.FileHandler(log_path, encoding="utf-8"), logging.StreamHandler()],
-    )
-    LOGGER.info("Log file: %s", log_path)
-    try:
-        download(args)
-    except Exception:
-        LOGGER.exception("GET_CCAP_OUTPUT failed")
-        raise
-
-
-if __name__ == "__main__":
-    main()
+filename oldfile clear;
+filename newfile clear;
