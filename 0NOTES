@@ -3,7 +3,21 @@
 
 /host_pq/mis/output/report/MNPCA
 
-/dwh/ftp/batch/PBBELF.txt
+LNFMT	SAP.PBB.FMS.LN	Mapping semasa. Path Linux belum confirm.
+ODFMT	SAP.PBB.FMS.DP	Mapping semasa. Path Linux belum confirm.
+DRFMT	FDP.APPL.FMS.DRIVER.MAPPING	Mapping semasa. Path Linux belum confirm.
+
+Letak kedua-dua fail mapping dalam /host_pq/mis/input/textfile:
+- LNFMT → /host_pq/mis/input/textfile/FMSLN.txt
+- ODFMT → /host_pq/mis/input/textfile/FMSDP.txt
+FMS_DRIVER_MAPPING.txt pun letak dalam folder yang sama. Ketiga-tiga mapping guna nama tetap tanpa suffix bulan dan dikongsi oleh job normal serta special untuk PBB dan PIBB.
+
+
+
+EIBM1503 — PBB normal	SAP.PBB.FMGL1503.AMT(0)
+EIIM1503 — PIBB normal	SAP.PIBB.FMGL1503.AMT(0)
+EIBMSPCL — PBB special	SAP.PBB.SPCL1503.AMT(0)
+EIIMSPCL — PIBB special	SAP.PIBB.SPCL1503.AMT(0)
 
 
 
