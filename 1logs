@@ -1,105 +1,191 @@
-/* Compare the PIBB FSAS5 files without relying on record order. */
-filename orig "/stgsrcsys/host/holding/pythonpas/SAP.PIBB.FSAS5.TEXT";
-filename conv "/host_pq/mis/output/report/CCAP/SAP.PIBB.FSAS5.TEXT";
+"""DOWNLOAD_HPRATE: download PBB and PIBB recovery rates from eCCRIS."""
 
-data work.fsas5_lines(keep=version record);
-    length version $1 record $71;
-    infile orig lrecl=32767 truncover end=last_orig;
-    do until(last_orig);
-        input record $char71.;
-        version='O';
-        output;
-    end;
-    infile conv lrecl=32767 truncover end=last_conv;
-    do until(last_conv);
-        input record $char71.;
-        version='P';
-        output;
-    end;
-    stop;
-run;
+import argparse
+from contextlib import ExitStack
+from datetime import date, datetime, timedelta
+import logging
+from pathlib import Path
+from shutil import copy2
+import subprocess
+from tempfile import TemporaryDirectory
+from zoneinfo import ZoneInfo
 
-proc sql;
-    create table work.fsas5_records as
-    select record,
-           sum(version='O') as original_count,
-           sum(version='P') as python_count
-    from work.fsas5_lines
-    group by record;
 
-    create table work.fsas5_keys as
-    select substr(record,1,10) as account length=10,
-           substr(record,12,5) as note length=5,
-           sum(original_count) as original_count,
-           sum(python_count) as python_count,
-           sum(max(original_count-python_count,0)) as original_unmatched,
-           sum(max(python_count-original_count,0)) as python_unmatched
-    from work.fsas5_records
-    group by calculated account, calculated note;
-quit;
+CONTROL_FILE = Path("/sasdata/dwh/control/ctl_dwh_sftp_info.sas7bdat")
+HOST_DESC = "eCCRIS Server (svccr001)"
+DRR_HOST_DESC = "Data Report Repository (DRR)"
+DRR_TEST_FILE = ("/FD-MA/LOAN/BTLIMIT.TXT", "BTLIMIT_DRR_TEST.TXT")
+REMOTE_FILES = {
+    "pbb": "/ftp/Upload/HPRECOVERYRATE",
+    "pibb": "/ftp/UploadI/IHPRECOVERYRATE",
+}
+OUTPUT_DIR = Path("/host_pq/mis/input/textfile")
+LOG_DIR = Path("/host_pq/logs")
+NPL_ROOT = Path("/exdwh/host/ln/npl_hp_sasdata")
+LOGGER = logging.getLogger("DOWNLOAD_HPRATE")
 
-data _null_;
-    set work.fsas5_keys end=last;
-    original_rows + original_count;
-    python_rows + python_count;
-    exact_rows + min(original_count-original_unmatched, python_count-python_unmatched);
-    original_only_keys + (original_count>0 and python_count=0);
-    python_only_keys + (python_count>0 and original_count=0);
-    common_keys_count_changed + (original_count>0 and python_count>0 and original_count ne python_count);
-    common_keys_same_count_changed + (original_count>0 and original_count=python_count and
-                                      (original_unmatched>0 or python_unmatched>0));
-    if last then do;
-        putlog 'PIBB_MATCH ' original_rows= python_rows= exact_rows=;
-        putlog 'PIBB_KEYS ' original_only_keys= python_only_keys=
-            common_keys_count_changed= common_keys_same_count_changed=;
-    end;
-run;
 
-/* Compare fields only where both files contain exactly one record for the key. */
-proc sql;
-    create table work.fsas5_single as
-    select k.account, k.note, r.record, r.original_count, r.python_count
-    from work.fsas5_keys as k
-    inner join work.fsas5_records as r
-        on k.account = substr(r.record,1,10)
-        and k.note = substr(r.record,12,5)
-    where k.original_count=1 and k.python_count=1
-      and k.original_unmatched=1 and k.python_unmatched=1
-    order by k.account, k.note;
-quit;
+def connection_details(control_file, host_desc):
+    import pandas as pd
 
-data _null_;
-    length original python $71;
-    retain original python;
-    set work.fsas5_single end=last;
-    by account note;
-    if first.note then call missing(original, python);
-    if original_count then original=record;
-    if python_count then python=record;
+    control = pd.read_sas(control_file, format="sas7bdat", encoding="utf-8")
+    control.columns = control.columns.str.strip().str.upper()
+    fields = ("HOST_IP", "SFTP_ID", "SFTP_PW")
+    missing = sorted({"HOST_DESC", *fields}.difference(control.columns))
+    if missing:
+        raise ValueError(f"Missing SFTP control columns: {', '.join(missing)}")
 
-    if last.note then do;
-        checked_keys + 1;
-        branch_diff + (input(substr(original,18,5), ?? best32.) ne
-                       input(substr(python,18,5), ?? best32.));
-        cap_diff + (input(substr(original,24,20), ?? best32.) ne
-                    input(substr(python,24,20), ?? best32.));
-        aano_diff + (substr(original,45,13) ne substr(python,45,13));
-        pd_diff + (input(substr(original,59,6), ?? best32.) ne
-                   input(substr(python,59,6), ?? best32.));
-        lgd_diff + (input(substr(original,66,6), ?? best32.) ne
-                    input(substr(python,66,6), ?? best32.));
-        original_cap = input(substr(original,24,20), ?? best32.);
-        python_cap = input(substr(python,24,20), ?? best32.);
-        if n(original_cap,python_cap)=2 then do;
-            cap_net_change + round(python_cap-original_cap,.01);
-            cap_abs_change + abs(round(python_cap-original_cap,.01));
-        end;
-    end;
-    if last then do;
-        putlog 'PIBB_FIELDS ' checked_keys= branch_diff= cap_diff= aano_diff= pd_diff= lgd_diff=;
-        putlog 'PIBB_CAP ' cap_net_change=comma22.2 cap_abs_change=comma22.2;
-    end;
-run;
+    descriptions = control["HOST_DESC"].fillna("").str.strip()
+    matches = control.loc[descriptions.eq(host_desc)]
+    if matches.empty and host_desc == DRR_HOST_DESC:
+        matches = control.loc[descriptions.str.contains(host_desc, regex=False)]
+    if len(matches) != 1:
+        raise ValueError(f"Expected one HOST_DESC row for {host_desc!r}; found {len(matches)}")
+    row = matches.iloc[0]
+    details = []
+    for field in fields:
+        if pd.isna(row[field]) or not str(row[field]).strip():
+            raise ValueError(f"SFTP control field {field} is blank for {host_desc!r}")
+        details.append(str(row[field]).rstrip())
+    return tuple(details)
 
-filename orig clear;
-filename conv clear;
+
+def run_psftp(directory, commands, credentials, host_key=None, logger=LOGGER):
+    host, username, password = credentials
+    batch = directory / "transfer.sftp"
+    batch.write_text("\n".join([*commands, "quit", ""]), encoding="ascii")
+    if "\n" in password or "\r" in password:
+        raise ValueError("SFTP password must fit on one line for PSFTP")
+    password_file = directory / "password"
+    password_file.write_text(password + "\n", encoding="utf-8")
+    command = ["psftp", "-batch", "-b", str(batch)]
+    if host_key:
+        command.extend(["-hostkey", host_key])
+    endpoint = f"{username}@{host}"
+    try:
+        result = subprocess.run(
+            [*command, "-pwfile", str(password_file), endpoint],
+            cwd=directory, capture_output=True, text=True, errors="replace", timeout=120,
+        )
+        output = result.stdout + result.stderr
+        if result.returncode and "-pwfile" in output and "unknown option" in output.lower():
+            logger.info("PSFTP version requires the legacy -pw option")
+            result = subprocess.run(
+                [*command, "-pw", password, endpoint],
+                cwd=directory, capture_output=True, text=True, errors="replace", timeout=120,
+            )
+            output = result.stdout + result.stderr
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("PSFTP transfer timed out") from None
+    if output.strip():
+        logger.log(logging.ERROR if result.returncode else logging.INFO,
+                   "PSFTP output:\n%s", output.replace(password, "[redacted]").rstrip())
+    if result.returncode:
+        raise RuntimeError(f"PSFTP transfer failed with exit code {result.returncode}")
+
+
+def download(args):
+    default_host = DRR_HOST_DESC if args.test_drr else HOST_DESC
+    credentials = connection_details(args.sftp_control, args.host_desc or default_host)
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    selected = [
+        (remote, remote.rsplit("/", 1)[-1])
+        for bank, remote in REMOTE_FILES.items()
+        if args.bank in ("both", bank)
+    ]
+    if args.test_drr:
+        selected = [DRR_TEST_FILE]
+    with TemporaryDirectory(prefix=".hprecoveryrate-", dir=args.output_dir.resolve()) as directory:
+        directory = Path(directory)
+        names = [name for _, name in selected]
+        commands = [f"get {remote} {name}" for remote, name in selected]
+        run_psftp(directory, commands, credentials, args.host_key)
+        for name in names:
+            if not (directory / name).is_file() or (directory / name).stat().st_size == 0:
+                raise IOError(f"PSFTP did not download a non-empty {name}")
+        for name in names:
+            output = args.output_dir / name
+            (directory / name).replace(output)
+            LOGGER.info("Downloaded %s bytes to %s", output.stat().st_size, output)
+
+
+def backup_ccap(bank, report_date):
+    suffix = report_date.strftime("%m%y")
+    banks = ("pbb", "pibb") if bank == "both" else (bank,)
+    backups = []
+    with ExitStack() as stack:
+        for name in banks:
+            prefix = "i" if name == "pibb" else ""
+            members = (f"{prefix}cap1", f"{prefix}cap1_staff",
+                       f"{prefix}sumbal", f"{prefix}sumbal_staff",
+                       f"{prefix}cap{suffix}", f"{prefix}cap_staff{suffix}", "wmis")
+            folder = NPL_ROOT / name
+            staging = Path(stack.enter_context(TemporaryDirectory(prefix=".ccap-backup-", dir=folder)))
+            for member in members:
+                dataset = folder / f"{member}.sas7bdat"
+                try:
+                    before = dataset.stat()
+                except FileNotFoundError:
+                    LOGGER.info("No existing dataset to back up: %s", dataset)
+                    continue
+                staged = staging / dataset.name
+                copy2(dataset, staged)
+                after = dataset.stat()
+                if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
+                    raise RuntimeError(f"Dataset changed during backup: {dataset}")
+                index = dataset.with_suffix(".sas7bndx")
+                staged_index = None
+                if index.is_file():
+                    staged_index = staging / index.name
+                    copy2(index, staged_index)
+                backups.append((staged, staged_index, folder / f"{member}_backup.sas7bdat"))
+        for staged, staged_index, destination in backups:
+            staged.replace(destination)
+            backup_index = destination.with_suffix(".sas7bndx")
+            if staged_index is not None:
+                staged_index.replace(backup_index)
+            else:
+                backup_index.unlink(missing_ok=True)
+            LOGGER.info("Backed up %s", destination)
+    LOGGER.info("Backed up %s datasets in their NPL folders", len(backups))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--host-desc",
+                        help="Override HOST_DESC from the SFTP control file")
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument("--test-drr", dest="test_drr", action="store_true",
+                        help="Download the existing EIBMBTMY file from DRR")
+    target.add_argument("--eccris", dest="test_drr", action="store_false",
+                        help="Download the recovery rate files from eCCRIS (default)")
+    parser.set_defaults(test_drr=False)
+    parser.add_argument("--sftp-control", type=Path, default=CONTROL_FILE)
+    parser.add_argument("--host-key", help="Verified SSH host-key fingerprint for PSFTP")
+    parser.add_argument("--bank", choices=("both", "pbb", "pibb"), default="both")
+    parser.add_argument("--run-date", type=date.fromisoformat,
+                        help="Use this run date to select the CCAP month to back up")
+    parser.add_argument("--output-dir", type=Path, default=OUTPUT_DIR)
+    args = parser.parse_args()
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    now = datetime.now(ZoneInfo("Asia/Singapore"))
+    log_path = LOG_DIR / f"DOWNLOAD_HPRATE.{now:%Y%m%dT%H%M%S%f}.log"
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(message)s",
+        handlers=[logging.FileHandler(log_path, encoding="utf-8"), logging.StreamHandler()],
+    )
+    LOGGER.info("Log file: %s", log_path)
+    try:
+        download(args)
+        if not args.test_drr:
+            run_date = args.run_date or now.date()
+            report_date = run_date.replace(day=1) - timedelta(days=1)
+            backup_ccap(args.bank, report_date)
+    except Exception:
+        LOGGER.exception("DOWNLOAD_HPRATE failed")
+        raise
+
+
+if __name__ == "__main__":
+    main()
