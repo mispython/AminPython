@@ -1,335 +1,106 @@
-NOTE: Log file opened at  Sun, 6 Dec 2026 14:50:27.219
-1                                                          The SAS System                             14:50 Sunday, December 6, 2026
+LIBNAME DWHCTL '/sasdata/dwh/control';
 
-NOTE: Unable to open SASUSER.REGSTRY. WORK.REGSTRY will be opened instead.
-NOTE: All registry changes will be lost at the end of the session.
+/* (RUN ON EVERY 2ND, 10TH, 17TH, 24TH)  */
 
-WARNING: Unable to copy SASUSER registry to WORK registry. Because of this, you will not see registry customizations during this 
-         session.
-NOTE: Unable to open SASUSER.PROFILE. WORK.PROFILE will be opened instead.
-NOTE: All profile changes will be lost at the end of the session.
-NOTE: Copyright (c) 2025 by SAS Institute Inc., Cary, NC, USA. 
-NOTE: SAS (r) Proprietary Software 9.4 (TS1M9) 
-      Licensed to PUBLIC BANK BERHAD, Site 12602125.
-NOTE: This session is executing on the Linux 4.18.0-553.189.1.el8_10.x86_64 (LIN X64) platform.
+DATA REPTDATE;
+   TRIGDATE = &SAS_DT_SAS;
+   SELECT;
+      WHEN(8 <= DAY(TRIGDATE) <= 14) DO;
+         REPTDATE=MDY(MONTH(TRIGDATE),8,YEAR(TRIGDATE));;
+		 STARTDATE = MDY(MONTH(REPTDATE),1,YEAR(REPTDATE));
+         WK      ='1';
+      END;
+      WHEN(15 <= DAY(TRIGDATE) <= 21) DO;
+         REPTDATE=MDY(MONTH(TRIGDATE),15,YEAR(TRIGDATE));;
+		 STARTDATE = MDY(MONTH(REPTDATE),9,YEAR(REPTDATE));
+         WK      ='2';
+      END;
+      WHEN(22 <= DAY(TRIGDATE) <= 27) DO;
+         REPTDATE=MDY(MONTH(TRIGDATE),22,YEAR(TRIGDATE));;
+		 STARTDATE = MDY(MONTH(REPTDATE),16,YEAR(REPTDATE));
+         WK      ='3';
+      END;
+      OTHERWISE DO;
+         REPTDATE=INTNX('MONTH',TRIGDATE,-1,'E');
+		 STARTDATE = MDY(MONTH(REPTDATE),23,YEAR(REPTDATE));
+         WK      ='4';
+      END;
+   END;
 
+   CALL SYMPUT('NOWK',PUT(WK,$1.));
+   CALL SYMPUT('RDATE', PUT(REPTDATE, DDMMYY8.));
+   CALL SYMPUT('REPTMON', PUT(MONTH(REPTDATE), Z2.));
+   CALL SYMPUT('REPTYEAR',PUT(REPTDATE,YEAR2.));
+   CALL SYMPUT('DATE',PUT(STARTDATE,DDMMYYD10.));
+RUN;
 
+%PUT &DATE;
 
-NOTE: Analytical products:
-      
-      SAS/STAT 15.4
-
-NOTE: Additional host information:
-
- Linux LIN X64 4.18.0-553.189.1.el8_10.x86_64 #1 SMP Sun Nov 22 20:00:22 EST 2026 x86_64 Red Hat Enterprise Linux release 8.10 
-      (Ootpa) 
-
-You are running SAS 9. Some SAS 8 files will be automatically converted 
-by the V9 engine; others are incompatible.  Please see 
-http://support.sas.com/rnd/migration/planning/platform/64bit.html
-
-PROC MIGRATE will preserve current SAS file attributes and is 
-recommended for converting all your SAS libraries from any 
-SAS 8 release to SAS 9.  For details and examples, please see
-http://support.sas.com/rnd/migration/index.html
-
-
-This message is contained in the SAS news file, and is presented upon
-initialization.  Edit the file "news" in the "misc/base" directory to
-display site-specific news and information in the program log.
-The command line option "-nonews" will prevent this display.
-
-
-
-
-NOTE: SAS initialization used:
-      real time           0.03 seconds
-      cpu time            0.03 seconds
-      
-NOTE: Library SASDATA does not exist.
-NOTE: Libref EGS_CRM successfully assigned from logical server.
-NOTE: Libref EGS_RMD successfully assigned from logical server.
-NOTE: Libref EGS_RFS successfully assigned from logical server.
-NOTE: Libref EGS_FD successfully assigned from logical server.
-NOTE: Libref EGTASK successfully assigned from logical server.
-NOTE: Libref EGS_ALM successfully assigned from logical server.
-NOTE: A byte-order mark in the file "/sasapp/configEDW/Lev5/SASEDW/BatchServer/autoexec.sas" (for fileref "#LN00007") indicates 
-      that the data is encoded in "utf-8".  This encoding will be used to process the file.
-
-NOTE: AUTOEXEC processing beginning; file is /sasapp/configEDW/Lev5/SASEDW/BatchServer/autoexec.sas.
-
-NOTE: Libref DWHCTL was successfully assigned as follows: 
-2                                                          The SAS System                             14:50 Sunday, December 6, 2026
-
-      Engine:        V9 
-      Physical Name: /sasdata/dwh/control
-
-NOTE: Numeric values have been converted to character values at the places given by: (Line):(Column).
-      54:50    67:43    71:42    82:42    132:56   134:48   
-NOTE: Character values have been converted to numeric values at the places given by: (Line):(Column).
-      133:48   
-NOTE: There were 59 observations read from the data set DWHCTL.CTL_DWH_BATCH_DTTM.
-NOTE: The data set WORK.A has 59 observations and 18 variables.
-NOTE: Compressing data set WORK.A increased size by 100.00 percent. 
-      Compressed is 2 pages; un-compressed would require 1 pages.
-NOTE: DATA statement used (Total process time):
-      real time           0.01 seconds
-      cpu time            0.02 seconds
-      
-
-
-NOTE: Numeric values have been converted to character values at the places given by: (Line):(Column).
-      142:8   142:8   
-NOTE: There were 3 observations read from the data set DWHCTL.CTL_BATCH_MODE.
-NOTE: DATA statement used (Total process time):
-      real time           0.00 seconds
-      cpu time            0.00 seconds
-      
-
-DATEPART(RV38_TIMESTAMP)=24446
-DATEPART(APPROVESTMP)^=.
-NOTE: Data file DWHCTL.CTL_DWH_GLOBAL_HIGH_DTTM.DATA is in a format that is native to another host, or the file encoding does not 
-      match the session encoding. Cross Environment Data Access will be used, which might require additional CPU resources and 
-      might reduce performance.
-
-NOTE: There were 1 observations read from the data set DWHCTL.CTL_DWH_GLOBAL_HIGH_DTTM.
-NOTE: DATA statement used (Total process time):
-      real time           0.00 seconds
-      cpu time            0.00 seconds
-      
+DATA _NULL_;
+	FILE "/sasdata/dwh/logs/getELDS.txt" TERMSTR=CRLF;
+	PUT @1 'lcd /sasdata/rawdata/elds/eln';
+	PUT @1 "get newbnm1(&DATE).txt";
+	PUT @1 "get newbnm2(&DATE).txt";
+	PUT @1 "get newbnm3(&DATE).txt";
+	PUT @1 "get AABaselApp4(&DATE).txt";
+	PUT @1 "get AABaselApp5(&DATE).txt";
+	PUT @1 "get AABaselApp6(&DATE).txt";
+	PUT @1 "get AABaselApp7(&DATE).txt";
+	PUT @1 "get AABaselApp8(&DATE).txt";
+	PUT @1 "get AABaselApp9(&DATE).txt";
+	PUT @1 "get AABaselApp10(&DATE).txt";
+	PUT @1 "get AABaselApp11(&DATE).txt";
+	PUT @1 "get AABaselApp12(&DATE).txt";
+	PUT @1 "get AABaselApp13(&DATE).txt";
+	PUT @1 "get AABaselApp14(&DATE).txt";
+	PUT @1 "get AABaselApp15(&DATE).txt";
+	PUT @1 "get AABaselApp16(&DATE).txt";
+	PUT @1 "get AABaselApp17(&DATE).txt";
+	PUT @1 "get AABaselApp18(&DATE).txt";
+	PUT @1 "get AABaselApp19(&DATE).txt";
+	PUT @1 "get AABaselApp20(&DATE).txt";
+	PUT @1 "get AABaselApp21(&DATE).txt";
+	PUT @1 "get AABaselApp22(&DATE).txt";
+	PUT @1 "get AABaselRej4(&DATE).txt";
+	PUT @1 "get AABaselRej5(&DATE).txt";
+	PUT @1 "get AABaselRej6(&DATE).txt";
+	PUT @1 "get AABaselRej7(&DATE).txt";
+	PUT @1 "get AABaselRej8(&DATE).txt";
+	PUT @1 "get AABaselRej9(&DATE).txt";
+	PUT @1 "get AABaselRej10(&DATE).txt";
+	PUT @1 "get AABaselRej11(&DATE).txt";
+	PUT @1 "get AABaselRej12(&DATE).txt";
+	PUT @1 "get AABaselRej13(&DATE).txt";
+	PUT @1 "get AABaselRej14(&DATE).txt";
+	PUT @1 "get AABaselRej15(&DATE).txt";
+	PUT @1 "get AABaselRej16(&DATE).txt";
+	PUT @1 "get AABaselRej17(&DATE).txt";
+	PUT @1 "get AABaselRej18(&DATE).txt";
+	PUT @1 "get AABaselRej19(&DATE).txt";
+	PUT @1 "get AABaselRej20(&DATE).txt";
+	PUT @1 "get AABaselRej21(&DATE).txt";
+	PUT @1 "get AABaselRej22(&DATE).txt";
+	PUT @1 "get newbnmhp1(&DATE).txt";
+	PUT @1 "get newbnmhp2(&DATE).txt";
+	PUT @1 "get newbnmhp3(&DATE).txt";
+	PUT @1 "get newbnmCount(&DATE).txt";
+	PUT @1 "get newbnmhpCount(&DATE).txt";
+	PUT @1 "quit";
+		;
+RUN;
 
 
-NOTE: DATA statement used (Total process time):
-      real time           0.00 seconds
-      cpu time            0.00 seconds
-      
-
-
-NOTE: DATA statement used (Total process time):
-      real time           0.00 seconds
-      cpu time            0.00 seconds
-      
-
-
-NOTE: DATA statement used (Total process time):
-      real time           0.00 seconds
-      cpu time            0.00 seconds
-      
-
-NOTE: Libref DWHCTL has been deassigned.
-NOTE: Libref DWHCTL was successfully assigned as follows: 
-      Engine:        V9 
-3                                                          The SAS System                             14:50 Sunday, December 6, 2026
-
-      Physical Name: /sasdata/dwh/control
-
-NOTE: There were 28 observations read from the data set DWHCTL.CTL_MART_BATCH_DTTM.
-NOTE: DATA statement used (Total process time):
-      real time           0.00 seconds
-      cpu time            0.00 seconds
-      
-
-
-NOTE: There were 1 observations read from the data set DWHCTL.CTL_EHP_BATCH_MODE.
-NOTE: DATA statement used (Total process time):
-      real time           0.00 seconds
-      cpu time            0.00 seconds
-      
-
-
-NOTE: There were 3 observations read from the data set DWHCTL.CTL_BATCH_MODE.
-NOTE: DATA statement used (Total process time):
-      real time           0.00 seconds
-      cpu time            0.00 seconds
-      
-
-
-NOTE: Numeric values have been converted to character values at the places given by: (Line):(Column).
-      299:39   300:35   
-NOTE: Variable folder_path is uninitialized.
-NOTE: There were 3 observations read from the data set DWHCTL.CTL_BATCH_MODE.
-NOTE: DATA statement used (Total process time):
-      real time           0.00 seconds
-      cpu time            0.00 seconds
-      
-
-._d
-NOTE: Libref DWHCTL has been deassigned.
-REPTDATE=04DEC2026
-
-NOTE: AUTOEXEC processing completed.
-
-1          /****************************************************************************
-2           * Job:             ADHOC_CONV                            A57ZX8YI.BF0001NB *
-3           * Description:                                                             *
-4           *                                                                          *
-5           * Metadata Server: svdwh002                                                *
-6           * Port:            8565                                                    *
-7           * Location:        /Shared Data/SAS Warehouse/02 Jobs/PROGRAMS/ADHOC       *
-8           *                                                                          *
-9           * Server:          SASEDW                                A57ZX8YI.AS000002 *
-10          *                                                                          *
-11          * Generated on:    Monday, March 2, 2020 6:14:45 PM SGT                    *
-12          * Generated by:    sasdemo_edw                                             *
-13          * Version:         SAS Data Integration Studio 4.901                       *
-14          ****************************************************************************/
-15         
-16         /* Generate the process id for job  */
-17         %put Process ID: &SYSJOBID;
-Process ID: 2861439
-18         
-19         /* General macro variables  */
-4                                                          The SAS System                             14:50 Sunday, December 6, 2026
-
-20         %let jobID = %quote(A57ZX8YI.BF0001NB);
-21         %let etls_jobName = %nrquote(ADHOC_CONV);
-22         %let etls_userID = %nrquote(sasdemo_edw);
-23         
-24         /* Setup to capture return codes  */
-25         %global job_rc trans_rc sqlrc;
-26         %let sysrc = 0;
-27         %let job_rc = 0;
-28         %let trans_rc = 0;
-29         %let sqlrc = 0;
-30         %global etls_stepStartTime;
-31         /* initialize syserr to 0 */
-32         data _null_; run;
-
-NOTE: DATA statement used (Total process time):
-      real time           0.00 seconds
-      cpu time            0.00 seconds
-      
-
-33         
-34         %macro rcSet(error);
-35            %if (&error gt &trans_rc) %then
-36               %let trans_rc = &error;
-37            %if (&error gt &job_rc) %then
-38               %let job_rc = &error;
-39         %mend rcSet;
-40         
-41         %macro rcSetDS(error);
-42            if &error gt input(symget('trans_rc'),12.) then
-43               call symput('trans_rc',trim(left(put(&error,12.))));
-44            if &error gt input(symget('job_rc'),12.) then
-45               call symput('job_rc',trim(left(put(&error,12.))));
-46         %mend rcSetDS;
-47         
-48         /* Create metadata macro variables */
-49         %let IOMServer      = %nrquote(SASEDW);
-50         %let metaPort       = %nrquote(8565);
-51         %let metaServer     = %nrquote(svdwh002);
-52         
-53         /* Set metadata options */
-54         options metaport       = &metaPort
-55                 metaserver     = "&metaServer";
-56         
-57         /* Setup for capturing job status  */
-58         %let etls_startTime = %sysfunc(datetime(),datetime.);
-59         %let etls_recordsBefore = 0;
-60         %let etls_recordsAfter = 0;
-61         %let etls_lib = 0;
-62         %let etls_table = 0;
-63         
-64         %global etls_debug;
-65         %macro etls_setDebug;
-66            %if %str(&etls_debug) ne 0 %then
-67               OPTIONS MPRINT%str(;);
-68         %mend;
-69         %etls_setDebug;
-70         
-71         /*==========================================================================*
-5                                                          The SAS System                             14:50 Sunday, December 6, 2026
-
-72          * Step:            ADHOC_CONV                            A57ZX8YI.BI000QCK *
-73          * Transform:       User Written                                            *
-74          * Description:                                                             *
-75          *                                                                          *
-76          * Target Table:    User Written - work.WSY89K8U          A57ZX8YI.BK000ABS *
-77          *                                                                          *
-78          * User Written:    SourceCode                                              *
-79          *==========================================================================*/
-80         
-81         %let transformID = %quote(A57ZX8YI.BI000QCK);
-82         %let trans_rc = 0;
-83         %let etls_stepStartTime = %sysfunc(datetime(), datetime20.);
-84         
-85         %let _INPUT_count = 0;
-86         %let _OUTPUT_count = 1;
-87         %let _OUTPUT = work.WSY89K8U;
-88         %let _OUTPUT_connect = ;
-89         %let _OUTPUT_engine = ;
-90         %let _OUTPUT_memtype = DATA;
-91         %let _OUTPUT_options = %nrquote();
-92         %let _OUTPUT_alter = %nrquote();
-93         %let _OUTPUT_path = %nrquote(/User Written_A57ZX8YI.BK000ABS%(WorkTable%));
-94         %let _OUTPUT_type = 1;
-95         %let _OUTPUT_label = %nrquote();
-96         %let _OUTPUT_col_count = 0;
-97         %let _OUTPUT_filetype = WorkTable;
-98         
-99         %let _OUTPUT1 = work.WSY89K8U;
-100        %let _OUTPUT1_connect = ;
-101        %let _OUTPUT1_engine = ;
-102        %let _OUTPUT1_memtype = DATA;
-103        %let _OUTPUT1_options = %nrquote();
-104        %let _OUTPUT1_alter = %nrquote();
-105        %let _OUTPUT1_path = %nrquote(/User Written_A57ZX8YI.BK000ABS%(WorkTable%));
-106        %let _OUTPUT1_type = 1;
-107        %let _OUTPUT1_label = %nrquote();
-108        %let _OUTPUT1_col_count = 0;
-109        %let _OUTPUT1_filetype = WorkTable;
-110        
-111        /*---- Start of User Written Code  ----*/
-112        
-113        x 'rm -f /stgsrcsys/host/holding/TRIGGER_ADHOC.txt'
-NOTE: A byte-order mark in the file "/stgsrcsys/host/holding/ADHOC_CONV.sas" (for fileref "#LN00014") indicates that the data is 
-      encoded in "utf-8".  This encoding will be used to process the file.
-113      !                                                    ;
-114        %include '/stgsrcsys/host/holding/ADHOC_CONV.sas';
-
-NOTE: The infile "cd /sas/python/virt_edw;source bin/activate;python /stgsrcsys/host/holding/pythonpas/done/sftp_test.py" is:
-      Pipe command="cd /sas/python/virt_edw;source bin/activate;python /stgsrcsys/host/holding/pythonpas/done/sftp_test.py"
-
-psftp: unknown option "-pwfile"
-       try typing "psftp -h" for help
-Traceback (most recent call last):
-  File "/stgsrcsys/host/holding/pythonpas/done/sftp_test.py", line 94, in <module>
-    main()
-  File "/stgsrcsys/host/holding/pythonpas/done/sftp_test.py", line 90, in main
-    download(parser.parse_args())
-  File "/stgsrcsys/host/holding/pythonpas/done/sftp_test.py", line 70, in download
-6                                                          The SAS System                             14:50 Sunday, December 6, 2026
-
-    subprocess.run(command, cwd=directory, check=True, timeout=120)
-  File "/usr/lib64/python3.9/subprocess.py", line 528, in run
-    raise CalledProcessError(retcode, process.args,
-subprocess.CalledProcessError: Command '['psftp', '-batch', '-b', '/host_pq/mis/input/textfile/.hprecoveryrate-xhl8rvw8/get.sftp', '
--pwfile', '/host_pq/mis/input/textfile/.hprecoveryrate-xhl8rvw8/password', 'ftpcris@192.168.7.46']' returned non-zero exit status 1.
-NOTE: 12 records were read from the infile "cd /sas/python/virt_edw;source bin/activate;python 
-      /stgsrcsys/host/holding/pythonpas/done/sftp_test.py".
-      The minimum record length was 10.
-      The maximum record length was 264.
-NOTE: DATA statement used (Total process time):
-      real time           2.52 seconds
-      cpu time            0.01 seconds
-      
-
-156        /*---- End of User Written Code  ----*/
-157        
-158        %rcSet(&syserr);
-159        %rcSet(&sqlrc);
-160        
-161        
-162        /**  Step end ADHOC_CONV **/
-163        
-164        %let etls_endTime = %sysfunc(datetime(),datetime.);
-165        
-
-NOTE: SAS Institute Inc., SAS Campus Drive, Cary, NC USA 27513-2414
-NOTE: The SAS System used:
-      real time           4.62 seconds
-      cpu time            1.90 seconds
-      
-
-
+data _null_;
+	set dwhctl.ctl_dwh_sftp_info;
+	where index(trim(host_desc),'ELDS reportingFTP (ELDS09)');
+	
+	call symput('id',compress(sftp_id));
+	call symput('password',compress(sftp_pw));
+	call symput('host',compress(host_ip));
+run;
+   
+data _null_;                                                                    
+   sftp_cmd =  "echo y|psftp -b /sasdata/dwh/logs/getELDS.txt -be -pw &password. &id.@&host. >> /sasdata/dwh/logs/getELDS.txt";                                 
+   rc = system(sftp_cmd);                                                       
+   if rc > 0 then abort;                                                        
+run; 
