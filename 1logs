@@ -1,31 +1,40 @@
+//FTPM2CAP   JOB MSGCLASS=X,MSGLEVEL=(1,1),REGION=64M
+/*JOBPARM S=S1M1
+//*
+//RUNSFTP  EXEC COZBATCH,COZPARM='PARM#CER'
+//CMD.SYSUT1 DD DISP=SHR,DSN=OPER.PBB.PARMLIB(COZD2CCR)
+//           DD *
 lzopts servercp=$servercp,notrim,overflow=trunc,mode=text
 lzopts linerule=$lr
 cd /ftp
-cd Upload
-lzopts lrecl=100,recfm=fb,blksize=0,space=cyl.5.1
-GET HPRECOVERYRATE //!SAP.PBB.CAP.RECRATE.TEXT
-
-lzopts servercp=$servercp,notrim,overflow=trunc,mode=text
-lzopts linerule=$lr
-cd /ftp
-cd UploadI
-lzopts lrecl=100,recfm=fb,blksize=0,space=cyl.5.1
-GET IHPRECOVERYRATE //!SAP.PIBB.CAP.RECRATE.TEXT
+cd Download
+put //SAP.PBB.FSAS5.TEXT      fsas5.txt
+put //SAP.PIBB.FSAS5.TEXT     ifsas5.txt
 EOB
-//SAS609   EXEC SAS609
-//PBB       DD DSN=SAP.PBB.CAP.RECRATE,DISP=OLD
-//PBBREC    DD DSN=SAP.PBB.CAP.RECRATE.TEXT,DISP=SHR
-//PIBB      DD DSN=SAP.PIBB.CAP.RECRATE,DISP=OLD
-//PIBBREC   DD DSN=SAP.PIBB.CAP.RECRATE.TEXT,DISP=SHR
-//SYSIN    DD *
-OPTIONS NOCENTER YEARCUTOFF=1960;
 
-DATA PBB.RECRATE;
-   INFILE PBBREC;
-   INPUT @001 RECOVERYRATIO      6.2;
-RUN;
 
-DATA PIBB.IRECRATE;
-   INFILE PIBBREC;
-   INPUT @001 RECOVERYRATIO      6.2;
-RUN;
+
+
+
+//******************************************************************
+//* FTP HOST DATASETS TO DATA REPORT REPOSITORY SYSTEM (DRR)
+//******************************************************************
+//RUNSFTP  EXEC COZBATCH
+//CMD.SYSUT1 DD DISP=SHR,DSN=OPER.PBB.PARMLIB(DRR#SFTP)
+//           DD *
+lzopts servercp=$servercp,notrim,overflow=trunc,mode=text
+lzopts linerule=$lr
+cd HPCC/MFRS
+PUT //SAP.PBB.CAPBRCH.TEXT           CAP.TXT
+PUT //SAP.PBB.CAPBRCH.STAFF.TEXT     CAP_STAFF.TXT
+PUT //SAP.PBB.CAPCAMP.STAFF.TEXT     CAPROVI_STAFF.TXT
+PUT //SAP.PBB.CAPCAMP.TEXT           CAPROVI.TXT
+PUT //SAP.PIBB.CAPBRCH.TEXT          ICA.TXT
+PUT //SAP.PIBB.CAPCAMP.TEXT          ICAPROVI.TXT
+PUT //SAP.PBB.CAPCATE.TEXT           SCAP.TXT
+PUT //SAP.PBB.CAPCATE.STAFF.TEXT     SCAP_STAFF.TXT
+PUT //SAP.PIBB.CAPCATE.TEXT          SICAP.TXT
+PUT //SAP.PIBB.CAPBRCH.STAFF.TEXT    ICA_STAFF.TXT
+PUT //SAP.PIBB.CAPCAMP.STAFF.TEXT    ICAPROVI_STAFF.TXT
+PUT //SAP.PIBB.CAPCATE.STAFF.TEXT    SICAP_STAFF.TXT
+EOB
