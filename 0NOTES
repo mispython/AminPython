@@ -1,34 +1,94 @@
 /host_pq/mis/input/WRI2OFF.txt
 
-psftp> find ls -l *HPRECOVERYRATE*
-psftp: unknown command "find"
-psftp> ls -l *HPRECOVERYRATE*
-Listing directory /ftp/Upload/-l
-Unable to open -l: no such file or directory
-psftp> ls *HPRECOVERYRATE*
-Listing directory /ftp/Upload
--rw-rw-r--    1 operaja  weblogic        6 Dec  4 20:13 HPRECOVERYRATE
-psftp>
-
-
-from file CTL_DWH_SFTP_INFO
-SFTP_ID	SFTP_PW	HOST_IP	HOST_DESC
-ftpcris	abcd1234	192.168.7.46	eCCRIS Server (svccr001)
-
-lzopts servercp=$servercp,notrim,overflow=trunc,mode=text
-lzopts linerule=$lr
-cd /ftp
-cd Upload
-lzopts lrecl=100,recfm=fb,blksize=0,space=cyl.5.1
-GET HPRECOVERYRATE //!SAP.PBB.CAP.RECRATE.TEXT
-
-lzopts servercp=$servercp,notrim,overflow=trunc,mode=text
-lzopts linerule=$lr
-cd /ftp
-cd UploadI
-lzopts lrecl=100,recfm=fb,blksize=0,space=cyl.5.1
-GET IHPRECOVERYRATE //!SAP.PIBB.CAP.RECRATE.TEXT
 
 /host_pq/mis/output/report/MNPCA
 
 /dwh/ftp/batch/PBBELF.txt
+
+
+
+"""Download the PBB and PIBB HP recovery rate files."""
+
+import argparse
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+
+CONTROL_FILE = Path("/sasdata/dwh/control/ctl_dwh_sftp_info.sas7bdat")
+HOST_DESC = "eCCRIS Server (svccr001)"
+REMOTE_FILES = {
+    "pbb": "/ftp/Upload/HPRECOVERYRATE",
+    "pibb": "/ftp/UploadI/IHPRECOVERYRATE",
+}
+OUTPUT_DIR = Path("/host_pq/mis/input/textfile")
+
+
+def connection_details(control_file, host_desc):
+    import pandas as pd
+
+    control = pd.read_sas(control_file, format="sas7bdat", encoding="utf-8")
+    control.columns = control.columns.str.strip().str.upper()
+    fields = ("HOST_IP", "SFTP_ID", "SFTP_PW")
+    missing = sorted({"HOST_DESC", *fields}.difference(control.columns))
+    if missing:
+        raise ValueError(f"Missing SFTP control columns: {', '.join(missing)}")
+
+    matches = control.loc[control["HOST_DESC"].fillna("").str.strip().eq(host_desc)]
+    if len(matches) != 1:
+        raise ValueError(f"Expected one HOST_DESC row for {host_desc!r}; found {len(matches)}")
+    row = matches.iloc[0]
+    details = []
+    for field in fields:
+        if pd.isna(row[field]) or not str(row[field]).strip():
+            raise ValueError(f"SFTP control field {field} is blank for {host_desc!r}")
+        details.append(str(row[field]).rstrip())
+    return tuple(details)
+
+
+def download(args):
+    import paramiko
+
+    host, username, password = connection_details(args.sftp_control, args.host_desc)
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    transfers = []
+    try:
+        with paramiko.SSHClient() as client:
+            client.load_system_host_keys()
+            if args.known_hosts:
+                client.load_host_keys(str(args.known_hosts))
+            client.set_missing_host_key_policy(paramiko.RejectPolicy())
+            client.connect(host, username=username, password=password, look_for_keys=False,
+                           allow_agent=False, timeout=30, auth_timeout=30, banner_timeout=30)
+            with client.open_sftp() as sftp:
+                sftp.get_channel().settimeout(60)
+                for bank, remote_file in REMOTE_FILES.items():
+                    if args.bank not in ("both", bank):
+                        continue
+                    output = args.output_dir / remote_file.rsplit("/", 1)[-1]
+                    with NamedTemporaryFile(dir=args.output_dir, delete=False) as stream:
+                        temporary = Path(stream.name)
+                        transfers.append((temporary, output))
+                        received = sftp.getfo(remote_file, stream)
+                    if received == 0 or temporary.stat().st_size != received:
+                        raise IOError(f"Empty or incomplete download of {remote_file}")
+        for temporary, output in transfers:
+            temporary.replace(output)
+            print(f"Downloaded {output.stat().st_size} bytes to {output}")
+    finally:
+        for temporary, _ in transfers:
+            temporary.unlink(missing_ok=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--host-desc", default=HOST_DESC,
+                        help="Override HOST_DESC from the SFTP control file")
+    parser.add_argument("--sftp-control", type=Path, default=CONTROL_FILE)
+    parser.add_argument("--known-hosts", type=Path, help="Additional trusted SSH known_hosts file")
+    parser.add_argument("--bank", choices=("both", "pbb", "pibb"), default="both")
+    parser.add_argument("--output-dir", type=Path, default=OUTPUT_DIR)
+    download(parser.parse_args())
+
+
+if __name__ == "__main__":
+    main()
