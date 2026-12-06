@@ -1,39 +1,52 @@
-2026-12-06 20:37:54,609 INFO Log file: /host_pq/logs/RUN_NPL1503.20261206T203754607308.log
-2026-12-06 20:37:54,609 INFO Run date 2026-12-06, report date 2026-11-30
-2026-12-06 20:37:54,609 INFO START EIBX1503
-2026-12-06 20:37:55,631 INFO [EIBX1503] 2026-12-06 20:37:55,630 INFO Log file: /host_pq/logs/EIBX1503.20261206T203755628948.log
-2026-12-06 20:37:55,631 INFO [EIBX1503] 2026-12-06 20:37:55,631 INFO Run date 2026-12-06; expected report date 2026-11-30
-2026-12-06 20:37:55,631 INFO [EIBX1503] 2026-12-06 20:37:55,631 INFO /stgsrcsys/host/holding/pythonpas/fmsnpl_pbb.txt header matches 30/11/26
-2026-12-06 20:37:55,632 INFO [EIBX1503] 2026-12-06 20:37:55,631 INFO /stgsrcsys/host/holding/pythonpas/fmsnpl_pibb.txt header matches 30/11/26
-2026-12-06 20:37:55,632 INFO [EIBX1503] 2026-12-06 20:37:55,631 INFO EIBX1503 completed; both FMSNPL headers match
-2026-12-06 20:37:55,779 INFO SUCCESS EIBX1503
-2026-12-06 20:37:55,780 INFO START EIBM1503
-2026-12-06 20:37:56,830 INFO [EIBM1503] 2026-12-06 20:37:56,829 INFO Log file: /host_pq/logs/EIBM1503.20261206T203756827622.log
-2026-12-06 20:37:56,830 INFO [EIBM1503] 2026-12-06 20:37:56,829 INFO EIBM1503 report date 2026-11-30, output directory /host_pq/mis/input/textfile
-2026-12-06 20:37:56,996 INFO [EIBM1503] 2026-12-06 20:37:56,995 ERROR EIBM1503 failed
-2026-12-06 20:37:56,996 INFO [EIBM1503] Traceback (most recent call last):
-2026-12-06 20:37:56,996 INFO [EIBM1503]   File "/stgsrcsys/host/holding/pythonpas/done/NPL1503.py", line 238, in run_job_main
-2026-12-06 20:37:56,996 INFO [EIBM1503]     generate(bank, stage == "special", period, staging, args.input_dir)
-2026-12-06 20:37:56,996 INFO [EIBM1503]   File "/stgsrcsys/host/holding/pythonpas/done/NPL1503.py", line 170, in generate
-2026-12-06 20:37:56,996 INFO [EIBM1503]     data = aggregate(input_dir / name, period, read_mappings())
-2026-12-06 20:37:56,996 INFO [EIBM1503]   File "/stgsrcsys/host/holding/pythonpas/done/NPL1503.py", line 102, in aggregate
-2026-12-06 20:37:56,996 INFO [EIBM1503]     raise ValueError("Mapping missing for: " + ", ".join(f"{kind} {code}" for kind, code in sorted(missing)))
-2026-12-06 20:37:56,996 INFO [EIBM1503] ValueError: Mapping missing for: LN 5, LN 15, LN 20, LN 200, LN 201, LN 205, LN 211, LN 216, LN 233, LN 234, LN 235, LN 244, LN 245, LN 246, LN 247, LN 248, LN 249, LN 250, LN 300, LN 301, LN 303, LN 307, LN 308, LN 311, LN 313, LN 315, LN 320, LN 322, LN 348, LN 359, LN 361, LN 363, LN 368, LN 512, LN 518, LN 532, LN 568, LN 574, LN 575, LN 577, LN 601, LN 602, LN 606, LN 607, LN 609, LN 610, LN 700, LN 705, LN 720, LN 900, LN 901, OD 30, OD 40, OD 42, OD 50, OD 87, OD 90, OD 100, OD 101, OD 102, OD 103, OD 112, OD 115, OD 116, OD 123, OD 150, OD 154, OD 155
-2026-12-06 20:37:56,996 INFO [EIBM1503] Traceback (most recent call last):
-2026-12-06 20:37:56,996 INFO [EIBM1503]   File "/stgsrcsys/host/holding/pythonpas/done/NPL1503.py", line 319, in <module>
-2026-12-06 20:37:56,996 INFO [EIBM1503]     raise SystemExit(main())
-2026-12-06 20:37:56,996 INFO [EIBM1503]   File "/stgsrcsys/host/holding/pythonpas/done/NPL1503.py", line 302, in main
-2026-12-06 20:37:56,997 INFO [EIBM1503]     run_job_main(args.job, *JOB_STEPS[args.job],
-2026-12-06 20:37:56,997 INFO [EIBM1503]   File "/stgsrcsys/host/holding/pythonpas/done/NPL1503.py", line 238, in run_job_main
-2026-12-06 20:37:56,997 INFO [EIBM1503]     generate(bank, stage == "special", period, staging, args.input_dir)
-2026-12-06 20:37:56,997 INFO [EIBM1503]   File "/stgsrcsys/host/holding/pythonpas/done/NPL1503.py", line 170, in generate
-2026-12-06 20:37:56,997 INFO [EIBM1503]     data = aggregate(input_dir / name, period, read_mappings())
-2026-12-06 20:37:56,997 INFO [EIBM1503]   File "/stgsrcsys/host/holding/pythonpas/done/NPL1503.py", line 102, in aggregate
-2026-12-06 20:37:56,997 INFO [EIBM1503]     raise ValueError("Mapping missing for: " + ", ".join(f"{kind} {code}" for kind, code in sorted(missing)))
-2026-12-06 20:37:56,997 INFO [EIBM1503] ValueError: Mapping missing for: LN 5, LN 15, LN 20, LN 200, LN 201, LN 205, LN 211, LN 216, LN 233, LN 234, LN 235, LN 244, LN 245, LN 246, LN 247, LN 248, LN 249, LN 250, LN 300, LN 301, LN 303, LN 307, LN 308, LN 311, LN 313, LN 315, LN 320, LN 322, LN 348, LN 359, LN 361, LN 363, LN 368, LN 512, LN 518, LN 532, LN 568, LN 574, LN 575, LN 577, LN 601, LN 602, LN 606, LN 607, LN 609, LN 610, LN 700, LN 705, LN 720, LN 900, LN 901, OD 30, OD 40, OD 42, OD 50, OD 87, OD 90, OD 100, OD 101, OD 102, OD 103, OD 112, OD 115, OD 116, OD 123, OD 150, OD 154, OD 155
-2026-12-06 20:37:57,248 ERROR FAILED EIBM1503 exit_code=1
-2026-12-06 20:37:57,248 INFO SKIPPED EIBMSPCL
-2026-12-06 20:37:57,248 INFO SKIPPED EIBMERGE
-2026-12-06 20:37:57,249 INFO SKIPPED EIIM1503
-2026-12-06 20:37:57,249 INFO SKIPPED EIIMSPCL
-2026-12-06 20:37:57,249 INFO SKIPPED EIIMERGE
+2026-12-06 20:43:24,593 INFO Log file: /host_pq/logs/RUN_NPL1503.20261206T204324531691.log
+2026-12-06 20:43:24,593 INFO Run date 2026-12-06, report date 2026-11-30
+2026-12-06 20:43:24,594 INFO START EIBX1503
+2026-12-06 20:43:25,709 INFO [EIBX1503] 2026-12-06 20:43:25,709 INFO Log file: /host_pq/logs/EIBX1503.20261206T204325650444.log
+2026-12-06 20:43:25,711 INFO [EIBX1503] 2026-12-06 20:43:25,710 INFO Run date 2026-12-06; expected report date 2026-11-30
+2026-12-06 20:43:25,711 INFO [EIBX1503] 2026-12-06 20:43:25,711 INFO /stgsrcsys/host/holding/pythonpas/fmsnpl_pbb.txt header matches 30/11/26
+2026-12-06 20:43:25,711 INFO [EIBX1503] 2026-12-06 20:43:25,711 INFO /stgsrcsys/host/holding/pythonpas/fmsnpl_pibb.txt header matches 30/11/26
+2026-12-06 20:43:25,711 INFO [EIBX1503] 2026-12-06 20:43:25,711 INFO EIBX1503 completed; both FMSNPL headers match
+2026-12-06 20:43:25,922 INFO SUCCESS EIBX1503
+2026-12-06 20:43:25,923 INFO START EIBM1503
+2026-12-06 20:43:27,065 INFO [EIBM1503] 2026-12-06 20:43:27,064 INFO Log file: /host_pq/logs/EIBM1503.20261206T204327000645.log
+2026-12-06 20:43:27,065 INFO [EIBM1503] 2026-12-06 20:43:27,064 INFO EIBM1503 report date 2026-11-30, output directory /host_pq/mis/input/textfile
+2026-12-06 20:43:27,516 INFO [EIBM1503] 2026-12-06 20:43:27,515 INFO Read /stgsrcsys/host/holding/pythonpas/fmsnpl_pbb.txt; 1911 groups and 8680 eligible accounts
+2026-12-06 20:43:27,597 INFO [EIBM1503] 2026-12-06 20:43:27,590 ERROR EIBM1503 failed
+2026-12-06 20:43:27,597 INFO [EIBM1503] Traceback (most recent call last):
+2026-12-06 20:43:27,598 INFO [EIBM1503]   File "/stgsrcsys/host/holding/pythonpas/done/NPL1503.py", line 238, in run_job_main
+2026-12-06 20:43:27,598 INFO [EIBM1503]     generate(bank, stage == "special", period, staging, args.input_dir)
+2026-12-06 20:43:27,598 INFO [EIBM1503]   File "/stgsrcsys/host/holding/pythonpas/done/NPL1503.py", line 171, in generate
+2026-12-06 20:43:27,598 INFO [EIBM1503]     historical = previous_amounts(OUTPUT_DIR / filename(bank, family, "AMT", previous), previous)
+2026-12-06 20:43:27,598 INFO [EIBM1503]   File "/stgsrcsys/host/holding/pythonpas/done/NPL1503.py", line 118, in previous_amounts
+2026-12-06 20:43:27,598 INFO [EIBM1503]     for line in detail_rows(path):
+2026-12-06 20:43:27,598 INFO [EIBM1503]   File "/stgsrcsys/host/holding/pythonpas/done/NPL1503.py", line 109, in detail_rows
+2026-12-06 20:43:27,598 INFO [EIBM1503]     with path.open("rb") as source:
+2026-12-06 20:43:27,598 INFO [EIBM1503]   File "/usr/lib64/python3.9/pathlib.py", line 1180, in open
+2026-12-06 20:43:27,598 INFO [EIBM1503]     return io.open(self, mode, buffering, encoding, errors, newline,
+2026-12-06 20:43:27,598 INFO [EIBM1503]   File "/usr/lib64/python3.9/pathlib.py", line 1038, in _opener
+2026-12-06 20:43:27,598 INFO [EIBM1503]     return self._accessor.open(self, flags, mode)
+2026-12-06 20:43:27,598 INFO [EIBM1503] FileNotFoundError: [Errno 2] No such file or directory: '/host_pq/mis/input/textfile/SAP.PBB.FMGL1503.AMT.1026'
+2026-12-06 20:43:27,599 INFO [EIBM1503] Traceback (most recent call last):
+2026-12-06 20:43:27,599 INFO [EIBM1503]   File "/stgsrcsys/host/holding/pythonpas/done/NPL1503.py", line 319, in <module>
+2026-12-06 20:43:27,599 INFO [EIBM1503]     raise SystemExit(main())
+2026-12-06 20:43:27,599 INFO [EIBM1503]   File "/stgsrcsys/host/holding/pythonpas/done/NPL1503.py", line 302, in main
+2026-12-06 20:43:27,599 INFO [EIBM1503]     run_job_main(args.job, *JOB_STEPS[args.job],
+2026-12-06 20:43:27,599 INFO [EIBM1503]   File "/stgsrcsys/host/holding/pythonpas/done/NPL1503.py", line 238, in run_job_main
+2026-12-06 20:43:27,599 INFO [EIBM1503]     generate(bank, stage == "special", period, staging, args.input_dir)
+2026-12-06 20:43:27,599 INFO [EIBM1503]   File "/stgsrcsys/host/holding/pythonpas/done/NPL1503.py", line 171, in generate
+2026-12-06 20:43:27,599 INFO [EIBM1503]     historical = previous_amounts(OUTPUT_DIR / filename(bank, family, "AMT", previous), previous)
+2026-12-06 20:43:27,599 INFO [EIBM1503]   File "/stgsrcsys/host/holding/pythonpas/done/NPL1503.py", line 118, in previous_amounts
+2026-12-06 20:43:27,599 INFO [EIBM1503]     for line in detail_rows(path):
+2026-12-06 20:43:27,599 INFO [EIBM1503]   File "/stgsrcsys/host/holding/pythonpas/done/NPL1503.py", line 109, in detail_rows
+2026-12-06 20:43:27,599 INFO [EIBM1503]     with path.open("rb") as source:
+2026-12-06 20:43:27,600 INFO [EIBM1503]   File "/usr/lib64/python3.9/pathlib.py", line 1180, in open
+2026-12-06 20:43:27,600 INFO [EIBM1503]     return io.open(self, mode, buffering, encoding, errors, newline,
+2026-12-06 20:43:27,600 INFO [EIBM1503]   File "/usr/lib64/python3.9/pathlib.py", line 1038, in _opener
+2026-12-06 20:43:27,600 INFO [EIBM1503]     return self._accessor.open(self, flags, mode)
+2026-12-06 20:43:27,600 INFO [EIBM1503] FileNotFoundError: [Errno 2] No such file or directory: '/host_pq/mis/input/textfile/SAP.PBB.FMGL1503.AMT.1026'
+2026-12-06 20:43:27,777 ERROR FAILED EIBM1503 exit_code=1
+2026-12-06 20:43:27,778 INFO SKIPPED EIBMSPCL
+2026-12-06 20:43:27,778 INFO SKIPPED EIBMERGE
+2026-12-06 20:43:27,778 INFO SKIPPED EIIM1503
+2026-12-06 20:43:27,778 INFO SKIPPED EIIMSPCL
+2026-12-06 20:43:27,778 INFO SKIPPED EIIMERGE
