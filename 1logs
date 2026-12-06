@@ -1,106 +1,116 @@
-LIBNAME DWHCTL '/sasdata/dwh/control';
+"""Download the EIBMBTMY test file from DRR, or recovery rates from eCCRIS."""
 
-/* (RUN ON EVERY 2ND, 10TH, 17TH, 24TH)  */
-
-DATA REPTDATE;
-   TRIGDATE = &SAS_DT_SAS;
-   SELECT;
-      WHEN(8 <= DAY(TRIGDATE) <= 14) DO;
-         REPTDATE=MDY(MONTH(TRIGDATE),8,YEAR(TRIGDATE));;
-		 STARTDATE = MDY(MONTH(REPTDATE),1,YEAR(REPTDATE));
-         WK      ='1';
-      END;
-      WHEN(15 <= DAY(TRIGDATE) <= 21) DO;
-         REPTDATE=MDY(MONTH(TRIGDATE),15,YEAR(TRIGDATE));;
-		 STARTDATE = MDY(MONTH(REPTDATE),9,YEAR(REPTDATE));
-         WK      ='2';
-      END;
-      WHEN(22 <= DAY(TRIGDATE) <= 27) DO;
-         REPTDATE=MDY(MONTH(TRIGDATE),22,YEAR(TRIGDATE));;
-		 STARTDATE = MDY(MONTH(REPTDATE),16,YEAR(REPTDATE));
-         WK      ='3';
-      END;
-      OTHERWISE DO;
-         REPTDATE=INTNX('MONTH',TRIGDATE,-1,'E');
-		 STARTDATE = MDY(MONTH(REPTDATE),23,YEAR(REPTDATE));
-         WK      ='4';
-      END;
-   END;
-
-   CALL SYMPUT('NOWK',PUT(WK,$1.));
-   CALL SYMPUT('RDATE', PUT(REPTDATE, DDMMYY8.));
-   CALL SYMPUT('REPTMON', PUT(MONTH(REPTDATE), Z2.));
-   CALL SYMPUT('REPTYEAR',PUT(REPTDATE,YEAR2.));
-   CALL SYMPUT('DATE',PUT(STARTDATE,DDMMYYD10.));
-RUN;
-
-%PUT &DATE;
-
-DATA _NULL_;
-	FILE "/sasdata/dwh/logs/getELDS.txt" TERMSTR=CRLF;
-	PUT @1 'lcd /sasdata/rawdata/elds/eln';
-	PUT @1 "get newbnm1(&DATE).txt";
-	PUT @1 "get newbnm2(&DATE).txt";
-	PUT @1 "get newbnm3(&DATE).txt";
-	PUT @1 "get AABaselApp4(&DATE).txt";
-	PUT @1 "get AABaselApp5(&DATE).txt";
-	PUT @1 "get AABaselApp6(&DATE).txt";
-	PUT @1 "get AABaselApp7(&DATE).txt";
-	PUT @1 "get AABaselApp8(&DATE).txt";
-	PUT @1 "get AABaselApp9(&DATE).txt";
-	PUT @1 "get AABaselApp10(&DATE).txt";
-	PUT @1 "get AABaselApp11(&DATE).txt";
-	PUT @1 "get AABaselApp12(&DATE).txt";
-	PUT @1 "get AABaselApp13(&DATE).txt";
-	PUT @1 "get AABaselApp14(&DATE).txt";
-	PUT @1 "get AABaselApp15(&DATE).txt";
-	PUT @1 "get AABaselApp16(&DATE).txt";
-	PUT @1 "get AABaselApp17(&DATE).txt";
-	PUT @1 "get AABaselApp18(&DATE).txt";
-	PUT @1 "get AABaselApp19(&DATE).txt";
-	PUT @1 "get AABaselApp20(&DATE).txt";
-	PUT @1 "get AABaselApp21(&DATE).txt";
-	PUT @1 "get AABaselApp22(&DATE).txt";
-	PUT @1 "get AABaselRej4(&DATE).txt";
-	PUT @1 "get AABaselRej5(&DATE).txt";
-	PUT @1 "get AABaselRej6(&DATE).txt";
-	PUT @1 "get AABaselRej7(&DATE).txt";
-	PUT @1 "get AABaselRej8(&DATE).txt";
-	PUT @1 "get AABaselRej9(&DATE).txt";
-	PUT @1 "get AABaselRej10(&DATE).txt";
-	PUT @1 "get AABaselRej11(&DATE).txt";
-	PUT @1 "get AABaselRej12(&DATE).txt";
-	PUT @1 "get AABaselRej13(&DATE).txt";
-	PUT @1 "get AABaselRej14(&DATE).txt";
-	PUT @1 "get AABaselRej15(&DATE).txt";
-	PUT @1 "get AABaselRej16(&DATE).txt";
-	PUT @1 "get AABaselRej17(&DATE).txt";
-	PUT @1 "get AABaselRej18(&DATE).txt";
-	PUT @1 "get AABaselRej19(&DATE).txt";
-	PUT @1 "get AABaselRej20(&DATE).txt";
-	PUT @1 "get AABaselRej21(&DATE).txt";
-	PUT @1 "get AABaselRej22(&DATE).txt";
-	PUT @1 "get newbnmhp1(&DATE).txt";
-	PUT @1 "get newbnmhp2(&DATE).txt";
-	PUT @1 "get newbnmhp3(&DATE).txt";
-	PUT @1 "get newbnmCount(&DATE).txt";
-	PUT @1 "get newbnmhpCount(&DATE).txt";
-	PUT @1 "quit";
-		;
-RUN;
+import argparse
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
 
 
-data _null_;
-	set dwhctl.ctl_dwh_sftp_info;
-	where index(trim(host_desc),'ELDS reportingFTP (ELDS09)');
-	
-	call symput('id',compress(sftp_id));
-	call symput('password',compress(sftp_pw));
-	call symput('host',compress(host_ip));
-run;
-   
-data _null_;                                                                    
-   sftp_cmd =  "echo y|psftp -b /sasdata/dwh/logs/getELDS.txt -be -pw &password. &id.@&host. >> /sasdata/dwh/logs/getELDS.txt";                                 
-   rc = system(sftp_cmd);                                                       
-   if rc > 0 then abort;                                                        
-run; 
+CONTROL_FILE = Path("/sasdata/dwh/control/ctl_dwh_sftp_info.sas7bdat")
+HOST_DESC = "eCCRIS Server (svccr001)"
+DRR_HOST_DESC = "Data Report Repository (DRR)"
+DRR_TEST_FILE = ("/FD-MA/LOAN/BTLIMIT.TXT", "BTLIMIT_DRR_TEST.TXT")
+REMOTE_FILES = {
+    "pbb": "/ftp/Upload/HPRECOVERYRATE",
+    "pibb": "/ftp/UploadI/IHPRECOVERYRATE",
+}
+OUTPUT_DIR = Path("/host_pq/mis/input/textfile")
+
+
+def connection_details(control_file, host_desc):
+    import pandas as pd
+
+    control = pd.read_sas(control_file, format="sas7bdat", encoding="utf-8")
+    control.columns = control.columns.str.strip().str.upper()
+    fields = ("HOST_IP", "SFTP_ID", "SFTP_PW")
+    missing = sorted({"HOST_DESC", *fields}.difference(control.columns))
+    if missing:
+        raise ValueError(f"Missing SFTP control columns: {', '.join(missing)}")
+
+    descriptions = control["HOST_DESC"].fillna("").str.strip()
+    matches = control.loc[descriptions.eq(host_desc)]
+    if matches.empty and host_desc == DRR_HOST_DESC:
+        matches = control.loc[descriptions.str.contains(host_desc, regex=False)]
+    if len(matches) != 1:
+        raise ValueError(f"Expected one HOST_DESC row for {host_desc!r}; found {len(matches)}")
+    row = matches.iloc[0]
+    details = []
+    for field in fields:
+        if pd.isna(row[field]) or not str(row[field]).strip():
+            raise ValueError(f"SFTP control field {field} is blank for {host_desc!r}")
+        details.append(str(row[field]).rstrip())
+    return tuple(details)
+
+
+def download(args):
+    default_host = DRR_HOST_DESC if args.test_drr else HOST_DESC
+    host, username, password = connection_details(args.sftp_control, args.host_desc or default_host)
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    selected = [
+        (remote, remote.rsplit("/", 1)[-1])
+        for bank, remote in REMOTE_FILES.items()
+        if args.bank in ("both", bank)
+    ]
+    if args.test_drr:
+        selected = [DRR_TEST_FILE]
+    with TemporaryDirectory(prefix=".hprecoveryrate-", dir=args.output_dir.resolve()) as directory:
+        directory = Path(directory)
+        batch = directory / "get.sftp"
+        names = [name for _, name in selected]
+        commands = [f"get {remote} {name}" for remote, name in selected]
+        batch.write_text("\n".join([*commands, "quit", ""]), encoding="ascii")
+        if "\n" in password or "\r" in password:
+            raise ValueError("SFTP password must fit on one line for PSFTP")
+        password_file = directory / "password"
+        password_file.write_text(password + "\n", encoding="utf-8")
+        command = ["psftp", "-batch", "-b", str(batch)]
+        if args.host_key:
+            command.extend(["-hostkey", args.host_key])
+        endpoint = f"{username}@{host}"
+        try:
+            result = subprocess.run(
+                [*command, "-pwfile", str(password_file), endpoint],
+                cwd=directory, capture_output=True, text=True, errors="replace", timeout=120,
+            )
+            output = result.stdout + result.stderr
+            if result.returncode and "-pwfile" in output and "unknown option" in output.lower():
+                print("PSFTP version requires the legacy -pw option", flush=True)
+                result = subprocess.run(
+                    [*command, "-pw", password, endpoint],
+                    cwd=directory, capture_output=True, text=True, errors="replace", timeout=120,
+                )
+                output = result.stdout + result.stderr
+        except subprocess.TimeoutExpired:
+            raise RuntimeError("PSFTP download timed out") from None
+        if output:
+            print(output.replace(password, "[redacted]"), end="", flush=True)
+        if result.returncode:
+            raise RuntimeError(f"PSFTP download failed with exit code {result.returncode}")
+        for name in names:
+            if not (directory / name).is_file() or (directory / name).stat().st_size == 0:
+                raise IOError(f"PSFTP did not download a non-empty {name}")
+        for name in names:
+            output = args.output_dir / name
+            (directory / name).replace(output)
+            print(f"Downloaded {output.stat().st_size} bytes to {output}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--host-desc",
+                        help="Override HOST_DESC from the SFTP control file")
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument("--test-drr", dest="test_drr", action="store_true",
+                        help="Download the existing EIBMBTMY file from DRR (default)")
+    target.add_argument("--eccris", dest="test_drr", action="store_false",
+                        help="Download the recovery rate files from eCCRIS")
+    parser.set_defaults(test_drr=True)
+    parser.add_argument("--sftp-control", type=Path, default=CONTROL_FILE)
+    parser.add_argument("--host-key", help="Verified SSH host-key fingerprint for PSFTP")
+    parser.add_argument("--bank", choices=("both", "pbb", "pibb"), default="both")
+    parser.add_argument("--output-dir", type=Path, default=OUTPUT_DIR)
+    download(parser.parse_args())
+
+
+if __name__ == "__main__":
+    main()
