@@ -1,147 +1,59 @@
-1                                                          The SAS System                             14:21 Sunday, December 6, 2026
+/* Compare the PIBB FSAS5 files without relying on record order. */
+filename orig "/stgsrcsys/host/holding/pythonpas/SAP.PIBB.FSAS5.TEXT";
+filename conv "/host_pq/mis/output/report/CCAP/SAP.PIBB.FSAS5.TEXT";
 
-1          ;*';*";*/;quit;run;
-2          OPTIONS PAGENO=MIN;
-3          %LET _CLIENTTASKLABEL='Program';
-4          %LET _CLIENTPROCESSFLOWNAME='Standalone Not In Project';
-5          %LET _CLIENTPROJECTPATH='';
-6          %LET _CLIENTPROJECTPATHHOST='';
-7          %LET _CLIENTPROJECTNAME='';
-8          %LET _SASPROGRAMFILE='';
-9          %LET _SASPROGRAMFILEHOST='';
-10         
-11         ODS _ALL_ CLOSE;
-12         OPTIONS DEV=SVG;
-13         GOPTIONS XPIXELS=0 YPIXELS=0;
-14         %macro HTML5AccessibleGraphSupported;
-15             %if %_SAS_VERCOMP_FV(9,4,4, 0,0,0) >= 0 %then ACCESSIBLE_GRAPH;
-16         %mend;
-17         FILENAME EGHTML TEMP;
-18         ODS HTML5(ID=EGHTML) FILE=EGHTML
-19             OPTIONS(BITMAP_MODE='INLINE')
-20             %HTML5AccessibleGraphSupported
-21             ENCODING='utf-8'
-22             STYLE=HTMLBlue
-23             NOGTITLE
-24             NOGFOOTNOTE
-25             GPATH=&sasworklocation
-26         ;
-NOTE: Writing HTML5(EGHTML) Body file: EGHTML
-27         
-28         /*libname lnpbb  '/dwh/ln_ln' access=readonly;*/
-29         /*libname lnpibb '/dwh/iln_ln' access=readonly;*/
-30         /*libname nplpbb '/exdwh/host/ln/npl_hp_sasdata/pbb' access=readonly;*/
-31         /*libname nplpib '/exdwh/host/ln/npl_hp_sasdata/pibb' access=readonly;*/
-32         /**/
-33         /*proc contents data=lnpbb.ln11426 varnum; run;*/
-34         /*proc contents data=lnpibb.iln11426 varnum; run;*/
-35         /*proc contents data=nplpbb.cap_staff1225 varnum; run;*/
-36         /*proc contents data=nplpib.icap_staff1225 varnum; run;*/
-37         
-38         %let file = SAP.PIBB.FSAS5.TEXT;
-39         
-40         filename oldfile "/stgsrcsys/host/holding/pythonpas/&file";
-41         filename newfile "/host_pq/mis/output/report/CCAP/&file";
-42         
-43         data work.old_rows;
-44             length old_text $32767;
-45             infile oldfile lrecl=32767 truncover;
-46             input;
-47             line_no = _n_;
-48             old_text = _infile_;
-49         run;
+data work.fsas5_lines(keep=version record);
+    length version $1 record $71;
+    infile orig lrecl=32767 truncover end=last_orig;
+    do until(last_orig);
+        input record $char71.;
+        version='O';
+        output;
+    end;
+    infile conv lrecl=32767 truncover end=last_conv;
+    do until(last_conv);
+        input record $char71.;
+        version='P';
+        output;
+    end;
+    stop;
+run;
 
-NOTE: The infile OLDFILE is:
-      Filename=/stgsrcsys/host/holding/pythonpas/SAP.PIBB.FSAS5.TEXT,
-      Owner Name=sasdemo_edw,Group Name=domain users,
-      Access Permission=-rw-rw-r--,
-      Last Modified=06Dec2026:16:06:06,
-      File Size (bytes)=74499639
+proc sql;
+    create table work.fsas5_records as
+    select record,
+           sum(version='O') as original_count,
+           sum(version='P') as python_count
+    from work.fsas5_lines
+    group by record;
 
-2                                                          The SAS System                             14:21 Sunday, December 6, 2026
+    create table work.fsas5_keys as
+    select substr(record,1,10) as account length=10,
+           substr(record,12,5) as note length=5,
+           sum(original_count) as original_count,
+           sum(python_count) as python_count,
+           sum(max(original_count-python_count,0)) as original_unmatched,
+           sum(max(python_count-original_count,0)) as python_unmatched
+    from work.fsas5_records
+    group by calculated account, calculated note;
+quit;
 
-NOTE: 1020543 records were read from the infile OLDFILE.
-      The minimum record length was 71.
-      The maximum record length was 71.
-NOTE: The data set WORK.OLD_ROWS has 1020543 observations and 2 variables.
-NOTE: Compressing data set WORK.OLD_ROWS decreased size by 99.79 percent. 
-      Compressed is 2151 pages; un-compressed would require 1020543 pages.
-NOTE: DATA statement used (Total process time):
-      real time           21.65 seconds
-      cpu time            21.54 seconds
-      
+data _null_;
+    set work.fsas5_keys end=last;
+    original_rows + original_count;
+    python_rows + python_count;
+    exact_rows + min(original_count-original_unmatched, python_count-python_unmatched);
+    original_only_keys + (original_count>0 and python_count=0);
+    python_only_keys + (python_count>0 and original_count=0);
+    common_keys_count_changed + (original_count>0 and python_count>0 and original_count ne python_count);
+    common_keys_same_count_changed + (original_count>0 and original_count=python_count and
+                                      (original_unmatched>0 or python_unmatched>0));
+    if last then do;
+        putlog 'PIBB_MATCH ' original_rows= python_rows= exact_rows=;
+        putlog 'PIBB_KEYS ' original_only_keys= python_only_keys=
+            common_keys_count_changed= common_keys_same_count_changed=;
+    end;
+run;
 
-50         
-51         data work.new_rows;
-52             length new_text $32767;
-53             infile newfile lrecl=32767 truncover;
-54             input;
-55             line_no = _n_;
-56             new_text = _infile_;
-57         run;
-
-NOTE: The infile NEWFILE is:
-      Filename=/host_pq/mis/output/report/CCAP/SAP.PIBB.FSAS5.TEXT,
-      Owner Name=root,Group Name=sas,
-      Access Permission=-rwxrwxr-x,
-      Last Modified=06Dec2026:15:53:20,
-      File Size (bytes)=73491624
-
-NOTE: 1020717 records were read from the infile NEWFILE.
-      The minimum record length was 71.
-      The maximum record length was 71.
-NOTE: The data set WORK.NEW_ROWS has 1020717 observations and 2 variables.
-NOTE: Compressing data set WORK.NEW_ROWS decreased size by 99.79 percent. 
-      Compressed is 2151 pages; un-compressed would require 1020717 pages.
-NOTE: DATA statement used (Total process time):
-      real time           21.57 seconds
-      cpu time            21.34 seconds
-      
-
-58         
-59         data _null_;
-60             merge work.old_rows(in=old) work.new_rows(in=new) end=eof;
-61             by line_no;
-62         
-63             original_lines + old;
-64             python_lines + new;
-65             if not old or not new or old_text ne new_text then do;
-66                 different_lines + 1;
-67                 if different_lines = 1 then first_diff = line_no;
-68             end;
-69             retain first_diff;
-70         
-71             if eof then putlog 'PIBB_COMPARE ' original_lines= python_lines=
-72                                  different_lines= first_diff=;
-73         run;
-
-PIBB_COMPARE original_lines=1020543 python_lines=1020717 different_lines=1020380 first_diff=1
-NOTE: There were 1020543 observations read from the data set WORK.OLD_ROWS.
-NOTE: There were 1020717 observations read from the data set WORK.NEW_ROWS.
-3                                                          The SAS System                             14:21 Sunday, December 6, 2026
-
-NOTE: DATA statement used (Total process time):
-      real time           8.26 seconds
-      cpu time            8.23 seconds
-      
-
-74         
-75         filename oldfile clear;
-NOTE: Fileref OLDFILE has been deassigned.
-76         filename newfile clear;
-NOTE: Fileref NEWFILE has been deassigned.
-77         
-78         %LET _CLIENTTASKLABEL=;
-79         %LET _CLIENTPROCESSFLOWNAME=;
-80         %LET _CLIENTPROJECTPATH=;
-81         %LET _CLIENTPROJECTPATHHOST=;
-82         %LET _CLIENTPROJECTNAME=;
-83         %LET _SASPROGRAMFILE=;
-84         %LET _SASPROGRAMFILEHOST=;
-85         
-86         ;*';*";*/;quit;run;
-87         ODS _ALL_ CLOSE;
-88         
-89         
-90         QUIT; RUN;
-91         
+filename orig clear;
+filename conv clear;
