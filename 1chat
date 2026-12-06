@@ -1,62 +1,20 @@
-"""Validate the reporting date in the two normal FMSNPL files."""
-
-import argparse
-from datetime import date, datetime, timedelta
-import logging
-from pathlib import Path
-from zoneinfo import ZoneInfo
-
-
-INPUT_DIR = Path("/stgsrcsys/host/ftpfiles")
-LOG_DIR = Path("/host_pq/logs")
-INPUT_FILES = ("fmsnpl_pbb.txt", "fmsnpl_pibb.txt")
-LOGGER = logging.getLogger("EIBX1503")
-
-
-def check_headers(report_date):
-    expected = report_date.strftime("%d/%m/%y")
-    valid = True
-    for name in INPUT_FILES:
-        path = INPUT_DIR / name
-        try:
-            with path.open("rb") as source:
-                header = source.read(8).decode("ascii", errors="replace")
-        except OSError as error:
-            LOGGER.error("Could not read %s: %s", path, error)
-            valid = False
-            continue
-        if header != expected:
-            LOGGER.error("%s header %r does not match the expected date %s", path, header, expected)
-            valid = False
-        else:
-            LOGGER.info("%s header matches %s", path, expected)
-    return valid
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--run-date", type=date.fromisoformat,
-                        help="Override the run date for a rerun (YYYY-MM-DD)")
-    args = parser.parse_args()
-
-    now = datetime.now(ZoneInfo("Asia/Singapore"))
-    run_date = args.run_date or now.date()
-    report_date = run_date.replace(day=1) - timedelta(days=1)
-    LOG_DIR.mkdir(parents=True, exist_ok=True)
-    log_path = LOG_DIR / f"EIBX1503.{now:%Y%m%dT%H%M%S%f}.log"
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(message)s",
-        handlers=[logging.FileHandler(log_path, encoding="utf-8"), logging.StreamHandler()],
-    )
-    LOGGER.info("Log file: %s", log_path)
-    LOGGER.info("Run date %s; expected report date %s", run_date, report_date)
-    if not check_headers(report_date):
-        LOGGER.error("EIBX1503 failed; stopping with exit code 77")
-        return 77
-    LOGGER.info("EIBX1503 completed; both FMSNPL headers match")
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+2026-12-06 20:22:54,373 INFO Log file: /host_pq/logs/RUN_NPL1503.20261206T202254371698.log
+2026-12-06 20:22:54,374 INFO Run date 2026-12-06, report date 2026-11-30
+2026-12-06 20:22:54,374 INFO START EIBX1503
+2026-12-06 20:22:55,375 INFO [EIBX1503] 2026-12-06 20:22:55,375 INFO Log file: /host_pq/logs/EIBX1503.20261206T202255373081.log
+2026-12-06 20:22:55,376 INFO [EIBX1503] 2026-12-06 20:22:55,375 INFO Run date 2026-12-06; expected report date 2026-11-30
+2026-12-06 20:22:55,376 INFO [EIBX1503] 2026-12-06 20:22:55,376 INFO /stgsrcsys/host/holding/pythonpas/fmsnpl_pbb.txt header matches 30/11/26
+2026-12-06 20:22:55,376 INFO [EIBX1503] 2026-12-06 20:22:55,376 INFO /stgsrcsys/host/holding/pythonpas/fmsnpl_pibb.txt header matches 30/11/26
+2026-12-06 20:22:55,376 INFO [EIBX1503] 2026-12-06 20:22:55,376 INFO EIBX1503 completed; both FMSNPL headers match
+2026-12-06 20:22:55,528 INFO SUCCESS EIBX1503
+2026-12-06 20:22:55,528 INFO START EIBM1503
+2026-12-06 20:22:56,545 INFO [EIBM1503] Traceback (most recent call last):
+2026-12-06 20:22:56,545 INFO [EIBM1503]   File "/stgsrcsys/host/holding/pythonpas/done/EIBM1503.py", line 3, in <module>
+2026-12-06 20:22:56,545 INFO [EIBM1503]     from npl1503 import main
+2026-12-06 20:22:56,545 INFO [EIBM1503] ModuleNotFoundError: No module named 'npl1503'
+2026-12-06 20:22:56,745 ERROR FAILED EIBM1503 exit_code=1
+2026-12-06 20:22:56,746 INFO SKIPPED EIBMSPCL
+2026-12-06 20:22:56,746 INFO SKIPPED EIBMERGE
+2026-12-06 20:22:56,746 INFO SKIPPED EIIM1503
+2026-12-06 20:22:56,746 INFO SKIPPED EIIMSPCL
+2026-12-06 20:22:56,746 INFO SKIPPED EIIMERGE
