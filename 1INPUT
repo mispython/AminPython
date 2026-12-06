@@ -1,8 +1,46 @@
-Step	PBB EIBMCCAP	PIBB EIIMCCAP
-1	EIBCAP41	EIICAP41
-2	EIBCAPS1	EIICAPS1
-3	EIBCAP42	EIICAP42
-4	EIBCAPS2	EIICAPS2
-5	EIBCAP43	EIICAP43
-6	EIBCAPS3	EIICAPS3
-7	EIBCAP44	EIICAP44
+THIS IS JOB EIBMCCAP (PBB)
+
+THIS IS EIBCAP41
+<paste full SAS code>
+
+THIS IS EIBCAPS1
+<paste full SAS code>
+
+THIS IS EIBCAP42
+<paste full SAS code>
+
+THIS IS EIBCAPS2
+<paste full SAS code>
+
+THIS IS EIBCAP43
+<paste full SAS code>
+
+THIS IS EIBCAPS3
+<paste full SAS code>
+
+THIS IS EIBCAP44
+<paste full SAS code>
+
+
+THIS IS JOB EIIMCCAP (PIBB)
+
+THIS IS EIICAP41
+<paste full SAS code>
+
+THIS IS EIICAPS1
+<paste full SAS code>
+
+THIS IS EIICAP42
+<paste full SAS code>
+
+THIS IS EIICAPS2
+<paste full SAS code>
+
+THIS IS EIICAP43
+<paste full SAS code>
+
+THIS IS EIICAPS3
+<paste full SAS code>
+
+THIS IS EIICAP44
+<paste full SAS code>
