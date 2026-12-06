@@ -15,7 +15,19 @@ from file CTL_DWH_SFTP_INFO
 SFTP_ID	SFTP_PW	HOST_IP	HOST_DESC
 ftpcris	abcd1234	192.168.7.46	eCCRIS Server (svccr001)
 
+lzopts servercp=$servercp,notrim,overflow=trunc,mode=text
+lzopts linerule=$lr
+cd /ftp
+cd Upload
+lzopts lrecl=100,recfm=fb,blksize=0,space=cyl.5.1
+GET HPRECOVERYRATE //!SAP.PBB.CAP.RECRATE.TEXT
 
+lzopts servercp=$servercp,notrim,overflow=trunc,mode=text
+lzopts linerule=$lr
+cd /ftp
+cd UploadI
+lzopts lrecl=100,recfm=fb,blksize=0,space=cyl.5.1
+GET IHPRECOVERYRATE //!SAP.PIBB.CAP.RECRATE.TEXT
 
 /host_pq/mis/output/report/MNPCA
 
