@@ -1,6 +1,6 @@
-/* LN6072 rerun for 29NOV2026 through 07DEC2026, inclusive. */
-%let first_run_date = 29NOV2026;
-%let last_run_date = 07DEC2026;
+/* Set the input filename date and the corresponding SAS batch date. */
+%let input_file_date = 20261202;
+%let batch_date = 30NOV2026;
 %let fallback_dir = /host/loan/sas/output;
 
 %let log_stamp = %sysfunc(datetime(),b8601dt26.6);
@@ -263,36 +263,29 @@ run;
 %mend;
 
 %macro rerun_ln6072;
-   %local day first_day last_day file_day raw_file batch_dttm first_date
-          missing_files;
+   %local day file_day raw_file batch_dttm first_date;
 
    %if %sysfunc(libref(holding)) ne 0 or %sysfunc(libref(lkpbase)) ne 0 %then %do;
       %put ERROR: Cannot assign the HOLDING or LKPBASE library.;
       %abort cancel;
    %end;
 
-   %let first_day = %sysfunc(inputn(&first_run_date,date9.));
-   %let last_day = %sysfunc(inputn(&last_run_date,date9.));
-
-   %let missing_files = 0;
-   %do day = &first_day %to &last_day;
-      %let file_day = %sysfunc(putn(&day,yymmddn8.));
-      %let raw_file = &fallback_dir/LN6072_OUTFL_&file_day..txt;
-      %if %sysfunc(fileexist(&raw_file)) %then %do;
-         %let batch_dttm = %sysfunc(putn(&day,date9.)):00:00:00;
-         %let first_date = %sysfunc(intnx(month,&day,0,b));
-         %run_ln6072(&raw_file, &batch_dttm, &first_date, &file_day);
-      %end;
-      %else %do;
-         %put ERROR: Missing LN6072 input &raw_file;
-         %let missing_files = %eval(&missing_files + 1);
-      %end;
-   %end;
-
-   %if &missing_files > 0 %then %do;
-      %put ERROR: LN6072 rerun incomplete. Missing input files: &missing_files..;
+   %let raw_file = &fallback_dir/LN6072_OUTFL_&input_file_date..txt;
+   %if not %sysfunc(fileexist(&raw_file)) %then %do;
+      %put ERROR: Missing LN6072 input &raw_file;
       %abort cancel;
    %end;
+
+   %let day = %sysfunc(inputn(&batch_date,date9.));
+   %if &day = . %then %do;
+      %put ERROR: Invalid BATCH_DATE &batch_date.. Use DATE9 format.;
+      %abort cancel;
+   %end;
+
+   %let file_day = %sysfunc(putn(&day,yymmddn8.));
+   %let batch_dttm = %sysfunc(putn(&day,date9.)):00:00:00;
+   %let first_date = %sysfunc(intnx(month,&day,0,b));
+   %run_ln6072(&raw_file, &batch_dttm, &first_date, &file_day);
 %mend;
 
 %rerun_ln6072;
