@@ -1,294 +1,199 @@
-/* Set the input filename date and the corresponding SAS batch date. */
-%let input_file_date = 20261129;
-%let batch_date = 29NOV2026;
-%let fallback_dir = /host/loan/sas/output;
+/*==========================================================================* 
+ * Step:            Table Loader                          A57ZX8YI.BI001DWJ * 
+ * Transform:       Table Loader (Version 2.1)                              * 
+ * Description:     PIBB                                                    * 
+ *                                                                          * 
+ * Source Table:    Splitter 1 - work.W40RTW3             A57ZX8YI.BK000J3D * 
+ * Target Table:    ILN_R6072_ADDON_EARN_yyyymm -         A57ZX8YI.BD0006RP * 
+ *                  ILN_LN.ILN_R6072_ADDON_EARN_&yyyymm                     * 
+ *                  _ln                                                     * 
+ *==========================================================================*/ 
 
-%let log_stamp = %sysfunc(datetime(),b8601dt26.6);
-%let log_stamp = %sysfunc(compress(&log_stamp,%str(-:.)));
-%let log_path = /host_pq/logs/LN6072_RERUN_&log_stamp..log;
-%put NOTE: LN6072 rerun log &log_path;
+%let transformID = %quote(A57ZX8YI.BI001DWJ);
+%let trans_rc = 0;
+%let etls_stepStartTime = %sysfunc(datetime(), datetime20.); 
 
-proc printto log="&log_path" new;
-run;
+/* Access the data for ILN_LN  */ 
+LIBNAME ILN_LN BASE "/dwh/iln_ln";
+%rcSet(&syslibrc); 
 
-libname holding base "/stgsrcsys/host/holding";
-libname lkpbase base "/sasdata/rawdata/lookup" access=readonly;
+%let SYSLAST = %nrquote(work.W40RTW3); 
 
-%macro run_ln6072(ln6072_input, BATCH_DTTM_LN, FIRST_DATE_LN, file_day);
-   %put NOTE: Processing &file_day from &ln6072_input;
+%global etls_sql_pushDown;
+%let etls_sql_pushDown = -1;
+option DBIDIRECTEXEC;
 
-   data work.ln6072_raw;
-      infile "&ln6072_input" lrecl=300 pad;
-      format VALID_DTTM PROCESSED_DTTM datetime20.;
-      retain PROCESSED_DTTM;
-      if _n_=1 then PROCESSED_DTTM=datetime();
-      VALID_DTTM="&BATCH_DTTM_LN"dt;
-   attrib ACCTNO length = 8; 
-   attrib NOTENO length = 8; 
-   attrib NOTETYPE length = 8; 
-   attrib INTRATE length = 8; 
-   attrib ISS_DT length = $8; 
-   attrib ST_INT_D2 length = $8; 
-   attrib CURBAL length = 8; 
-   attrib ORIGAMT length = 8; 
-   attrib LTD_UNEARN length = 8; 
-   attrib LTD_EARN length = 8; 
-   attrib MTD_EARN length = 8; 
-   attrib YTD_EARN length = 8; 
-   attrib ADJUSTMENT length = 8; 
-   attrib ST_ERN_D2 length = $8; 
-   attrib INTEARN2 length = 8; 
-   attrib INTEARN4 length = 8; 
-   attrib LTD_EARNED length = 8; 
-   attrib MTD_EARNED length = 8; 
-   attrib YTD_EARNED length = 8; 
-   attrib FEE_ADJ length = 8; 
-   attrib NOTEBRN length = 8; 
-   attrib NOTECOST length = 8; 
-   attrib NOTEPAID length = $1; 
-   attrib RPTDT length = $8; 
+%global etls_tableExist;
+%global etls_numIndex;
+%global etls_lastTable;
+%let etls_tableExist = -1; 
+%let etls_numIndex = -1; 
+%let etls_lastTable = &SYSLAST; 
+
+/*---- Define load data macro  ----*/ 
+
+/* --------------------------------------------------------------
+   Load Technique Selection: Replace - EntireTable
+   Constraint and index action selections: 'ASIS','ASIS','ASIS','ASIS'
+   Additional options selections... 
+      Set unmapped to missing on updates: false 
+   -------------------------------------------------------------- */
+%macro etls_loader;
+
+   %let etls_tableOptions = ;
    
-
-      input ACCTNO 1-11
-          NOTENO 13-17
-          NOTETYPE 20-22
-          INTRATE 26-34
-          ISS_DT $ 37-44
-          ST_INT_D2 $ 47-54
-          CURBAL 65-79
-          ORIGAMT 80-94
-          LTD_UNEARN 97-111
-          LTD_EARN 114-128
-          MTD_EARN 131-145
-          YTD_EARN 148-162
-          ADJUSTMENT 165-179
-          ST_ERN_D2 $ 182-189
-          INTEARN2 192-202
-          INTEARN4 205-215
-          LTD_EARNED 218-228
-          MTD_EARNED 231-241
-          YTD_EARNED 244-254
-          FEE_ADJ 257-267
-          NOTEBRN 270-276
-          NOTECOST 279-285
-          NOTEPAID $ 288-288
-          RPTDT $ 290-297;
-   run;
-
-   %if &syserr > 4 %then %abort cancel;
-
-proc sql;
-   create table work.W40U6P1 as
-      select
-         (INPUT(ISS_DT,ddmmyy8.)) as ISSUE_DT length = 8
-            format = ddmmyy10.,
-         (INPUT(ST_INT_D2,ddmmyy8.)) as START_INT_EARN_DT length = 8
-            format = ddmmyy10.,
-         (INPUT(ST_ERN_D2,ddmmyy8.)) as START_HANDLING_FEE_EARN_DT length = 8
-            format = ddmmyy10.,
-         (INPUT(RPTDT,ddmmyy8.)) as REPDATE length = 8
-            format = ddmmyy10.,
-         ACCTNO,
-         NOTENO,
-         NOTETYPE as PRODUCT_CD,
-         INTRATE as INT_RATE,
-         CURBAL,
-         ORIGAMT as ORIG_INT_AMT,
-         LTD_UNEARN as UNEARNED_INT_AMT,
-         LTD_EARN as LTD_INT_EARN_AMT,
-         MTD_EARN as MTD_INT_EARN_AMT,
-         ADJUSTMENT as INT_ADJ_AMT,
-         INTEARN2 as ORIG_HANDLING_FEE_AMT,
-         INTEARN4 as UNEARNED_HANDLING_FEE_AMT,
-         LTD_EARNED as LTD_HANDLING_FEE_EARN_AMT,
-         MTD_EARNED as MTD_HANDLING_FEE_EARN_AMT,
-         FEE_ADJ as HANDLING_FEE_ADJ_AMT,
-         NOTEBRN as BRANCH,
-         NOTECOST as COSTCTR,
-         NOTEPAID as PAIDIND
-   from work.ln6072_raw
-      where datepart(VALID_DTTM) >= &FIRST_DATE_LN AND  (MTD_EARN > 0 OR MTD_EARNED > 0 OR ADJUSTMENT NE 0 OR FEE_ADJ NE 0)
-   ;
-quit;
-%if &sqlrc ne 0 %then %abort cancel;
-DATA  work.W2IR5H1
-         (keep = ISSUE_DT START_INT_EARN_DT START_HANDLING_FEE_EARN_DT REPDATE ACCTNO 
-                 NOTENO PRODUCT_CD INT_RATE CURBAL ORIG_INT_AMT UNEARNED_INT_AMT 
-                 LTD_INT_EARN_AMT MTD_INT_EARN_AMT INT_ADJ_AMT ORIG_HANDLING_FEE_AMT 
-                 UNEARNED_HANDLING_FEE_AMT LTD_HANDLING_FEE_EARN_AMT 
-                 MTD_HANDLING_FEE_EARN_AMT HANDLING_FEE_ADJ_AMT BRANCH COSTCTR PAIDIND 
-                 ENTITY_CD )
-      ; 
+   /* Determine if the target table exists  */ 
+   %let etls_tableExist = %eval(%sysfunc(exist(ILN_LN.ILN_R6072_ADDON_EARN_&yyyymm_ln, DATA)) or 
+         %sysfunc(exist(ILN_LN.ILN_R6072_ADDON_EARN_&yyyymm_ln, VIEW))); 
    
-   attrib ISSUE_DT length=8 format=ddmmyy10.
-          START_INT_EARN_DT length=8 format=ddmmyy10.
-          START_HANDLING_FEE_EARN_DT length=8 format=ddmmyy10.
-          REPDATE length=8 format=ddmmyy10.
-          ACCTNO length=8
-          NOTENO length=8
-          PRODUCT_CD length=8
-          INT_RATE length=8
-          CURBAL length=8
-          ORIG_INT_AMT length=8
-          UNEARNED_INT_AMT length=8
-          LTD_INT_EARN_AMT length=8
-          MTD_INT_EARN_AMT length=8
-          INT_ADJ_AMT length=8
-          ORIG_HANDLING_FEE_AMT length=8
-          UNEARNED_HANDLING_FEE_AMT length=8
-          LTD_HANDLING_FEE_EARN_AMT length=8
-          MTD_HANDLING_FEE_EARN_AMT length=8
-          HANDLING_FEE_ADJ_AMT length=8
-          BRANCH length=8
-          COSTCTR length=8
-          PAIDIND length=$1
-          ENTITY_CD length=$4
-          ; 
-   
-   retain missing0-missing0 0; 
-   
-   etls_assign_target_value = 0; 
-   /* Build hash objects from lookup tables before reading first source row  */ 
-   if (_n_ = 1) then 
-   do; 
-      /* Build hash h0 from lookup table LKPBASE.LKP_COST_CTR */ 
-      nlobs = .; 
-      dsid = open("LKPBASE.LKP_COST_CTR"); 
-      if (dsid > 0) then 
-      do; 
-         if ( attrc(dsid, 'MTYPE') = 'DATA' ) then 
-            nlobs = attrn(dsid, 'NLOBS'); 
-         else 
-            nlobs = -1; 
-            
-         dsid = close(dsid); 
-         if (nlobs ^= 0) then 
-         do; 
-            if (nlobs > 0) then 
-               exponent = ceil(log2(nlobs)); 
-            else 
-               exponent = 8; 
-            declare hash h0(dataset: "LKPBASE.LKP_COST_CTR", hashexp: exponent);
-            h0.defineKey( "COSTCTR");
-            h0.defineData( "ENTITY_CD");
-            h0.defineDone();
-            if (nlobs = -1) then 
+   %if &etls_tableExist %then 
+   %do;/* table exists  */ 
+      %let etls_hasPreExistingConstraint=0; 
+      
+      proc datasets lib = work nolist nowarn memtype = (data view);
+         delete etls_commands etls_commands_F;
+      quit;
+      
+      %let etls_otherTablesReferToThisTable=0;
+      
+      %macro etls_CIContents(table=,workTableOut=,inDSOptions=);
+         %put NOTE: Building table listing Constraints and Indexes for: &table;
+         proc datasets lib=work nolist; delete &workTableOut; quit;
+         proc contents data=&table&inDSOptions out2=&workTableOut noprint; run;
+         
+         %if %sysfunc(exist(&workTableOut)) ne 0 %then %do;
+            %let _etlsDsid = %sysfunc(open(&workTableOut));
+            %let _etlsVarnum = %sysfunc(varnum(&_etlsDsid,RECREATE));
+            %if &_etlsVarnum > 0 %then %do;
+               %let _etlsRecreateLen = %sysfunc(varlen(&_etlsDsid,&_etlsVarnum)); /* variable length */
+            %end;
+            %else %let _etlsRecreateLen=5000;
+            %let rc = %sysfunc(close(&_etlsDsid));
+         %end;
+         %else %let _etlsRecreateLen=5000; /* Set a default of 5000 for length if the retrieval is not successful */
+         
+         data &workTableOut;
+            length name $60 type $20 icown idxUnique idxNoMiss $3 recreate $&_etlsRecreateLen;
+            name = '';
+            type = '';
+            icown = '';
+            idxUnique = '';
+            idxNoMiss = '';
+            recreate = '';
+            set &workTableOut;
+            ref = '';
+            type=upcase(type);
+            if type eq 'REFERENTIAL' then
+            do;
+               put "WARNING%QUOTE(:) Target table is referenced by constraints in"
+                    " another table: " ref;
+               call symput('etls_otherTablesReferToThisTable','1');
+               delete;
+            end;
+            if type='INDEX' and ICOwn eq 'YES' then delete;
+         run;
+         %rcSet(&syserr); 
+         
+      %mend etls_CIContents;
+      
+      %etls_CIContents(table=ILN_LN.ILN_R6072_ADDON_EARN_&yyyymm_ln, workTableOut=etls_commands, inDSOptions=);
+      
+      %if &etls_otherTablesReferToThisTable %then 
+         %put WARNING%QUOTE(:) Replacing entire table will fail. Consider an alternate load technique or revising constraints.; 
+      %else 
+      %do; /* okay - remove foreign keys  */ 
+      
+         data etls_commands_F; 
+            set etls_commands; 
+            if upcase(type)="FOREIGN KEY" then 
             do; 
-               if (h0.Num_Items < 1) then
-               do; 
-                  put "NOTE: Lookup table is empty: LKPBASE.LKP_COST_CTR";
-                  put "NOTE: Abort action indicated, condition= Lookup table is empty:"
-                       " LKPBASE.LKP_COST_CTR";
-                  
-                  abort 3; 
-               end; 
+               command='ic delete '||trim(name)||';';
+               output etls_commands_F; 
             end; 
-         end; 
-         else 
-         do; 
-            put "NOTE: Lookup table is empty: LKPBASE.LKP_COST_CTR";
-            put "NOTE: Abort action indicated, condition= Lookup table is empty:"
-                 " LKPBASE.LKP_COST_CTR";
-            
-            abort 3; 
-         end; 
-      end; 
-      else 
-      do; 
-         put "NOTE: Lookup table does not exist or cannot be opened:"
-              " LKPBASE.LKP_COST_CTR";
+         run; 
          
-         put "NOTE: Abort action indicated, condition= Lookup table missing:"
-              " LKPBASE.LKP_COST_CTR";
+         %put %str(NOTE: Removing foreign keys before dropping table...);
+         data _null_;
+            set etls_commands_F end=eof;
+            if _n_=1 then 
+               call execute('proc datasets nolist lib=ILN_LN;modify ILN_R6072_ADDON_EARN_&yyyymm_ln;');
+            call execute(command);
+            if eof then call execute('; quit;');
+         run;
+         %rcSet(&syserr); 
          
-         abort 3; 
-      end; 
-      
-      call missing (COSTCTR, ENTITY_CD); 
+   %end; /* okay - remove foreign keys  */ 
    
-   end; /* All hash objects have been defined */
+   proc datasets lib = work nolist nowarn memtype = (data view);
+      delete etls_commands etls_commands_F;
+   quit;
    
-   /* Read a row from the source table  */ 
-   set work.W40U6P1 end = eof;
+   /*---- Drop a table  ----*/ 
+   %put %str(NOTE: Dropping table ...);
+   proc datasets lib = ILN_LN nolist nowarn memtype = (data view);
+      delete ILN_R6072_ADDON_EARN_&yyyymm_ln;
+   quit;
    
-   /* Is the current key value stored in hash h0?  */ 
-   rc0 = h0.find(key: COSTCTR);
-   /* Examine success of lookups  */ 
-   if ( rc0=0 ) then 
-   do; 
-      /* Write row to target  */ 
-      output work.W2IR5H1; 
-   end; 
-   else 
-   do; 
-      error_total + 1; 
-      
-      if (rc0 ^= 0) then 
-      do; 
-         exception_total + 1; 
-         /* Check: Lookup value not found-Set target columns to missing  */ 
-         call missing (ENTITY_CD); 
-         etls_assign_target_value = 1; 
-      end; 
-      
-      /* Set target columns to value/missing requested?  */ 
-      if (etls_assign_target_value eq 1) then 
-         /* Write row to target  */ 
-         output work.W2IR5H1; 
+   %rcSet(&syserr); 
    
-   end; /* One or more lookups failed */
+   %let etls_tableExist = 0;
    
-   if (eof = 1) then 
-   do; 
-      put "Source records with errors: " error_total ; 
-      put "Total lookup exceptions: " exception_total ; 
-   end; 
+%end; /* table exists  */ 
 
-run;
+/*---- Create a new table  ----*/ 
+%if (&etls_tableExist eq 0) %then 
+%do;  /* if table does not exist  */ 
 
-   %if &syserr > 4 %then %abort cancel;
-
-   %put NOTE: Writing PBB and PIBB tables to HOLDING for &file_day..;
-   data holding.LN_R6072_ADDON_EARN_&file_day
-        holding.ILN_R6072_ADDON_EARN_&file_day;
-      set work.W2IR5H1;
-      drop ENTITY_CD;
-      if ENTITY_CD = '' then
-         output holding.LN_R6072_ADDON_EARN_&file_day;
-      else if ENTITY_CD = 'PIBB' then
-         output holding.ILN_R6072_ADDON_EARN_&file_day;
+   %put %str(NOTE: Creating table ...);
+   
+   data ILN_LN.ILN_R6072_ADDON_EARN_&yyyymm_ln;
+      attrib ISSUE_DT length = 8
+         format = ddmmyy10.; 
+      attrib START_INT_EARN_DT length = 8
+         format = ddmmyy10.; 
+      attrib START_HANDLING_FEE_EARN_DT length = 8
+         format = ddmmyy10.; 
+      attrib REPDATE length = 8
+         format = ddmmyy10.; 
+      attrib ACCTNO length = 8; 
+      attrib NOTENO length = 8; 
+      attrib PRODUCT_CD length = 8; 
+      attrib INT_RATE length = 8; 
+      attrib CURBAL length = 8; 
+      attrib ORIG_INT_AMT length = 8; 
+      attrib UNEARNED_INT_AMT length = 8; 
+      attrib LTD_INT_EARN_AMT length = 8; 
+      attrib MTD_INT_EARN_AMT length = 8; 
+      attrib INT_ADJ_AMT length = 8; 
+      attrib ORIG_HANDLING_FEE_AMT length = 8; 
+      attrib UNEARNED_HANDLING_FEE_AMT length = 8; 
+      attrib LTD_HANDLING_FEE_EARN_AMT length = 8; 
+      attrib MTD_HANDLING_FEE_EARN_AMT length = 8; 
+      attrib HANDLING_FEE_ADJ_AMT length = 8; 
+      attrib BRANCH length = 8; 
+      attrib COSTCTR length = 8; 
+      attrib PAIDIND length = $1; 
+      call missing(of _all_);
+      stop;
    run;
+   
+   %rcSet(&syserr); 
+   
+%end;  /* if table does not exist  */ 
 
-   %if &syserr > 4 %then %abort cancel;
-%mend;
+/*---- Append  ----*/ 
+%put %str(NOTE: Appending data ...);
 
-%macro rerun_ln6072;
-   %local day file_day raw_file batch_dttm first_date;
+proc append base = ILN_LN.ILN_R6072_ADDON_EARN_&yyyymm_ln 
+   data = &etls_lastTable (&etls_tableOptions)  force ; 
+ run; 
 
-   %if %sysfunc(libref(holding)) ne 0 or %sysfunc(libref(lkpbase)) ne 0 %then %do;
-      %put ERROR: Cannot assign the HOLDING or LKPBASE library.;
-      %abort cancel;
-   %end;
+%rcSet(&syserr); 
 
-   %let raw_file = &fallback_dir/LN6072_OUTFL_&input_file_date..txt;
-   %if not %sysfunc(fileexist(&raw_file)) %then %do;
-      %put ERROR: Missing LN6072 input &raw_file;
-      %abort cancel;
-   %end;
+%mend etls_loader;
+%etls_loader;
 
-   %let day = %sysfunc(inputn(&batch_date,date9.));
-   %if &day = . %then %do;
-      %put ERROR: Invalid BATCH_DATE &batch_date.. Use DATE9 format.;
-      %abort cancel;
-   %end;
 
-   %let file_day = %sysfunc(putn(&day,yymmddn8.));
-   %let batch_dttm = %sysfunc(putn(&day,date9.)):00:00:00;
-   %let first_date = %sysfunc(intnx(month,&day,0,b));
-   %run_ln6072(&raw_file, &batch_dttm, &first_date, &file_day);
-%mend;
 
-%rerun_ln6072;
+/** Step end Table Loader **/
 
-proc printto;
-run;
