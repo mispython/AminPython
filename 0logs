@@ -1,9 +1,6 @@
 /* LN6072 rerun for 29NOV2026 through 07DEC2026, inclusive. */
 %let first_run_date = 29NOV2026;
 %let last_run_date = 07DEC2026;
-%let raw_dir = /sasdata/rawdata/ln;
-
-/* Optional same-day fallback files in /host/loan/sas/output. */
 %let fallback_dir = /host/loan/sas/output;
 
 %let log_stamp = %sysfunc(datetime(),b8601dt26.6);
@@ -275,11 +272,9 @@ run;
    /* Stage all daily results before writing to HOLDING. */
    %do day = &first_day %to &last_day;
       %let file_day = %sysfunc(putn(&day,yymmddn8.));
-      %let raw_file = &raw_dir/LN6072_&file_day;
-      %if not %sysfunc(fileexist(&raw_file)) %then
-         %let raw_file = &fallback_dir/LN6072_OUTFL_&file_day..txt;
+      %let raw_file = &fallback_dir/LN6072_OUTFL_&file_day..txt;
       %if not %sysfunc(fileexist(&raw_file)) %then %do;
-         %put ERROR: Missing LN6072 input for &file_day in &raw_dir and &fallback_dir..;
+         %put ERROR: Missing LN6072 input &raw_file;
          %abort cancel;
       %end;
 
