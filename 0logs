@@ -1,6 +1,6 @@
 /* Set the input filename date and the corresponding SAS batch date. */
-%let input_file_date = 20261202;
-%let batch_date = 30NOV2026;
+%let input_file_date = 20261129;
+%let batch_date = 29NOV2026;
 %let fallback_dir = /host/loan/sas/output;
 
 %let log_stamp = %sysfunc(datetime(),b8601dt26.6);
