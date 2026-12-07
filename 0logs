@@ -248,7 +248,8 @@ run;
 
    %if &syserr > 4 %then %abort cancel;
 
-   data work.ln6072_day_&file_day;
+   %put NOTE: Writing holding.LN_R6072_ADDON_EARN_&file_day..;
+   data holding.LN_R6072_ADDON_EARN_&file_day;
       set work.W2IR5H1;
       where ENTITY_CD = '';
       drop ENTITY_CD;
@@ -259,7 +260,7 @@ run;
 
 %macro rerun_ln6072;
    %local day first_day last_day file_day raw_file batch_dttm first_date
-          month_end month_suffix daily_tables;
+          missing_files;
 
    %if %sysfunc(libref(holding)) ne 0 or %sysfunc(libref(lkpbase)) ne 0 %then %do;
       %put ERROR: Cannot assign the HOLDING or LKPBASE library.;
@@ -269,44 +270,24 @@ run;
    %let first_day = %sysfunc(inputn(&first_run_date,date9.));
    %let last_day = %sysfunc(inputn(&last_run_date,date9.));
 
-   /* Stage all daily results before writing to HOLDING. */
+   %let missing_files = 0;
    %do day = &first_day %to &last_day;
       %let file_day = %sysfunc(putn(&day,yymmddn8.));
       %let raw_file = &fallback_dir/LN6072_OUTFL_&file_day..txt;
-      %if not %sysfunc(fileexist(&raw_file)) %then %do;
-         %put ERROR: Missing LN6072 input &raw_file;
-         %abort cancel;
+      %if %sysfunc(fileexist(&raw_file)) %then %do;
+         %let batch_dttm = %sysfunc(putn(&day,date9.)):00:00:00;
+         %let first_date = %sysfunc(intnx(month,&day,0,b));
+         %run_ln6072(&raw_file, &batch_dttm, &first_date, &file_day);
       %end;
-
-      %let batch_dttm = %sysfunc(putn(&day,date9.)):00:00:00;
-      %let first_date = %sysfunc(intnx(month,&day,0,b));
-      %run_ln6072(&raw_file, &batch_dttm, &first_date, &file_day);
+      %else %do;
+         %put ERROR: Missing LN6072 input &raw_file;
+         %let missing_files = %eval(&missing_files + 1);
+      %end;
    %end;
 
-   /* Append once per month, using the batch month's calendar end date. */
-   %let daily_tables =;
-   %do day = &first_day %to &last_day;
-      %let file_day = %sysfunc(putn(&day,yymmddn8.));
-      %let daily_tables = &daily_tables work.ln6072_day_&file_day;
-      %let month_end = %sysfunc(intnx(month,&day,0,e));
-
-      %if &day = &month_end or &day = &last_day %then %do;
-         %let month_suffix = %sysfunc(putn(&month_end,yymmddn8.));
-         data work.ln6072_month;
-            set &daily_tables;
-         run;
-         %if &syserr > 4 %then %abort cancel;
-
-         %put NOTE: Appending &daily_tables to holding.LN_R6072_ADDON_EARN_&month_suffix..;
-         proc append base=holding.LN_R6072_ADDON_EARN_&month_suffix
-                     data=work.ln6072_month;
-         run;
-         %if &syserr ne 0 %then %do;
-            %put ERROR: Check the target before rerunning the append for &month_suffix..;
-            %abort cancel;
-         %end;
-         %let daily_tables =;
-      %end;
+   %if &missing_files > 0 %then %do;
+      %put ERROR: LN6072 rerun incomplete. Missing input files: &missing_files..;
+      %abort cancel;
    %end;
 %mend;
 
