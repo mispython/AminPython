@@ -1,31 +1,24 @@
-/* One-file rerun combining SUB_EXCT, INTG and LOAD transformations. */
-/*%let ln6072_input = /sasdata/rawdata/ln/LN6072_20261130;*/
-/*%let ln6072_input = /sasdata/rawdata/ln/LN6072_20261201;*/
-/**/
-%let ln6072_input = /host/loan/sas/output/LN6072_OUTFL_20261202.txt;
+/* LN6072 rerun for 29NOV2026 through 07DEC2026, inclusive. */
+%let first_run_date = 29NOV2026;
+%let last_run_date = 07DEC2026;
+%let raw_dir = /sasdata/rawdata/ln;
 
-/*%let ln6072_input = /sasdata/rawdata/ln/LN6072_20261130;*/
-/*data 29*/
-/*/sasdata/rawdata/ln/LN6072_&yyyymmdd_ln*/
+/* Optional same-day fallback files in /host/loan/sas/output. */
+%let fallback_dir = /host/loan/sas/output;
 
-%let BATCH_DTTM_LN = 30NOV26:00:00:00;
-%let FIRST_DATE_LN = '01NOV2026'd;
+%let log_stamp = %sysfunc(datetime(),b8601dt26.6);
+%let log_stamp = %sysfunc(compress(&log_stamp,%str(-:.)));
+%let log_path = /host_pq/logs/LN6072_RERUN_&log_stamp..log;
+%put NOTE: LN6072 rerun log &log_path;
+
+proc printto log="&log_path" new;
+run;
 
 libname holding base "/stgsrcsys/host/holding";
 libname lkpbase base "/sasdata/rawdata/lookup" access=readonly;
 
-%macro run_ln6072;
-   %local i file_day raw_file;
-
-   %if %sysfunc(libref(holding)) ne 0 %then %do;
-      %put ERROR: Cannot assign the holding library.;
-      %abort cancel;
-   %end;
-
-   %if not %sysfunc(fileexist(&ln6072_input)) %then %do;
-      %put ERROR: Missing raw file &ln6072_input..;
-      %abort cancel;
-   %end;
+%macro run_ln6072(ln6072_input, BATCH_DTTM_LN, FIRST_DATE_LN, file_day);
+   %put NOTE: Processing &file_day from &ln6072_input;
 
    data work.ln6072_raw;
       infile "&ln6072_input" lrecl=300 pad;
@@ -258,11 +251,71 @@ run;
 
    %if &syserr > 4 %then %abort cancel;
 
-   data holding.LN_R6072_ADDON_EARN_20261130;
+   data work.ln6072_day_&file_day;
       set work.W2IR5H1;
       where ENTITY_CD = '';
       drop ENTITY_CD;
    run;
+
+   %if &syserr > 4 %then %abort cancel;
 %mend;
 
-%run_ln6072;
+%macro rerun_ln6072;
+   %local day first_day last_day file_day raw_file batch_dttm first_date
+          month_end month_suffix daily_tables;
+
+   %if %sysfunc(libref(holding)) ne 0 or %sysfunc(libref(lkpbase)) ne 0 %then %do;
+      %put ERROR: Cannot assign the HOLDING or LKPBASE library.;
+      %abort cancel;
+   %end;
+
+   %let first_day = %sysfunc(inputn(&first_run_date,date9.));
+   %let last_day = %sysfunc(inputn(&last_run_date,date9.));
+
+   /* Stage all daily results before writing to HOLDING. */
+   %do day = &first_day %to &last_day;
+      %let file_day = %sysfunc(putn(&day,yymmddn8.));
+      %let raw_file = &raw_dir/LN6072_&file_day;
+      %if not %sysfunc(fileexist(&raw_file)) %then
+         %let raw_file = &fallback_dir/LN6072_OUTFL_&file_day..txt;
+      %if not %sysfunc(fileexist(&raw_file)) %then %do;
+         %put ERROR: Missing LN6072 input for &file_day in &raw_dir and &fallback_dir..;
+         %abort cancel;
+      %end;
+
+      %let batch_dttm = %sysfunc(putn(&day,date9.)):00:00:00;
+      %let first_date = %sysfunc(intnx(month,&day,0,b));
+      %run_ln6072(&raw_file, &batch_dttm, &first_date, &file_day);
+   %end;
+
+   /* Append once per month, using the batch month's calendar end date. */
+   %let daily_tables =;
+   %do day = &first_day %to &last_day;
+      %let file_day = %sysfunc(putn(&day,yymmddn8.));
+      %let daily_tables = &daily_tables work.ln6072_day_&file_day;
+      %let month_end = %sysfunc(intnx(month,&day,0,e));
+
+      %if &day = &month_end or &day = &last_day %then %do;
+         %let month_suffix = %sysfunc(putn(&month_end,yymmddn8.));
+         data work.ln6072_month;
+            set &daily_tables;
+         run;
+         %if &syserr > 4 %then %abort cancel;
+
+         %put NOTE: Appending &daily_tables to holding.LN_R6072_ADDON_EARN_&month_suffix..;
+         proc append base=holding.LN_R6072_ADDON_EARN_&month_suffix
+                     data=work.ln6072_month;
+         run;
+         %if &syserr ne 0 %then %do;
+            %put ERROR: Check the target before rerunning the append for &month_suffix..;
+            %abort cancel;
+         %end;
+         %let daily_tables =;
+      %end;
+   %end;
+%mend;
+
+%rerun_ln6072;
+
+proc printto;
+run;
