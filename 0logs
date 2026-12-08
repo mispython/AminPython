@@ -1,12 +1,28 @@
-LIBNAME LN   '/dwh/ln_ln';
-LIBNAME ILN  '/dwh/iln_ln';
-LIBNAME HPD  '/dwh/lnd_hp';
-LIBNAME IHPD '/dwh/ilnd_hp';
-LIBNAME LND  '/dwh/lnd_ln';
-LIBNAME ILND '/dwh/ilnd_ln';
-LIBNAME SRC  '/dwh/misdm/dm_ln_pl';
-LIBNAME MIS  '/dwh/dwh_m/tempsource/mis/mart';
-LIBNAME LNSTG '/sas/ln/dwh/staging';
+/* Run one position by setting both dates to the same value. */
+%let first_position = 29NOV2026;
+%let last_position = 07DEC2026;
+
+%macro run_position(position_date);
+%local position_key SAS_DT_SAS SAS_DT_SASDLY
+       REPTDATE PREVDATE REPTDAY REPTMON PREVMON REPTYEAR REPTYYYY
+       PREVYYYY PREVDT TOTDAY;
+
+%let position_key = %sysfunc(putn(%sysfunc(inputn(&position_date,date9.)),yymmddn8.));
+%let SAS_DT_SAS = "&position_date"d;
+%let SAS_DT_SASDLY = &SAS_DT_SAS;
+
+libname HOLDING '/stgsrcsys/host/holding';
+LIBNAME LN   '/dwh/ln_ln' access=readonly;
+LIBNAME ILN  '/dwh/iln_ln' access=readonly;
+options user=work;
+LIBNAME SRC '/dwh/misdm/dm_ln_pl' access=readonly;
+
+LIBNAME HPD  '/dwh/lnd_hp' access=readonly;
+LIBNAME IHPD '/dwh/ilnd_hp' access=readonly;
+LIBNAME LND  '/dwh/lnd_ln' access=readonly;
+LIBNAME ILND '/dwh/ilnd_ln' access=readonly;
+LIBNAME MIS  '/dwh/dwh_m/tempsource/mis/mart' access=readonly;
+LIBNAME LNSTG '/sas/ln/dwh/staging' access=readonly;
 
 DATA REPTDATE(KEEP=REPTDATE);
 	REPTDATE = &SAS_DT_SAS;   
@@ -24,6 +40,33 @@ DATA REPTDATE(KEEP=REPTDATE);
 	CALL SYMPUT('PREVDT',PUT(PREVDATE,YYMMDDN6.));
 	CALL SYMPUT('TOTDAY',TOTDAY);
 RUN;                                           
+
+/* Reset each rerun target from production before applying the original load logic. */
+%macro seed_rerun(source, target);
+   %if %sysfunc(exist(&source)) %then %do;
+      data HOLDING.&target;
+         set &source;
+      run;
+   %end;
+   %else %if %sysfunc(exist(HOLDING.&target)) %then %do;
+      %put ERROR: Existing HOLDING.&target has no production baseline.;
+      %abort cancel;
+   %end;
+   %if &syserr > 4 %then %abort cancel;
+%mend;
+
+%macro prepare_rerun;
+   /* The original non-first-day monthly update requires a baseline. */
+   %if &REPTDAY ne 01 and not %sysfunc(exist(MIS.LN_INTEREST&REPTYYYY&REPTMON)) %then %do;
+      %put ERROR: Missing monthly baseline MIS.LN_INTEREST&REPTYYYY&REPTMON..;
+      %abort cancel;
+   %end;
+   %seed_rerun(MIS.LN_INTEREST&REPTYYYY&REPTMON,RERUN_LN_INTEREST_&position_key);
+   %seed_rerun(SRC.DAILY_INTEREST_ADJ_&REPTYYYY,RERUN_INTEREST_ADJ_&position_key);
+   %seed_rerun(SRC.DAILY_HANDLING_FEE_&REPTYYYY,RERUN_HANDLING_FEE_&position_key);
+   %seed_rerun(SRC.DAILY_INTEREST_&REPTYYYY,RERUN_DAILY_INTEREST_&position_key);
+%mend;
+%prepare_rerun;
 
 DATA LN_SIMPLE(KEEP=ACCTNO NOTENO MTD_ACCRUAL);
   SET LN.LN_SIMPLE_INTCHG_&REPTYYYY&REPTMON 
@@ -77,17 +120,17 @@ QUIT;
 
 %MACRO APPEND_NEWLN;
 %IF "&REPTDAY" = "01" %THEN %DO;
-        DATA MIS.LN_INTEREST&REPTYYYY&REPTMON;
+        DATA HOLDING.RERUN_LN_INTEREST_&position_key;
                 SET LN_INTEREST(RENAME=(DLY_ACCRUAL_&REPTMON&REPTDAY=MTD_ACCRUAL));
         RUN;
 %END;
 %ELSE %DO;
-        DATA MIS.LN_INTEREST&REPTYYYY&REPTMON;
-                SET MIS.LN_INTEREST&REPTYYYY&REPTMON;
+        DATA HOLDING.RERUN_LN_INTEREST_&position_key;
+                SET HOLDING.RERUN_LN_INTEREST_&position_key;
                 IF REPDATE = "&REPTDATE" THEN DELETE;
         RUN;
-        DATA MIS.LN_INTEREST&REPTYYYY&REPTMON;
-                SET MIS.LN_INTEREST&REPTYYYY&REPTMON LN_INTEREST(RENAME=(DLY_ACCRUAL_&REPTMON&REPTDAY=MTD_ACCRUAL));
+        DATA HOLDING.RERUN_LN_INTEREST_&position_key;
+                SET HOLDING.RERUN_LN_INTEREST_&position_key LN_INTEREST(RENAME=(DLY_ACCRUAL_&REPTMON&REPTDAY=MTD_ACCRUAL));
         RUN;
 %END;
 %MEND APPEND_NEWLN;
@@ -231,19 +274,19 @@ RUN;
 PROC SORT DATA=DAILY_INTEREST_ADJ; BY ACCTNO NOTENO;RUN;
 
 %MACRO APPEND;
-%IF %SYSFUNC(EXIST(SRC.DAILY_INTEREST_ADJ_&REPTYYYY)) %THEN %DO;
+%IF %SYSFUNC(EXIST(HOLDING.RERUN_INTEREST_ADJ_&position_key)) %THEN %DO;
 
-	   DATA SRC.DAILY_INTEREST_ADJ_&REPTYYYY;
-	     SET SRC.DAILY_INTEREST_ADJ_&REPTYYYY DAILY_INTEREST_ADJ ;
+	   DATA HOLDING.RERUN_INTEREST_ADJ_&position_key;
+	     SET HOLDING.RERUN_INTEREST_ADJ_&position_key DAILY_INTEREST_ADJ ;
 	   RUN;
-       PROC SORT DATA=SRC.DAILY_INTEREST_ADJ_&REPTYYYY NODUPKEY; BY ACCTNO NOTENO NTINT PAIDIND PRODUCT 
+       PROC SORT DATA=HOLDING.RERUN_INTEREST_ADJ_&position_key NODUPKEY; BY ACCTNO NOTENO NTINT PAIDIND PRODUCT 
              POSTDATE EFFDATE TRANCODE REVERSED FEEPLAN SOURCE_RECORD;
        RUN;
 
     %END;
     %ELSE %DO;
 
-	   DATA SRC.DAILY_INTEREST_ADJ_&REPTYYYY;
+	   DATA HOLDING.RERUN_INTEREST_ADJ_&position_key;
 	      SET DAILY_INTEREST_ADJ;
 	   RUN;
 
@@ -263,12 +306,12 @@ DATA DAILY_HANDLING_FEE;
 RUN;
 
 %MACRO APPEND_FEE;
-%IF %SYSFUNC(EXIST(SRC.DAILY_HANDLING_FEE_&REPTYYYY)) %THEN %DO;
+%IF %SYSFUNC(EXIST(HOLDING.RERUN_HANDLING_FEE_&position_key)) %THEN %DO;
  
-       PROC SORT DATA=SRC.DAILY_HANDLING_FEE_&REPTYYYY; BY ACCTNO NOTENO;RUN;
+       PROC SORT DATA=HOLDING.RERUN_HANDLING_FEE_&position_key; BY ACCTNO NOTENO;RUN;
 
-	   DATA SRC.DAILY_HANDLING_FEE_&REPTYYYY;
-	     MERGE SRC.DAILY_HANDLING_FEE_&REPTYYYY DAILY_HANDLING_FEE;
+	   DATA HOLDING.RERUN_HANDLING_FEE_&position_key;
+	     MERGE HOLDING.RERUN_HANDLING_FEE_&position_key DAILY_HANDLING_FEE;
 		 BY ACCTNO NOTENO;RUN;
 	   RUN;
 
@@ -286,7 +329,7 @@ RUN;
 	   PROC SORT; BY COLS; RUN;
 	   PROC TRANSPOSE DATA=FEECRDLY OUT=FEETRNDLY(DROP=_NAME_); ID COLS; RUN;
 
-	   DATA SRC.DAILY_HANDLING_FEE_&REPTYYYY;
+	   DATA HOLDING.RERUN_HANDLING_FEE_&position_key;
 	      SET DAILY_HANDLING_FEE FEETRNDLY;
 	   RUN;
 
@@ -323,12 +366,12 @@ DATA DAILY_INTEREST_FINAL;
 RUN;
 
 %MACRO APPEND_INTEREST;
-%IF %SYSFUNC(EXIST(SRC.DAILY_INTEREST_&REPTYYYY)) %THEN %DO;
+%IF %SYSFUNC(EXIST(HOLDING.RERUN_DAILY_INTEREST_&position_key)) %THEN %DO;
  
-       PROC SORT DATA=SRC.DAILY_INTEREST_&REPTYYYY; BY ACCTNO NOTENO;RUN;
+       PROC SORT DATA=HOLDING.RERUN_DAILY_INTEREST_&position_key; BY ACCTNO NOTENO;RUN;
 
-	   DATA SRC.DAILY_INTEREST_&REPTYYYY;
-	     MERGE SRC.DAILY_INTEREST_&REPTYYYY DAILY_INTEREST_FINAL;
+	   DATA HOLDING.RERUN_DAILY_INTEREST_&position_key;
+	     MERGE HOLDING.RERUN_DAILY_INTEREST_&position_key DAILY_INTEREST_FINAL;
 		 BY ACCTNO NOTENO;RUN;
 	   RUN;
 
@@ -345,10 +388,39 @@ RUN;
 	   PROC SORT; BY COLS; RUN;
 	   PROC TRANSPOSE DATA=CRDLY OUT=TRNDLY(DROP=_NAME_); ID COLS; RUN;
 
-	   DATA SRC.DAILY_INTEREST_&REPTYYYY;
+	   DATA HOLDING.RERUN_DAILY_INTEREST_&position_key;
 	      SET DAILY_INTEREST_FINAL TRNDLY;
 	   RUN;
 
     %END;
 %MEND APPEND_INTEREST;
 %APPEND_INTEREST;
+
+%mend run_position;
+
+%macro rerun_positions;
+   %local first_day last_day day position_date;
+   %let first_day = %sysfunc(inputn(&first_position,date9.));
+   %let last_day = %sysfunc(inputn(&last_position,date9.));
+
+   %if &first_day = . or &last_day = . %then %do;
+      %put ERROR: Use DATE9 values for FIRST_POSITION and LAST_POSITION.;
+      %abort cancel;
+   %end;
+   %if &first_day > &last_day %then %do;
+      %put ERROR: FIRST_POSITION must be on or before LAST_POSITION.;
+      %abort cancel;
+   %end;
+
+   %do day = &first_day %to &last_day;
+      %let position_date = %sysfunc(putn(&day,date9.));
+      %put NOTE: Running downstream interest position &position_date..;
+      %run_position(&position_date);
+      %if &syscc > 4 %then %do;
+         %put ERROR: Downstream interest rerun failed for &position_date..;
+         %abort cancel;
+      %end;
+   %end;
+%mend rerun_positions;
+
+%rerun_positions;
