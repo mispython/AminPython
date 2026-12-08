@@ -1,8 +1,6 @@
-x 'mkdir -p /stgsrcsys/host/holding/pythonpas';
-
-x 'cp -p /dwh/dwh_m/tempsource/mis/mart/ln_interest202611.sas7bdat /stgsrcsys/host/holding/pythonpas/';
-x 'cp -p /dwh/dwh_m/tempsource/mis/mart/ln_interest202612.sas7bdat /stgsrcsys/host/holding/pythonpas/';
-
-x 'cp -p /dwh/misdm/dm_ln_pl/daily_interest_adj_2026.sas7bdat /stgsrcsys/host/holding/pythonpas/';
-x 'cp -p /dwh/misdm/dm_ln_pl/daily_handling_fee_2026.sas7bdat /stgsrcsys/host/holding/pythonpas/';
-x 'cp -p /dwh/misdm/dm_ln_pl/daily_interest_2026.sas7bdat /stgsrcsys/host/holding/pythonpas/';
+data work.r6072_adj_20261129;
+    set SRC.DAILY_INTEREST_ADJ_2026;
+    where POSTDATE = '29NOV2026'd
+      and SOURCE_RECORD = 'R6072 - INT_ADJ_AMT';
+    keep ACCTNO NOTENO POSTDATE EFFDATE SOURCE_RECORD TOTAMT;
+run;
