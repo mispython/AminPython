@@ -1088,3 +1088,333 @@ NOTE: DATA statement used (Total process time):
       real time           2.02 seconds
       cpu time            1.99 seconds
       
+
+MPRINT(RUN_POSITION):   DATA LN;
+MPRINT(RUN_POSITION):   SET LND.LN261130 ILND.ILN261130;
+MPRINT(RUN_POSITION):   IF ISSDTE = 24440 AND ACCTNO IN (2790000000:2799999999,2790000000:2899999999) THEN ACCRUAL = ACCRUAL / 
+(FORATE*1);
+MPRINT(RUN_POSITION):   RUN;
+
+NOTE: Character values have been converted to numeric values at the places given by: (Line):(Column).
+      508:107   
+NOTE: There were 2037814 observations read from the data set LND.LN261130.
+NOTE: There were 647934 observations read from the data set ILND.ILN261130.
+NOTE: The data set WORK.LN has 2685748 observations and 363 variables.
+NOTE: Compressing data set WORK.LN decreased size by 59.78 percent. 
+      Compressed is 43209 pages; un-compressed would require 107431 pages.
+NOTE: DATA statement used (Total process time):
+      real time           36.65 seconds
+      cpu time            36.11 seconds
+      
+
+MPRINT(RUN_POSITION):   DATA PREVLN;
+MPRINT(RUN_POSITION):   SET LND.LN261129 ILND.ILN261129;
+MPRINT(RUN_POSITION):   RUN;
+
+NOTE: There were 2036634 observations read from the data set LND.LN261129.
+NOTE: There were 647397 observations read from the data set ILND.ILN261129.
+NOTE: The data set WORK.PREVLN has 2684031 observations and 363 variables.
+NOTE: Compressing data set WORK.PREVLN decreased size by 59.89 percent. 
+      Compressed is 43064 pages; un-compressed would require 107363 pages.
+NOTE: DATA statement used (Total process time):
+      real time           35.44 seconds
+      cpu time            34.83 seconds
+      
+
+MPRINT(RUN_POSITION):   PROC SQL;
+MPRINT(RUN_POSITION):   CREATE TABLE LN_INTEREST AS SELECT t1.ACCTNO, t1.NOTENO, t1.ACCRUAL AS DLY_ACCRUAL_1130, (2) AS SEQUENCE, 
+24440 AS REPDATE FROM LN t1 LEFT JOIN PREVLN t2 ON (t1.ACCTNO = t2.ACCTNO) AND (t1.NOTENO = t2.NOTENO) WHERE t1.NTINT = 'S' AND 
+t2.ACCTNO = . ORDER BY t1.ISSDTE;
+NOTE: The query as specified involves ordering by an item that doesn't appear in its SELECT clause.
+NOTE: Compressing data set WORK.LN_INTEREST increased size by 50.00 percent. 
+      Compressed is 3 pages; un-compressed would require 2 pages.
+NOTE: Table WORK.LN_INTEREST created, with 1672 rows and 5 columns.
+
+MPRINT(RUN_POSITION):   QUIT;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           21.77 seconds
+      cpu time            22.52 seconds
+      
+
+MPRINT(APPEND_NEWLN):   DATA HOLDING.LN_INTEREST202611;
+MPRINT(APPEND_NEWLN):   SET HOLDING.LN_INTEREST202611;
+MPRINT(APPEND_NEWLN):   IF REPDATE = "       24440" THEN DELETE;
+20                                                         The SAS System                            16:04 Tuesday, December 8, 2026
+
+MPRINT(APPEND_NEWLN):   RUN;
+
+NOTE: Character values have been converted to numeric values at the places given by: (Line):(Column).
+      508:2   
+NOTE: There were 29491 observations read from the data set HOLDING.LN_INTEREST202611.
+NOTE: The data set HOLDING.LN_INTEREST202611 has 29491 observations and 5 variables.
+NOTE: Compressing data set HOLDING.LN_INTEREST202611 increased size by 36.84 percent. 
+      Compressed is 26 pages; un-compressed would require 19 pages.
+NOTE: DATA statement used (Total process time):
+      real time           0.02 seconds
+      cpu time            0.03 seconds
+      
+
+MPRINT(APPEND_NEWLN):   DATA HOLDING.LN_INTEREST202611;
+MPRINT(APPEND_NEWLN):   SET HOLDING.LN_INTEREST202611 LN_INTEREST(RENAME=(DLY_ACCRUAL_1130=MTD_ACCRUAL));
+MPRINT(APPEND_NEWLN):   RUN;
+
+NOTE: There were 29491 observations read from the data set HOLDING.LN_INTEREST202611.
+NOTE: There were 1672 observations read from the data set WORK.LN_INTEREST.
+NOTE: The data set HOLDING.LN_INTEREST202611 has 31163 observations and 5 variables.
+NOTE: Compressing data set HOLDING.LN_INTEREST202611 increased size by 35.00 percent. 
+      Compressed is 27 pages; un-compressed would require 20 pages.
+NOTE: DATA statement used (Total process time):
+      real time           0.02 seconds
+      cpu time            0.02 seconds
+      
+
+MPRINT(RUN_POSITION):  ;
+MPRINT(RUN_POSITION):   DATA DAILY_INTEREST;
+MPRINT(RUN_POSITION):   SET LN_SIMPLE LN_INTEREST;
+MPRINT(RUN_POSITION):   RUN;
+NOTE: There were 2529455 observations read from the data set WORK.LN_SIMPLE.
+NOTE: There were 1672 observations read from the data set WORK.LN_INTEREST.
+NOTE: The data set WORK.DAILY_INTEREST has 2531127 observations and 7 variables.
+NOTE: Compressing data set WORK.DAILY_INTEREST increased size by 3.45 percent. 
+      Compressed is 2246 pages; un-compressed would require 2171 pages.
+NOTE: DATA statement used (Total process time):
+      real time           1.71 seconds
+      cpu time            1.70 seconds
+      
+
+MPRINT(RUN_POSITION):   PROC SORT DATA=DAILY_INTEREST;
+MPRINT(RUN_POSITION):   BY ACCTNO NOTENO SEQUENCE;
+MPRINT(RUN_POSITION):  RUN;
+
+NOTE: There were 2531127 observations read from the data set WORK.DAILY_INTEREST.
+NOTE: The data set WORK.DAILY_INTEREST has 2531127 observations and 7 variables.
+NOTE: Compressing data set WORK.DAILY_INTEREST increased size by 3.45 percent. 
+      Compressed is 2246 pages; un-compressed would require 2171 pages.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           1.87 seconds
+      cpu time            2.60 seconds
+      
+
+MPRINT(RUN_POSITION):   PROC SORT DATA=DAILY_INTEREST(DROP=SEQUENCE) NODUPKEY;
+MPRINT(RUN_POSITION):   BY ACCTNO NOTENO;
+MPRINT(RUN_POSITION):  RUN;
+
+21                                                         The SAS System                            16:04 Tuesday, December 8, 2026
+
+NOTE: There were 2531127 observations read from the data set WORK.DAILY_INTEREST.
+NOTE: 1 observations with duplicate key values were deleted.
+NOTE: The data set WORK.DAILY_INTEREST has 2531126 observations and 6 variables.
+NOTE: Compressing data set WORK.DAILY_INTEREST increased size by 10.20 percent. 
+      Compressed is 2052 pages; un-compressed would require 1862 pages.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           1.78 seconds
+      cpu time            2.44 seconds
+      
+
+MPRINT(RUN_POSITION):   *HIST;
+MPRINT(RUN_POSITION):   DATA LNHIST;
+MPRINT(RUN_POSITION):   SET LND.LNHIST_D_30 (KEEP=ACCTNO NOTENO EFFDATE TRANNO CHANNEL USERID TRANCODE REVERSED HCURBAL RATECHG 
+HISTPRIN HISTINT HISTREB HISTOREB TIMECTRL POSTDATE TOTAMT);
+MPRINT(RUN_POSITION):   WHERE TRANCODE IN (666,726) AND REVERSED NE 'R';
+MPRINT(RUN_POSITION):   SOURCE_RECORD = 'LNHIST              ';
+MPRINT(RUN_POSITION):   RUN;
+
+NOTE: There were 898 observations read from the data set LND.LNHIST_D_30.
+      WHERE TRANCODE in (666, 726) and (REVERSED not = 'R');
+NOTE: The data set WORK.LNHIST has 898 observations and 18 variables.
+NOTE: Compressing data set WORK.LNHIST decreased size by 0.00 percent. 
+      Compressed is 3 pages; un-compressed would require 3 pages.
+NOTE: DATA statement used (Total process time):
+      real time           0.47 seconds
+      cpu time            0.44 seconds
+      
+
+MPRINT(RUN_POSITION):   *ADD LN_R6072;
+MPRINT(RUN_POSITION):   DATA LN_R6072(KEEP=ACCTNO NOTENO MTD_INT_EARN_AMT INT_ADJ_AMT DLY_HANDLG_FEE_1130) 
+LN_R6072_INT_ADJ(KEEP=ACCTNO NOTENO REPDATE EFFDATE TOTAMT SOURCE_RECORD RENAME=(REPDATE=POSTDATE));
+MPRINT(RUN_POSITION):   SET LN.LN_R6072_ADDON_EARN_202611 ILN.ILN_R6072_ADDON_EARN_202611;
+MPRINT(RUN_POSITION):   WHERE REPDATE = 24440;
+MPRINT(RUN_POSITION):   IF PRODUCT_CD NOT IN (600:699) THEN DO;
+MPRINT(RUN_POSITION):   DLY_HANDLG_FEE_1130 = SUM(MTD_HANDLING_FEE_EARN_AMT,HANDLING_FEE_ADJ_AMT);
+MPRINT(RUN_POSITION):   OUTPUT LN_R6072;
+MPRINT(RUN_POSITION):   END;
+MPRINT(RUN_POSITION):   IF ROUND(INT_ADJ_AMT,0.01) NOT IN (0,.) THEN DO;
+MPRINT(RUN_POSITION):   TOTAMT = INT_ADJ_AMT*(-1);
+MPRINT(RUN_POSITION):   SOURCE_RECORD = 'R6072 - INT_ADJ_AMT';
+MPRINT(RUN_POSITION):   EFFDATE = REPDATE;
+MPRINT(RUN_POSITION):   OUTPUT LN_R6072_INT_ADJ;
+MPRINT(RUN_POSITION):   END;
+MPRINT(RUN_POSITION):   RUN;
+
+NOTE: There were 1011046 observations read from the data set LN.LN_R6072_ADDON_EARN_202611.
+      WHERE REPDATE=24440;
+NOTE: There were 408465 observations read from the data set ILN.ILN_R6072_ADDON_EARN_202611.
+      WHERE REPDATE=24440;
+NOTE: The data set WORK.LN_R6072 has 1418538 observations and 5 variables.
+NOTE: Compressing data set WORK.LN_R6072 increased size by 34.71 percent. 
+      Compressed is 1172 pages; un-compressed would require 870 pages.
+NOTE: The data set WORK.LN_R6072_INT_ADJ has 305 observations and 6 variables.
+NOTE: Compressing data set WORK.LN_R6072_INT_ADJ increased size by 100.00 percent. 
+      Compressed is 2 pages; un-compressed would require 1 pages.
+NOTE: DATA statement used (Total process time):
+      real time           1.53 seconds
+      cpu time            1.50 seconds
+22                                                         The SAS System                            16:04 Tuesday, December 8, 2026
+
+      
+
+MPRINT(RUN_POSITION):   *ADD DAILY FEE TRAN;
+MPRINT(RUN_POSITION):   DATA FEETRAN(KEEP=ACCTNO NOTENO EFFDATE TRANNO CHANNEL REVERSED FEEPLAN FEENO TOTAMT POSTDATE SOURCE_RECORD 
+TRANCODE);
+MPRINT(RUN_POSITION):   SET LNSTG.STG_LN_NFHTFILE;
+MPRINT(RUN_POSITION):   WHERE TRANCODE IN (761,820) AND FEEPLAN = 'IN';
+MPRINT(RUN_POSITION):   POSTDATE = INPUT(SUBSTR(PUT(ACTDT,Z11.),1,8), MMDDYY8.);
+MPRINT(RUN_POSITION):   EFFDATE=INPUT(PUT(EFF2,Z8.),YYMMDD8.);
+MPRINT(RUN_POSITION):   IF EFFDATE= 24440;
+MPRINT(RUN_POSITION):   IF TRANCODE NE 820 THEN TOTAMT = TRANAMT*(-1);
+MPRINT(RUN_POSITION):   ELSE TOTAMT = TRANAMT;
+MPRINT(RUN_POSITION):   SOURCE_RECORD = 'FEETRAN             ';
+MPRINT(RUN_POSITION):   RUN;
+
+NOTE: There were 549459 observations read from the data set LNSTG.STG_LN_NFHTFILE.
+      WHERE TRANCODE in (761, 820) and (FEEPLAN='IN');
+NOTE: The data set WORK.FEETRAN has 0 observations and 12 variables.
+NOTE: DATA statement used (Total process time):
+      real time           1.42 seconds
+      cpu time            1.29 seconds
+      
+
+MPRINT(RUN_POSITION):   DATA SRC_ALL;
+MPRINT(RUN_POSITION):   SET LNHIST LN_R6072_INT_ADJ FEETRAN;
+MPRINT(RUN_POSITION):   RUN;
+NOTE: There were 898 observations read from the data set WORK.LNHIST.
+NOTE: There were 305 observations read from the data set WORK.LN_R6072_INT_ADJ.
+NOTE: There were 0 observations read from the data set WORK.FEETRAN.
+NOTE: The data set WORK.SRC_ALL has 1203 observations and 20 variables.
+NOTE: Compressing data set WORK.SRC_ALL decreased size by 0.00 percent. 
+      Compressed is 4 pages; un-compressed would require 4 pages.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.01 seconds
+      
+
+MPRINT(RUN_POSITION):   PROC SORT DATA=SRC_ALL;
+MPRINT(RUN_POSITION):   BY ACCTNO NOTENO;
+MPRINT(RUN_POSITION):   RUN;
+
+NOTE: There were 1203 observations read from the data set WORK.SRC_ALL.
+NOTE: The data set WORK.SRC_ALL has 1203 observations and 20 variables.
+NOTE: Compressing data set WORK.SRC_ALL decreased size by 0.00 percent. 
+      Compressed is 4 pages; un-compressed would require 4 pages.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+MPRINT(RUN_POSITION):   DATA LNPD(KEEP=ACCTNO NOTENO NTINT PAIDIND PRODUCT);
+MPRINT(RUN_POSITION):   SET LND.LNPD261130 ILND.ILNPD261130;
+MPRINT(RUN_POSITION):   RUN;
+
+NOTE: There were 4303420 observations read from the data set LND.LNPD261130.
+NOTE: There were 1168772 observations read from the data set ILND.ILNPD261130.
+NOTE: The data set WORK.LNPD has 5472192 observations and 5 variables.
+NOTE: Compressing data set WORK.LNPD increased size by 38.16 percent. 
+23                                                         The SAS System                            16:04 Tuesday, December 8, 2026
+
+      Compressed is 3711 pages; un-compressed would require 2686 pages.
+NOTE: DATA statement used (Total process time):
+      real time           22.08 seconds
+      cpu time            21.32 seconds
+      
+
+MPRINT(RUN_POSITION):   PROC SORT DATA=LNPD;
+MPRINT(RUN_POSITION):   BY ACCTNO NOTENO;
+MPRINT(RUN_POSITION):  RUN;
+
+NOTE: There were 5472192 observations read from the data set WORK.LNPD.
+NOTE: The data set WORK.LNPD has 5472192 observations and 5 variables.
+NOTE: Compressing data set WORK.LNPD increased size by 38.16 percent. 
+      Compressed is 3711 pages; un-compressed would require 2686 pages.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           3.38 seconds
+      cpu time            4.86 seconds
+      
+
+MPRINT(RUN_POSITION):   DATA HPWO(KEEP=ACCTNO NOTENO PAIDIND PRODUCT PRODUCT_ID);
+MPRINT(RUN_POSITION):   SET HPD.HPWO261130 IHPD.IHPWO261130;
+MPRINT(RUN_POSITION):   PRODUCT_ID = 'HPWO';
+MPRINT(RUN_POSITION):   RUN;
+
+NOTE: There were 75009 observations read from the data set HPD.HPWO261130.
+NOTE: There were 31310 observations read from the data set IHPD.IHPWO261130.
+NOTE: The data set WORK.HPWO has 106319 observations and 5 variables.
+NOTE: Compressing data set WORK.HPWO increased size by 49.06 percent. 
+      Compressed is 79 pages; un-compressed would require 53 pages.
+NOTE: DATA statement used (Total process time):
+      real time           0.27 seconds
+      cpu time            0.26 seconds
+      
+
+MPRINT(RUN_POSITION):   PROC SQL;
+MPRINT(RUN_POSITION):   CREATE TABLE LNHIST_TRANCODE AS SELECT t1.ACCTNO, t1.NOTENO, t1.EFFDATE, t1.TRANNO, t1.CHANNEL, t1.USERID, 
+t1.FEEPLAN, t1.TRANCODE, t1.REVERSED, t1.HCURBAL, t1.RATECHG, t1.HISTPRIN, t1.HISTINT, t1.HISTREB, t1.HISTOREB, t1.TIMECTRL, 
+t1.POSTDATE, t1.SOURCE_RECORD, t1.TOTAMT, (CASE WHEN t3.ACCTNO NOT IS MISSING THEN t3.NTINT ELSE t2.NTINT END) AS NTINT, (CASE WHEN 
+t3.ACCTNO NOT IS MISSING THEN t3.PAIDIND WHEN t4.ACCTNO NOT IS MISSING THEN t4.PAIDIND ELSE t2.PAIDIND END) AS PAIDIND, (CASE WHEN 
+t3.ACCTNO NOT IS MISSING THEN t3.PRODUCT WHEN t4.ACCTNO NOT IS MISSING THEN t4.PRODUCT ELSE t2.PRODUCT END) AS PRODUCT, 
+t4.PRODUCT_ID FROM SRC_ALL t1 LEFT JOIN LN t2 ON (t1.ACCTNO = t2.ACCTNO) AND (t1.NOTENO = t2.NOTENO) LEFT JOIN LNPD t3 ON 
+(t1.ACCTNO = t3.ACCTNO) AND (t1.NOTENO = t3.NOTENO) LEFT JOIN HPWO t4 ON (t1.ACCTNO = t4.ACCTNO) AND (t1.NOTENO = t4.NOTENO);
+NOTE: Compressing data set WORK.LNHIST_TRANCODE decreased size by 0.00 percent. 
+      Compressed is 4 pages; un-compressed would require 4 pages.
+NOTE: Table WORK.LNHIST_TRANCODE created, with 1203 rows and 23 columns.
+
+MPRINT(RUN_POSITION):   QUIT;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           12.61 seconds
+      cpu time            13.22 seconds
+      
+
+MPRINT(RUN_POSITION):   PROC SQL;
+MPRINT(RUN_POSITION):   CREATE TABLE DAILY_INTEREST_ADJ AS SELECT t1.ACCTNO, t1.NOTENO, t1.NTINT, t1.PAIDIND, t1.PRODUCT, 
+t1.POSTDATE, t1.EFFDATE, t1.TRANCODE, t1.REVERSED, t1.FEEPLAN, t1.SOURCE_RECORD, (CASE WHEN t1.TRANCODE = 726 AND t1.REVERSED NE 
+"R" AND t1.NTINT = "S" THEN "1" WHEN t1.TRANCODE = 666 AND t1.PRODUCT IN (392) AND t1.NTINT = "S" THEN "1" WHEN t1.NTINT = "A" AND 
+t1.TRANCODE IN (726,666) AND t1.REVERSED NE "R" THEN "1" WHEN t1.SOURCE_RECORD = "FEETRAN" and t1.FEEPLAN = "IN" and t1.TRANCODE in 
+(761,820) and t1.REVERSED ^= "R" AND t1.PRODUCT_ID NE 'HPWO' then "1" WHEN t1.SOURCE_RECORD = "R6072 - INT_ADJ_AMT" then "1" ELSE 
+24                                                         The SAS System                            16:04 Tuesday, December 8, 2026
+
+"0" END ) AS ADJ_FLG, (SUM(t1.TOTAMT) * -1) AS DLY_ACCRUAL_1130 FROM LNHIST_TRANCODE t1 GROUP BY t1.ACCTNO, t1.NOTENO, t1.NTINT, 
+t1.PAIDIND, t1.PRODUCT, t1.POSTDATE, t1.EFFDATE, t1.TRANCODE, t1.REVERSED, t1.FEEPLAN, t1.SOURCE_RECORD, (CALCULATED ADJ_FLG);
+NOTE: Compressing data set WORK.DAILY_INTEREST_ADJ increased size by 50.00 percent. 
+      Compressed is 3 pages; un-compressed would require 2 pages.
+NOTE: Table WORK.DAILY_INTEREST_ADJ created, with 1201 rows and 13 columns.
+
+MPRINT(RUN_POSITION):   QUIT;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+MPRINT(RUN_POSITION):   DATA DAILY_INTEREST_ADJ_FINAL;
+MPRINT(RUN_POSITION):   SET DAILY_INTEREST_ADJ;
+MPRINT(RUN_POSITION):   WHERE ADJ_FLG = '1' & NTINT <> "S";
+NOTE: The "<>" operator is interpreted as "not equals".
+MPRINT(RUN_POSITION):   RUN;
+
+NOTE: There were 872 observations read from the data set WORK.DAILY_INTEREST_ADJ.
+      WHERE (ADJ_FLG='1') and (NTINT not = 'S');
+NOTE: The data set WORK.DAILY_INTEREST_ADJ_FINAL has 872 observations and 13 variables.
+NOTE: Compressing data set WORK.DAILY_INTEREST_ADJ_FINAL increased size by 50.00 percent. 
+      Compressed is 3 pages; un-compressed would require 2 pages.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.01 seconds
+      
+
+MPRINT(RUN_POSITION):   PROC SORT DATA=DAILY_INTEREST_ADJ;
+MPRINT(RUN_POSITION):   BY ACCTNO NOTENO;
+MPRINT(RUN_POSITION):  RUN;
+
+NOTE: Input data set is already sorted, no sorting done.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
