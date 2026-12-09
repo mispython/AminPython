@@ -18,7 +18,7 @@ LIBNAME IHPD '/dwh/ilnd_hp';
 LIBNAME LND  '/dwh/lnd_ln';
 LIBNAME ILND '/dwh/ilnd_ln';
 LIBNAME LNSTG '/sas/ln/dwh/staging';
-/*LIBNAME LNSTG '/stgsrcsys/host/holding';*/
+LIBNAME LNSTG2 '/stgsrcsys/host/holding';
 
 DATA REPTDATE(KEEP=REPTDATE);
 	REPTDATE = &SAS_DT_SAS;   
@@ -142,8 +142,15 @@ RUN;
 *ADD DAILY FEE TRAN;
 DATA FEETRAN(KEEP=ACCTNO NOTENO EFFDATE TRANNO CHANNEL REVERSED FEEPLAN FEENO
                   TOTAMT POSTDATE SOURCE_RECORD TRANCODE);
-/*  SET LNSTG.feetran_30;*/
-  SET LNSTG.STG_LN_NFHTFILE;
+  %if &REPTDATE = %sysfunc(inputn(29NOV2026,date9.)) %then %do;
+    SET LNSTG2.feetran_29;
+  %end;
+  %else %if &REPTDATE = %sysfunc(inputn(30NOV2026,date9.)) %then %do;
+    SET LNSTG2.feetran_30;
+  %end;
+  %else %do;
+    SET LNSTG.STG_LN_NFHTFILE;
+  %end;
   WHERE TRANCODE IN (761,820) AND FEEPLAN = 'IN';
   POSTDATE = INPUT(SUBSTR(PUT(ACTDT,Z11.),1,8), MMDDYY8.);
   EFFDATE=INPUT(PUT(EFF2,Z8.),YYMMDD8.);
