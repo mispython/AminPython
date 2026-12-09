@@ -1,14 +1,6 @@
-/* Will takes 2 hours to run.. */
-
-
 /* Run one position by setting both dates to the same value. */
-/* %let first_position = 29NOV2026; */
-/* %let last_position = 30NOV2026; */
-
-
-%let first_position = 01DEC2026;
+%let first_position = 29NOV2026;
 %let last_position = 07DEC2026;
-
 %macro run_position(position_date);
 %local SAS_DT_SAS SAS_DT_SASDLY
        REPTDATE PREVDATE REPTDAY REPTMON PREVMON REPTYEAR REPTYYYY
@@ -380,12 +372,8 @@ RUN;
    %let first_day = %sysfunc(inputn(&first_position,date9.));
    %let last_day = %sysfunc(inputn(&last_position,date9.));
 
-   %if &first_day = . or &last_day = . %then %do;
-      %put ERROR: Use DATE9 values for FIRST_POSITION and LAST_POSITION.;
-      %abort cancel;
-   %end;
-   %if &first_day > &last_day %then %do;
-      %put ERROR: FIRST_POSITION must be on or before LAST_POSITION.;
+   %if &first_day = . or &last_day = . or &first_day > &last_day %then %do;
+      %put ERROR: Invalid position range &first_position through &last_position. Use DATE9 and put the earlier date first.;
       %abort cancel;
    %end;
 
