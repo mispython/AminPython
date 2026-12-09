@@ -1,6 +1,6 @@
 /* Run one position by setting both dates to the same value. */
-%let first_position = 29NOV2026;
-%let last_position = 07DEC2026;
+%let first_position = 01DEC2026;
+%let last_position = 08DEC2026;
 %macro run_position(position_date);
 %local SAS_DT_SAS SAS_DT_SASDLY
        REPTDATE PREVDATE REPTDAY REPTMON PREVMON REPTYEAR REPTYYYY
@@ -10,18 +10,18 @@
 %let SAS_DT_SASDLY = &SAS_DT_SAS;
 
 libname HOLDING '/stgsrcsys/host/holding/pythonpas';
-LIBNAME LN   '/dwh/ln_ln' access=readonly;
-LIBNAME ILN  '/dwh/iln_ln' access=readonly;
-options user=work;
+LIBNAME LN   '/dwh/ln_ln';
+LIBNAME ILN  '/dwh/iln_ln';
 
-LIBNAME HPD  '/dwh/lnd_hp' access=readonly;
-LIBNAME IHPD '/dwh/ilnd_hp' access=readonly;
-LIBNAME LND  '/dwh/lnd_ln' access=readonly;
-LIBNAME ILND '/dwh/ilnd_ln' access=readonly;
-LIBNAME LNSTG '/sas/ln/dwh/staging' access=readonly;
+LIBNAME HPD  '/dwh/lnd_hp';
+LIBNAME IHPD '/dwh/ilnd_hp';
+LIBNAME LND  '/dwh/lnd_ln';
+LIBNAME ILND '/dwh/ilnd_ln';
+LIBNAME LNSTG '/sas/ln/dwh/staging';
+/*LIBNAME LNSTG '/stgsrcsys/host/holding';*/
 
 DATA REPTDATE(KEEP=REPTDATE);
-	REPTDATE = &SAS_DT_SAS;   
+	REPTDATE = '29NOV2026'd;   
 	PREVDATE = REPTDATE-1; 
     NXTYEAR = MDY(01,01,YEAR(&SAS_DT_SASDLY)+1);
     TOTDAY = INTCK('DAY',REPTDATE,NXTYEAR);
@@ -35,7 +35,7 @@ DATA REPTDATE(KEEP=REPTDATE);
 	CALL SYMPUT('PREVYYYY',PUT(PREVDATE,YEAR4.));  
 	CALL SYMPUT('PREVDT',PUT(PREVDATE,YYMMDDN6.));
 	CALL SYMPUT('TOTDAY',TOTDAY);
-RUN;                                           
+RUN;   %put     &PREVYYYY &PREVMON  ;                                 
 
 DATA LN_SIMPLE(KEEP=ACCTNO NOTENO MTD_ACCRUAL);
   SET LN.LN_SIMPLE_INTCHG_&REPTYYYY&REPTMON 
@@ -142,6 +142,7 @@ RUN;
 *ADD DAILY FEE TRAN;
 DATA FEETRAN(KEEP=ACCTNO NOTENO EFFDATE TRANNO CHANNEL REVERSED FEEPLAN FEENO
                   TOTAMT POSTDATE SOURCE_RECORD TRANCODE);
+/*  SET LNSTG.feetran_30;*/
   SET LNSTG.STG_LN_NFHTFILE;
   WHERE TRANCODE IN (761,820) AND FEEPLAN = 'IN';
   POSTDATE = INPUT(SUBSTR(PUT(ACTDT,Z11.),1,8), MMDDYY8.);
