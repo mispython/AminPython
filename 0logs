@@ -8,13 +8,11 @@ JOB LIST IN SEQUENCE :
 - 10:00 : EIIMNPLE → EIIGLSPA → EIIMNPLP
 TRIGGER : /sasdata/dwh/deployed_job_mis/TRIGGER_CONVLNDAY_COMPLETE,TRIGGER_ICONVLNDAY_COMPLETE
 
-
 TIME : 1st of every month, for the previous month-end.
 JOB LIST IN SEQUENCE :
 - 10:40 : EIBMBASE → EIIMBASE
 - 11:00 : EIFMNP2A → EIFMNP2B → EIFMNP3Y → EIFMNP3Z
 TRIGGER : /sasdata/dwh/deployed_job_mis/TRIGGER_CONVLNDAY_COMPLETE,TRIGGER_ICONVLNDAY_COMPLETE,TRIGGER_EQ_COMPLETE
-
 
 Flow : MIS_PY_MONTHLY_DAY01
 TIME : 1st of every month.
@@ -28,12 +26,11 @@ TIME : 2nd of every month,
 JOB LIST IN SEQUENCE :
 - 08:00 : EIMNFISS
 
-Flow : MIS_PY_PB_LIQUIDITY
+Flow : MIS_PY_3RD
 TIME : 3rd of every month.
 JOB LIST IN SEQUENCE :
 - 20:00 : EIBMLIQ3 → EIIMLIQ3
 TRIGGER : /sasdata/dwh/deployed_job_mis/TRIGGER_CONVDPDAY_COMPLETE,TRIGGER_CONVLNDAY_COMPLETE,TRIGGER_ICONVLNDAY_COMPLETE,TRIGGER_EQ_COMPLETE
-
 
 Flow : MIS_PY_MNI_WEEKLY
 TIME : 8th, 15th and 22nd of every month.
@@ -66,12 +63,12 @@ JOB LIST IN SEQUENCE :
 - 09:30 : EIMGLNF2
 
 Flow : MIS_PY_RDAL_DAY1
-TIME : 1st of selected months. Please confirm the full month list.
+TIME : 1st of selected months. February, Mac, Jun, Ogos, September.
 JOB LIST IN SEQUENCE :
 - 22:00 : EIBMTH1A → EIBMMISE → EIIMMISE → EIBMRDMI → EIBMP124 → EIBM1241 → EIIMTH1A
 
 Flow : MIS_PY_RDAL_DAY2
-TIME : 2nd of selected months. Please confirm the full month list.
+TIME : 2st of selected months. February, Mac, Jun, Ogos, September.
 JOB LIST IN SEQUENCE :
 - 22:00 : EIBMTH1A
 
