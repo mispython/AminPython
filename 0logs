@@ -1,5 +1,5 @@
-NOTE: Log file opened at Thu, 10 Dec 2026 15:46:19.573
-1                                                          The SAS System                          15:46 Thursday, December 10, 2026
+NOTE: Log file opened at Thu, 10 Dec 2026 16:09:21.404
+1                                                          The SAS System                          16:09 Thursday, December 10, 2026
 
 NOTE: Unable to open SASUSER.REGSTRY. WORK.REGSTRY will be opened instead.
 NOTE: All registry changes will be lost at the end of the session.
@@ -43,8 +43,8 @@ The command line option "-nonews" will prevent this display.
 
 
 NOTE: SAS initialization used:
-      real time           0.04 seconds
-      cpu time            0.03 seconds
+      real time           0.03 seconds
+      cpu time            0.02 seconds
       
 NOTE: Library SASDATA does not exist.
 NOTE: Libref EGS_CRM successfully assigned from logical server.
@@ -59,7 +59,7 @@ NOTE: A byte-order mark in the file "/sasapp/configEDW/Lev5/SASEDW/BatchServer/a
 NOTE: AUTOEXEC processing beginning; file is /sasapp/configEDW/Lev5/SASEDW/BatchServer/autoexec.sas.
 
 NOTE: Libref DWHCTL was successfully assigned as follows: 
-2                                                          The SAS System                          15:46 Thursday, December 10, 2026
+2                                                          The SAS System                          16:09 Thursday, December 10, 2026
 
       Engine:        V9 
       Physical Name: /sasdata/dwh/control
@@ -74,7 +74,7 @@ NOTE: Compressing data set WORK.A increased size by 100.00 percent.
       Compressed is 2 pages; un-compressed would require 1 pages.
 NOTE: DATA statement used (Total process time):
       real time           0.01 seconds
-      cpu time            0.02 seconds
+      cpu time            0.01 seconds
       
 
 
@@ -119,7 +119,7 @@ NOTE: DATA statement used (Total process time):
 NOTE: Libref DWHCTL has been deassigned.
 NOTE: Libref DWHCTL was successfully assigned as follows: 
       Engine:        V9 
-3                                                          The SAS System                          15:46 Thursday, December 10, 2026
+3                                                          The SAS System                          16:09 Thursday, December 10, 2026
 
       Physical Name: /sasdata/dwh/control
 
@@ -150,7 +150,7 @@ NOTE: Variable folder_path is uninitialized.
 NOTE: There were 3 observations read from the data set DWHCTL.CTL_BATCH_MODE.
 NOTE: DATA statement used (Total process time):
       real time           0.00 seconds
-      cpu time            0.00 seconds
+      cpu time            0.01 seconds
       
 
 ._d
@@ -176,10 +176,10 @@ NOTE: AUTOEXEC processing completed.
 15         
 16         /* Generate the process id for job  */
 17         %put Process ID: &SYSJOBID;
-Process ID: 1528112
+Process ID: 1570260
 18         
 19         /* General macro variables  */
-4                                                          The SAS System                          15:46 Thursday, December 10, 2026
+4                                                          The SAS System                          16:09 Thursday, December 10, 2026
 
 20         %let jobID = %quote(A57ZX8YI.BF0001N5);
 21         %let etls_jobName = %nrquote(ADHOC_SAS2);
@@ -239,7 +239,7 @@ NOTE: DATA statement used (Total process time):
 69          * Transform:       User Written                                            *
 70          * Description:                                                             *
 71          *                                                                          *
-5                                                          The SAS System                          15:46 Thursday, December 10, 2026
+5                                                          The SAS System                          16:09 Thursday, December 10, 2026
 
 72          * Target Table:    User Written - work.W11INNQ           A57ZX8YI.BK000AAU *
 73          *                                                                          *
@@ -299,7 +299,7 @@ NOTE: Libref LND was successfully assigned as follows:
       Engine:        V9 
       Physical Name: /dwh/lnd_ln
 NOTE: Libref ILND was successfully assigned as follows: 
-6                                                          The SAS System                          15:46 Thursday, December 10, 2026
+6                                                          The SAS System                          16:09 Thursday, December 10, 2026
 
       Engine:        V9 
       Physical Name: /dwh/ilnd_ln
@@ -331,16 +331,16 @@ NOTE: There were 290557 observations read from the data set ILN.ILN_SIMPLE_INTCH
       WHERE REPDATE=24439;
 NOTE: The data set WORK.LN_SIMPLE has 2529361 observations and 3 variables.
 NOTE: DATA statement used (Total process time):
-      real time           25.77 seconds
-      cpu time            24.01 seconds
+      real time           22.45 seconds
+      cpu time            22.35 seconds
       
 
 
 NOTE: There were 2529361 observations read from the data set WORK.LN_SIMPLE.
 NOTE: The data set WORK.LN_SIMPLE has 2529361 observations and 3 variables.
 NOTE: PROCEDURE SORT used (Total process time):
-      real time           0.29 seconds
-      cpu time            0.95 seconds
+      real time           0.28 seconds
+      cpu time            0.93 seconds
       
 
 
@@ -353,13 +353,13 @@ NOTE: There were 384 observations read from the data set MIS.LN_INTEREST202611.
       WHERE REPDATE=24438;
 NOTE: The data set WORK.PREVLN_SIMPLE has 2529361 observations and 3 variables.
 NOTE: DATA statement used (Total process time):
-      real time           22.45 seconds
-      cpu time            22.26 seconds
+      real time           22.57 seconds
+      cpu time            22.46 seconds
       
 
 
 NOTE: There were 2529361 observations read from the data set WORK.PREVLN_SIMPLE.
-7                                                          The SAS System                          15:46 Thursday, December 10, 2026
+7                                                          The SAS System                          16:09 Thursday, December 10, 2026
 
 NOTE: The data set WORK.PREVLN_SIMPLE has 2529361 observations and 3 variables.
 NOTE: PROCEDURE SORT used (Total process time):
@@ -374,92 +374,136 @@ NOTE: The data set WORK.LN_SIMPLE has 2529361 observations and 5 variables.
 NOTE: Compressing data set WORK.LN_SIMPLE increased size by 21.23 percent. 
       Compressed is 1879 pages; un-compressed would require 1550 pages.
 NOTE: DATA statement used (Total process time):
-      real time           1.96 seconds
-      cpu time            1.95 seconds
+      real time           1.99 seconds
+      cpu time            1.98 seconds
       
 
 
-ERROR: WHERE clause operator requires compatible variables.
-NOTE: The SAS System stopped processing this step because of errors.
-NOTE: Due to ERROR(s) above, SAS set option OBS=0, enabling syntax check mode. 
-      This prevents execution of subsequent data modification statements.
-WARNING: The data set WORK.LN_INTEREST may be incomplete.  When this step was stopped there were 0 observations and 5 variables.
+NOTE: There were 78 observations read from the data set MIS.LN_INTEREST202611.
+      WHERE REPDATE=24439;
+NOTE: The data set WORK.LN_INTEREST has 78 observations and 5 variables.
+NOTE: Compressing data set WORK.LN_INTEREST increased size by 100.00 percent. 
+      Compressed is 2 pages; un-compressed would require 1 pages.
 NOTE: DATA statement used (Total process time):
-      real time           0.00 seconds
+      real time           0.01 seconds
       cpu time            0.00 seconds
       
 
 
-NOTE: The data set WORK.DAILY_INTEREST has 0 observations and 7 variables.
+NOTE: There were 2529361 observations read from the data set WORK.LN_SIMPLE.
+NOTE: There were 78 observations read from the data set WORK.LN_INTEREST.
+NOTE: The data set WORK.DAILY_INTEREST has 2529439 observations and 7 variables.
+NOTE: Compressing data set WORK.DAILY_INTEREST increased size by 3.41 percent. 
+      Compressed is 2244 pages; un-compressed would require 2170 pages.
 NOTE: DATA statement used (Total process time):
-      real time           0.00 seconds
-      cpu time            0.00 seconds
+      real time           1.63 seconds
+      cpu time            1.63 seconds
       
 
 
+NOTE: There were 2529439 observations read from the data set WORK.DAILY_INTEREST.
+NOTE: The data set WORK.DAILY_INTEREST has 2529439 observations and 7 variables.
+NOTE: Compressing data set WORK.DAILY_INTEREST increased size by 3.41 percent. 
+      Compressed is 2244 pages; un-compressed would require 2170 pages.
 NOTE: PROCEDURE SORT used (Total process time):
-      real time           0.00 seconds
-      cpu time            0.00 seconds
+      real time           1.93 seconds
+      cpu time            2.78 seconds
       
 
 
+NOTE: There were 2529439 observations read from the data set WORK.DAILY_INTEREST.
+NOTE: 0 observations with duplicate key values were deleted.
+NOTE: The data set WORK.DAILY_INTEREST has 2529439 observations and 6 variables.
+NOTE: Compressing data set WORK.DAILY_INTEREST increased size by 10.27 percent. 
+      Compressed is 2051 pages; un-compressed would require 1860 pages.
 NOTE: PROCEDURE SORT used (Total process time):
-      real time           0.00 seconds
-      cpu time            0.00 seconds
+      real time           1.82 seconds
+      cpu time            2.54 seconds
+8                                                          The SAS System                          16:09 Thursday, December 10, 2026
+
       
 
 
-NOTE: The data set WORK.LNHIST has 0 observations and 18 variables.
+NOTE: There were 21 observations read from the data set LND.LNHIST_D_29.
+      WHERE TRANCODE in (666, 726) and (REVERSED not = 'R');
+NOTE: The data set WORK.LNHIST has 21 observations and 18 variables.
+NOTE: Compressing data set WORK.LNHIST increased size by 100.00 percent. 
+      Compressed is 2 pages; un-compressed would require 1 pages.
 NOTE: DATA statement used (Total process time):
-      real time           0.00 seconds
-      cpu time            0.00 seconds
+      real time           0.03 seconds
+      cpu time            0.03 seconds
       
 
 
+NOTE: There were 0 observations read from the data set LN.LN_R6072_ADDON_EARN_202611.
+      WHERE REPDATE=24439;
+NOTE: There were 0 observations read from the data set ILN.ILN_R6072_ADDON_EARN_202611.
+      WHERE REPDATE=24439;
 NOTE: The data set WORK.LN_R6072 has 0 observations and 5 variables.
 NOTE: The data set WORK.LN_R6072_INT_ADJ has 0 observations and 6 variables.
 NOTE: DATA statement used (Total process time):
-8                                                          The SAS System                          15:46 Thursday, December 10, 2026
-
-      real time           0.01 seconds
-      cpu time            0.00 seconds
+      real time           0.73 seconds
+      cpu time            0.66 seconds
       
 
 
-NOTE: The data set WORK.SRC_ALL has 0 observations and 20 variables.
+NOTE: There were 21 observations read from the data set WORK.LNHIST.
+NOTE: There were 0 observations read from the data set WORK.LN_R6072_INT_ADJ.
+NOTE: There were 78860 observations read from the data set LNSTG.FEETRAN_29.
+NOTE: The data set WORK.SRC_ALL has 78881 observations and 20 variables.
+NOTE: Compressing data set WORK.SRC_ALL decreased size by 24.87 percent. 
+      Compressed is 145 pages; un-compressed would require 193 pages.
 NOTE: DATA statement used (Total process time):
-      real time           0.00 seconds
-      cpu time            0.01 seconds
+      real time           0.10 seconds
+      cpu time            0.10 seconds
       
 
 
+NOTE: There were 78881 observations read from the data set WORK.SRC_ALL.
+NOTE: The data set WORK.SRC_ALL has 78881 observations and 20 variables.
+NOTE: Compressing data set WORK.SRC_ALL decreased size by 24.87 percent. 
+      Compressed is 145 pages; un-compressed would require 193 pages.
 NOTE: PROCEDURE SORT used (Total process time):
-      real time           0.00 seconds
-      cpu time            0.01 seconds
+      real time           0.13 seconds
+      cpu time            0.13 seconds
       
 
 
-NOTE: The data set WORK.LNPD has 0 observations and 5 variables.
+NOTE: There were 4302060 observations read from the data set LND.LNPD261129.
+NOTE: There were 1168502 observations read from the data set ILND.ILNPD261129.
+NOTE: The data set WORK.LNPD has 5470562 observations and 5 variables.
+NOTE: Compressing data set WORK.LNPD increased size by 38.18 percent. 
+      Compressed is 3710 pages; un-compressed would require 2685 pages.
 NOTE: DATA statement used (Total process time):
-      real time           0.01 seconds
-      cpu time            0.00 seconds
+      real time           22.95 seconds
+      cpu time            21.35 seconds
       
 
+9                                                          The SAS System                          16:09 Thursday, December 10, 2026
 
+
+NOTE: There were 5470562 observations read from the data set WORK.LNPD.
+NOTE: The data set WORK.LNPD has 5470562 observations and 5 variables.
+NOTE: Compressing data set WORK.LNPD increased size by 38.18 percent. 
+      Compressed is 3710 pages; un-compressed would require 2685 pages.
 NOTE: PROCEDURE SORT used (Total process time):
-      real time           0.00 seconds
-      cpu time            0.00 seconds
+      real time           3.33 seconds
+      cpu time            4.70 seconds
       
 
 
-NOTE: The data set WORK.HPWO has 0 observations and 5 variables.
+NOTE: There were 75009 observations read from the data set HPD.HPWO261129.
+NOTE: There were 31310 observations read from the data set IHPD.IHPWO261129.
+NOTE: The data set WORK.HPWO has 106319 observations and 5 variables.
+NOTE: Compressing data set WORK.HPWO increased size by 49.06 percent. 
+      Compressed is 79 pages; un-compressed would require 53 pages.
 NOTE: DATA statement used (Total process time):
-      real time           0.01 seconds
-      cpu time            0.00 seconds
+      real time           0.27 seconds
+      cpu time            0.26 seconds
       
 
+ERROR: File WORK.LN.DATA does not exist.
 NOTE: PROC SQL set option NOEXEC and will continue to check the syntax of statements.
-NOTE: Statement not executed due to NOEXEC option.
 NOTE: The SAS System stopped processing this step because of errors.
 NOTE: PROCEDURE SQL used (Total process time):
       real time           0.00 seconds
@@ -467,23 +511,23 @@ NOTE: PROCEDURE SQL used (Total process time):
       
 
 
+ERROR: File WORK.LNHIST_TRANCODE.DATA does not exist.
 NOTE: PROC SQL set option NOEXEC and will continue to check the syntax of statements.
-NOTE: Statement not executed due to NOEXEC option.
 NOTE: The SAS System stopped processing this step because of errors.
 NOTE: PROCEDURE SQL used (Total process time):
       real time           0.00 seconds
-      cpu time            0.01 seconds
+      cpu time            0.00 seconds
       
 
 
 ERROR: File WORK.DAILY_INTEREST_ADJ.DATA does not exist.
 NOTE: The "<>" operator is interpreted as "not equals".
 
-9                                                          The SAS System                          15:46 Thursday, December 10, 2026
-
 NOTE: Compression was disabled for data set WORK.DAILY_INTEREST_ADJ_FINAL because compression overhead would increase the size of 
       the data set.
 NOTE: The SAS System stopped processing this step because of errors.
+NOTE: Due to ERROR(s) above, SAS set option OBS=0, enabling syntax check mode. 
+      This prevents execution of subsequent data modification statements.
 WARNING: The data set WORK.DAILY_INTEREST_ADJ_FINAL may be incomplete.  When this step was stopped there were 0 observations and 0 
          variables.
 NOTE: DATA statement used (Total process time):
@@ -494,6 +538,8 @@ NOTE: DATA statement used (Total process time):
 ERROR: File WORK.DAILY_INTEREST_ADJ.DATA does not exist.
 ERROR: No data set open to look up variables.
 ERROR: No data set open to look up variables.
+
+10                                                         The SAS System                          16:09 Thursday, December 10, 2026
 
 NOTE: The SAS System stopped processing this step because of errors.
 NOTE: PROCEDURE SORT used (Total process time):
@@ -539,8 +585,6 @@ NOTE: PROCEDURE SUMMARY used (Total process time):
 
 ERROR: Variable DLY_HANDLG_FEE_1129 is not on file WORK.DAILY_HANDLING_FEE.
 
-10                                                         The SAS System                          15:46 Thursday, December 10, 2026
-
 NOTE: Compression was disabled for data set WORK.DAILY_HANDLING_FEE because compression overhead would increase the size of the 
       data set.
 NOTE: The SAS System stopped processing this step because of errors.
@@ -555,6 +599,8 @@ NOTE: DATA statement used (Total process time):
 MPRINT(APPEND_FEE):   PROC SORT DATA=SRC.DAILY_HANDLING_FEE_2026;
 MPRINT(APPEND_FEE):   BY ACCTNO NOTENO;
 MPRINT(APPEND_FEE):  RUN;
+11                                                         The SAS System                          16:09 Thursday, December 10, 2026
+
 
 NOTE: PROCEDURE SORT used (Total process time):
       real time           0.00 seconds
@@ -586,7 +632,7 @@ NOTE: PROCEDURE SQL used (Total process time):
 ERROR: File WORK.DAILY_INTEREST_R6072.DATA does not exist.
 
 NOTE: The SAS System stopped processing this step because of errors.
-WARNING: The data set WORK.DAILY_INTEREST may be incomplete.  When this step was stopped there were 0 observations and 7 variables.
+WARNING: The data set WORK.DAILY_INTEREST may be incomplete.  When this step was stopped there were 0 observations and 6 variables.
 WARNING: Data set WORK.DAILY_INTEREST was not replaced because this step was stopped.
 NOTE: DATA statement used (Total process time):
       real time           0.00 seconds
@@ -599,8 +645,6 @@ NOTE: PROCEDURE SORT used (Total process time):
       cpu time            0.00 seconds
       
 
-11                                                         The SAS System                          15:46 Thursday, December 10, 2026
-
 
 NOTE: The SAS System stopped processing this step because of errors.
 WARNING: The data set WORK.DAILY_INTEREST_FINAL may be incomplete.  When this step was stopped there were 0 observations and 0 
@@ -609,11 +653,13 @@ NOTE: Compression was disabled for data set WORK.DAILY_INTEREST_FINAL because co
 data set.
 NOTE: PROCEDURE SUMMARY used (Total process time):
       real time           0.00 seconds
-      cpu time            0.00 seconds
+      cpu time            0.01 seconds
       
 
 
 ERROR: Variable DLY_ACCRUAL_1129 is not on file WORK.DAILY_INTEREST_FINAL.
+
+12                                                         The SAS System                          16:09 Thursday, December 10, 2026
 
 NOTE: Compression was disabled for data set WORK.DAILY_INTEREST_FINAL because compression overhead would increase the size of the 
       data set.
@@ -644,7 +690,7 @@ NOTE: The data set SRC.DAILY_INTEREST_2026 has 0 observations and 368 variables.
 WARNING: Data set SRC.DAILY_INTEREST_2026 was not replaced because this step was stopped.
 NOTE: DATA statement used (Total process time):
       real time           0.00 seconds
-      cpu time            0.01 seconds
+      cpu time            0.00 seconds
       
 
 MPRINT(APPEND_INTEREST):   RUN;
@@ -659,392 +705,12 @@ MPRINT(APPEND_INTEREST):   RUN;
 484        %let etls_endTime = %sysfunc(datetime(),datetime.);
 485        
 
-12                                                         The SAS System                          15:46 Thursday, December 10, 2026
-
-ERROR: Errors printed on pages 7,8,9,10,11.
+ERROR: Errors printed on pages 9,10,11.
 
 NOTE: SAS Institute Inc., SAS Campus Drive, Cary, NC USA 27513-2414
 NOTE: The SAS System used:
-      real time           52.15 seconds
-      cpu time            51.16 seconds
+      real time           1:23.22
+      cpu time            1:25.18
       
-
-
-
-
-
-
-
-
-
-
-LIBNAME LN   '/dwh/ln_ln';
-LIBNAME ILN  '/dwh/iln_ln';
-LIBNAME HPD  '/dwh/lnd_hp';
-LIBNAME IHPD '/dwh/ilnd_hp';
-LIBNAME LND  '/dwh/lnd_ln';
-LIBNAME ILND '/dwh/ilnd_ln';
-LIBNAME SRC  '/stgsrcsys/host/holding/rerun';
-LIBNAME MIS  '/stgsrcsys/host/holding/rerun';
-*LIBNAME LNSTG '/sas/ln/dwh/staging';
-LIBNAME LNSTG '/stgsrcsys/host/holding';
-
-DATA REPTDATE(KEEP=REPTDATE);
-	REPTDATE = &SAS_DT_SAS;   
-	PREVDATE = REPTDATE-1; 
-    NXTYEAR = MDY(01,01,YEAR(&SAS_DT_SASDLY)+1);
-    TOTDAY = INTCK('DAY',REPTDATE,NXTYEAR);
-	CALL SYMPUT('REPTDATE',REPTDATE);                                                           
-	CALL SYMPUT('PREVDATE',PREVDATE);  
-	CALL SYMPUT('REPTDAY',PUT(DAY(REPTDATE),Z2.));
-	CALL SYMPUT('REPTMON',PUT(MONTH(REPTDATE),Z2.));
-	CALL SYMPUT('PREVMON',PUT(MONTH(PREVDATE),Z2.));
-	CALL SYMPUT('REPTYEAR',PUT(REPTDATE,YEAR2.)); 
-	CALL SYMPUT('REPTYYYY',PUT(REPTDATE,YEAR4.));   
-	CALL SYMPUT('PREVYYYY',PUT(PREVDATE,YEAR4.));  
-	CALL SYMPUT('PREVDT',PUT(PREVDATE,YYMMDDN6.));
-	CALL SYMPUT('TOTDAY',TOTDAY);
-RUN;                                           
-
-DATA LN_SIMPLE(KEEP=ACCTNO NOTENO MTD_ACCRUAL);
-  SET LN.LN_SIMPLE_INTCHG_&REPTYYYY&REPTMON 
-      ILN.ILN_SIMPLE_INTCHG_&REPTYYYY&REPTMON;
-  WHERE REPDATE = &REPTDATE;
-RUN;
-PROC SORT; BY ACCTNO NOTENO; RUN;
-
-DATA PREVLN_SIMPLE(KEEP=ACCTNO NOTENO MTD_ACCRUAL
-                   RENAME=(MTD_ACCRUAL=MTD_ACCRUAL_PREV));
-  SET LN.LN_SIMPLE_INTCHG_&PREVYYYY&PREVMON 
-      ILN.ILN_SIMPLE_INTCHG_&PREVYYYY&PREVMON
-      MIS.LN_INTEREST&PREVYYYY&PREVMON;
-  WHERE REPDATE = &PREVDATE;
-RUN;
-PROC SORT; BY ACCTNO NOTENO; RUN;
-
-DATA LN_SIMPLE;
-  MERGE LN_SIMPLE(IN=A) PREVLN_SIMPLE;
-  BY ACCTNO NOTENO;
-  IF A;
-  IF DAY(&REPTDATE) = 1 THEN
-      DLY_ACCRUAL_&REPTMON&REPTDAY = MTD_ACCRUAL;
-  ELSE
-      DLY_ACCRUAL_&REPTMON&REPTDAY = sum(MTD_ACCRUAL,-MTD_ACCRUAL_PREV); 
-RUN;
-/*
-DATA LN;
-  SET LND.LN&REPTYEAR&REPTMON&REPTDAY
-      ILND.ILN&REPTYEAR&REPTMON&REPTDAY;
-  IF ISSDTE = &REPTDATE AND ACCTNO IN (2790000000:2799999999,2790000000:2899999999) THEN ACCRUAL = ACCRUAL / (FORATE*1);
-RUN;
-
-
-DATA PREVLN;
-  SET LND.LN&PREVDT
-      ILND.ILN&PREVDT;
-RUN;
-
-PROC SQL;
-   CREATE TABLE LN_INTEREST AS
-   SELECT t1.ACCTNO,
-          t1.NOTENO,
-		  t1.ACCRUAL AS DLY_ACCRUAL_&REPTMON&REPTDAY,
-		  (2) AS SEQUENCE,
-		  &REPTDATE AS REPDATE
-   FROM LN t1 LEFT JOIN PREVLN t2 ON (t1.ACCTNO = t2.ACCTNO) AND (t1.NOTENO = t2.NOTENO)
-   WHERE t1.NTINT = 'S' AND t2.ACCTNO = .
-   ORDER BY t1.ISSDTE;
-QUIT;
-*/
-%MACRO APPEND_NEWLN;
-%IF "&REPTDAY" = "01" %THEN %DO;
-        DATA MIS.LN_INTEREST&REPTYYYY&REPTMON;
-                SET LN_INTEREST(RENAME=(DLY_ACCRUAL_&REPTMON&REPTDAY=MTD_ACCRUAL));
-        RUN;
-%END;
-%ELSE %DO;
-        DATA MIS.LN_INTEREST&REPTYYYY&REPTMON;
-                SET MIS.LN_INTEREST&REPTYYYY&REPTMON;
-                IF REPDATE = "&REPTDATE" THEN DELETE;
-        RUN;
-        DATA MIS.LN_INTEREST&REPTYYYY&REPTMON;
-                SET MIS.LN_INTEREST&REPTYYYY&REPTMON LN_INTEREST(RENAME=(DLY_ACCRUAL_&REPTMON&REPTDAY=MTD_ACCRUAL));
-        RUN;
-%END;
-%MEND APPEND_NEWLN;
-*%APPEND_NEWLN;
-
-DATA LN_INTEREST;
-	SET MIS.LN_INTEREST&REPTYYYY&REPTMON(RENAME=(MTD_ACCRUAL=DLY_ACCRUAL_&REPTMON&REPTDAY));
-	WHERE REPDATE = "&REPTDATE";
-RUN;
-
-DATA DAILY_INTEREST;
-  SET LN_SIMPLE LN_INTEREST;
-RUN;
-PROC SORT DATA=DAILY_INTEREST; BY ACCTNO NOTENO SEQUENCE;RUN;
-PROC SORT DATA=DAILY_INTEREST(DROP=SEQUENCE) NODUPKEY; BY ACCTNO NOTENO;RUN;
-
-*HIST;
-DATA LNHIST;
-  SET LND.LNHIST_D_&REPTDAY (KEEP=ACCTNO NOTENO EFFDATE TRANNO CHANNEL USERID TRANCODE
-                                 REVERSED HCURBAL RATECHG HISTPRIN HISTINT HISTREB
-                                 HISTOREB TIMECTRL POSTDATE TOTAMT);
-  WHERE TRANCODE IN (666,726) AND REVERSED NE 'R';
-  SOURCE_RECORD = 'LNHIST              ';
-RUN;
-
-*ADD LN_R6072;
-DATA LN_R6072(KEEP=ACCTNO NOTENO MTD_INT_EARN_AMT INT_ADJ_AMT DLY_HANDLG_FEE_&REPTMON&REPTDAY)
-     LN_R6072_INT_ADJ(KEEP=ACCTNO NOTENO REPDATE EFFDATE TOTAMT SOURCE_RECORD
-                           RENAME=(REPDATE=POSTDATE));
-  SET LN.LN_R6072_ADDON_EARN_&REPTYYYY&REPTMON 
-      ILN.ILN_R6072_ADDON_EARN_&REPTYYYY&REPTMON;
-  WHERE REPDATE = &REPTDATE;
-  IF PRODUCT_CD NOT IN (600:699) THEN DO;
-  	 DLY_HANDLG_FEE_&REPTMON&REPTDAY = SUM(MTD_HANDLING_FEE_EARN_AMT,HANDLING_FEE_ADJ_AMT);
-	 OUTPUT LN_R6072;
-  END;
-  IF ROUND(INT_ADJ_AMT,0.01) NOT IN (0,.) THEN DO;
-     TOTAMT = INT_ADJ_AMT*(-1);
-	 SOURCE_RECORD = 'R6072 - INT_ADJ_AMT';
-	 EFFDATE = REPDATE;
-	 OUTPUT LN_R6072_INT_ADJ;
-  END;
-RUN;
-/*
-*ADD DAILY FEE TRAN;
-DATA FEETRAN(KEEP=ACCTNO NOTENO EFFDATE TRANNO CHANNEL REVERSED FEEPLAN FEENO
-                  TOTAMT POSTDATE SOURCE_RECORD TRANCODE);
-  SET LNSTG.STG_LN_NFHTFILE;
-  WHERE TRANCODE IN (761,820) AND FEEPLAN = 'IN';
-  POSTDATE = INPUT(SUBSTR(PUT(ACTDT,Z11.),1,8), MMDDYY8.);
-  EFFDATE=INPUT(PUT(EFF2,Z8.),YYMMDD8.);
-  IF EFFDATE=&REPTDATE;
-  IF TRANCODE NE 820 THEN TOTAMT = TRANAMT*(-1);
-  ELSE                    TOTAMT = TRANAMT;
-  SOURCE_RECORD = 'FEETRAN             ';
-RUN;*/
-
-DATA SRC_ALL;
-  SET LNHIST LN_R6072_INT_ADJ LNSTG.FEETRAN_&REPTDAY;
-RUN;
-PROC SORT DATA=SRC_ALL; BY ACCTNO NOTENO; RUN;
-
-DATA LNPD(KEEP=ACCTNO NOTENO NTINT PAIDIND PRODUCT);
-   SET LND.LNPD&REPTYEAR&REPTMON&REPTDAY
-       ILND.ILNPD&REPTYEAR&REPTMON&REPTDAY;
-RUN;
-PROC SORT DATA=LNPD; BY ACCTNO NOTENO;RUN;
-
-DATA HPWO(KEEP=ACCTNO NOTENO PAIDIND PRODUCT PRODUCT_ID);
-   SET HPD.HPWO&REPTYEAR&REPTMON&REPTDAY
-       IHPD.IHPWO&REPTYEAR&REPTMON&REPTDAY;
-   PRODUCT_ID = 'HPWO';
-RUN;
-
-PROC SQL;
-   CREATE TABLE LNHIST_TRANCODE AS 
-   SELECT t1.ACCTNO, 
-          t1.NOTENO, 
-          t1.EFFDATE, 
-          t1.TRANNO, 
-          t1.CHANNEL, 
-          t1.USERID, 
-		  t1.FEEPLAN,
-          t1.TRANCODE, 
-          t1.REVERSED, 
-          t1.HCURBAL, 
-          t1.RATECHG, 
-          t1.HISTPRIN, 
-          t1.HISTINT, 
-          t1.HISTREB, 
-          t1.HISTOREB, 
-          t1.TIMECTRL, 
-          t1.POSTDATE, 
-		  t1.SOURCE_RECORD,
-          t1.TOTAMT, 
-          /* NTINT */
-            (CASE WHEN t3.ACCTNO NOT IS MISSING THEN t3.NTINT ELSE t2.NTINT END) AS NTINT, 
-          /* PAIDIND */
-            (CASE WHEN t3.ACCTNO NOT IS MISSING THEN t3.PAIDIND 
-            WHEN t4.ACCTNO NOT IS MISSING THEN t4.PAIDIND 
-            ELSE t2.PAIDIND END) AS PAIDIND, 
-          /* PRODUCT */
-            (CASE WHEN t3.ACCTNO NOT IS MISSING THEN t3.PRODUCT 
-            WHEN t4.ACCTNO NOT IS MISSING THEN t4.PRODUCT 
-            ELSE t2.PRODUCT END) AS PRODUCT,
-			t4.PRODUCT_ID
-      FROM SRC_ALL t1 LEFT JOIN LN t2 ON (t1.ACCTNO = t2.ACCTNO) AND (t1.NOTENO = 
-          t2.NOTENO) LEFT JOIN LNPD t3 ON (t1.ACCTNO = t3.ACCTNO) AND (t1.NOTENO = t3.NOTENO) LEFT 
-          JOIN HPWO t4 ON (t1.ACCTNO = t4.ACCTNO) AND (t1.NOTENO = t4.NOTENO);
-QUIT;
-
-
-PROC SQL;
-   CREATE TABLE DAILY_INTEREST_ADJ AS 
-   SELECT t1.ACCTNO, 
-          t1.NOTENO, 
-          t1.NTINT, 
-          t1.PAIDIND, 
-          t1.PRODUCT, 
-          t1.POSTDATE, 
-          t1.EFFDATE, 
-          t1.TRANCODE, 
-          t1.REVERSED, 
-		  t1.FEEPLAN,  
-		  t1.SOURCE_RECORD,
-          /* ADJ_FLG */
-            (CASE WHEN t1.TRANCODE = 726 AND t1.REVERSED NE "R" AND t1.NTINT = "S" THEN "1"
-            WHEN t1.TRANCODE = 666 AND t1.PRODUCT IN (392) AND t1.NTINT = "S" THEN "1"
-			WHEN t1.NTINT = "A" AND t1.TRANCODE IN (726,666) AND t1.REVERSED NE "R" THEN "1"
-            WHEN t1.SOURCE_RECORD = "FEETRAN" and  t1.FEEPLAN = "IN" and  t1.TRANCODE in (761,820) and t1.REVERSED ^= 
-            "R" AND t1.PRODUCT_ID NE 'HPWO' then  "1"
-            WHEN t1.SOURCE_RECORD = "R6072 - INT_ADJ_AMT" then "1"
-            ELSE "0"  END
-            ) AS ADJ_FLG, 
-          /* DLY_ACCRUAL_&REPTMON&REPTDAY */
-            (SUM(t1.TOTAMT) * -1) AS DLY_ACCRUAL_&REPTMON&REPTDAY
-      FROM LNHIST_TRANCODE t1
-      GROUP BY t1.ACCTNO, t1.NOTENO, t1.NTINT, t1.PAIDIND, t1.PRODUCT, t1.POSTDATE, t1.EFFDATE, t1.TRANCODE, 
-              t1.REVERSED, t1.FEEPLAN, t1.SOURCE_RECORD, (CALCULATED ADJ_FLG);
-QUIT;
-
-DATA DAILY_INTEREST_ADJ_FINAL;
-  SET DAILY_INTEREST_ADJ;
-  WHERE ADJ_FLG = '1' & NTINT <> "S";
-RUN;
-PROC SORT DATA=DAILY_INTEREST_ADJ; BY ACCTNO NOTENO;RUN;
-
-%MACRO APPEND;
-%IF %SYSFUNC(EXIST(SRC.DAILY_INTEREST_ADJ_&REPTYYYY)) %THEN %DO;
-
-	   DATA SRC.DAILY_INTEREST_ADJ_&REPTYYYY;
-	     SET SRC.DAILY_INTEREST_ADJ_&REPTYYYY DAILY_INTEREST_ADJ ;
-	   RUN;
-       PROC SORT DATA=SRC.DAILY_INTEREST_ADJ_&REPTYYYY NODUPKEY; BY ACCTNO NOTENO NTINT PAIDIND PRODUCT 
-             POSTDATE EFFDATE TRANCODE REVERSED FEEPLAN SOURCE_RECORD;
-       RUN;
-
-    %END;
-    %ELSE %DO;
-
-	   DATA SRC.DAILY_INTEREST_ADJ_&REPTYYYY;
-	      SET DAILY_INTEREST_ADJ;
-	   RUN;
-
-    %END;
-%MEND APPEND;
-%APPEND;
-
-PROC SUMMARY DATA=LN_R6072 NWAY;
-  CLASS ACCTNO NOTENO; 
-  VAR DLY_HANDLG_FEE_&REPTMON&REPTDAY;
-  OUTPUT OUT=DAILY_HANDLING_FEE(DROP=_TYPE_ _FREQ_) SUM=;
-RUN;
-
-DATA DAILY_HANDLING_FEE;
-  SET DAILY_HANDLING_FEE;
-  WHERE DLY_HANDLG_FEE_&REPTMON&REPTDAY NOT IN (0,.);
-RUN;
-
-%MACRO APPEND_FEE;
-%IF %SYSFUNC(EXIST(SRC.DAILY_HANDLING_FEE_&REPTYYYY)) %THEN %DO;
- 
-       PROC SORT DATA=SRC.DAILY_HANDLING_FEE_&REPTYYYY; BY ACCTNO NOTENO;RUN;
-
-	   DATA SRC.DAILY_HANDLING_FEE_&REPTYYYY;
-	     MERGE SRC.DAILY_HANDLING_FEE_&REPTYYYY DAILY_HANDLING_FEE;
-		 BY ACCTNO NOTENO;RUN;
-	   RUN;
-
-    %END;
-    %ELSE %DO;
-
-	   DATA FEECRDLY(KEEP=COLS);
-	     DO REPTDATE=MDY(1,1,&REPTYEAR) TO MDY(12,31,&REPTYEAR);
-	     	COLS = 'DLY_HANDLG_FEE_'||SUBSTR(PUT(REPTDATE,YYMMDDN6.),3,4); OUTPUT;
-	     END;
-	     IF MOD(&REPTYEAR,4) NE 0 THEN DO;
-	     	COLS = 'DLY_HANDLG_FEE_0229'; OUTPUT;
-	     END;
-	   RUN;
-	   PROC SORT; BY COLS; RUN;
-	   PROC TRANSPOSE DATA=FEECRDLY OUT=FEETRNDLY(DROP=_NAME_); ID COLS; RUN;
-
-	   DATA SRC.DAILY_HANDLING_FEE_&REPTYYYY;
-	      SET DAILY_HANDLING_FEE FEETRNDLY;
-	   RUN;
-
-    %END;
-%MEND APPEND_FEE;
-%APPEND_FEE;
-
-PROC SQL;
-   CREATE TABLE DAILY_INTEREST_R6072 AS 
-   SELECT t1.ACCTNO, 
-          t1.NOTENO, 
-          /* DLY_ACCRUAL_1112 */
-          t2.MTD_INT_EARN_AMT AS DLY_ACCRUAL_&REPTMON&REPTDAY
-      FROM LN t1
-           LEFT JOIN LN_R6072 t2 ON (t1.ACCTNO = t2.ACCTNO) AND (t1.NOTENO = t2.NOTENO)
-      WHERE t1.NTINT = 'A' AND t1.PRODUCT NOT BETWEEN 600 AND 699;
-QUIT;
-
-DATA DAILY_INTEREST;
-   SET DAILY_INTEREST DAILY_INTEREST_ADJ_FINAL DAILY_INTEREST_R6072;
-RUN;
-PROC SORT DATA=DAILY_INTEREST; BY ACCTNO NOTENO;RUN;
-
-PROC SUMMARY DATA=DAILY_INTEREST  NWAY;
-   CLASS ACCTNO NOTENO; 
-   VAR DLY_ACCRUAL_&REPTMON&REPTDAY;
-   OUTPUT OUT=DAILY_INTEREST_FINAL(DROP=_TYPE_ _FREQ_) SUM=;
-RUN;
-
-*FILTER AMOUNT NOT IN (0,.); 
-DATA DAILY_INTEREST_FINAL;
-  SET DAILY_INTEREST_FINAL;
-  WHERE DLY_ACCRUAL_&REPTMON&REPTDAY NOT IN (0,.);
-RUN;
-
-%MACRO APPEND_INTEREST;
-%IF %SYSFUNC(EXIST(SRC.DAILY_INTEREST_&REPTYYYY)) %THEN %DO;
- 
-       PROC SORT DATA=SRC.DAILY_INTEREST_&REPTYYYY; BY ACCTNO NOTENO;RUN;
-
-	   DATA SRC.DAILY_INTEREST_&REPTYYYY;
-	     MERGE SRC.DAILY_INTEREST_&REPTYYYY DAILY_INTEREST_FINAL;
-		 BY ACCTNO NOTENO;RUN;
-	   RUN;
-
-    %END;
-    %ELSE %DO;
-	   DATA CRDLY(KEEP=COLS);
-	     DO REPTDATE=MDY(1,1,&REPTYEAR) TO MDY(12,31,&REPTYEAR);
-	     	COLS = 'DLY_ACCRUAL_'||SUBSTR(PUT(REPTDATE,YYMMDDN6.),3,4); OUTPUT;
-	     END;
-	     IF MOD(&REPTYEAR,4) NE 0 THEN DO;
-	     	COLS = 'DLY_ACCRUAL_0229'; OUTPUT;
-	     END;
-	   RUN;
-	   PROC SORT; BY COLS; RUN;
-	   PROC TRANSPOSE DATA=CRDLY OUT=TRNDLY(DROP=_NAME_); ID COLS; RUN;
-
-	   DATA SRC.DAILY_INTEREST_&REPTYYYY;
-	      SET DAILY_INTEREST_FINAL TRNDLY;
-	   RUN;
-
-    %END;
-%MEND APPEND_INTEREST;
-%APPEND_INTEREST;
-
-
-
-
-
-
-
-
 
 
