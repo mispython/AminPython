@@ -1,24 +1,693 @@
-/* Run one position by setting both dates to the same value. */
-%let first_position = 01DEC2026;
-%let last_position = 08DEC2026;
-%macro run_position(position_date);
-%local SAS_DT_SAS SAS_DT_SASDLY
-       REPTDATE PREVDATE REPTDAY REPTMON PREVMON REPTYEAR REPTYYYY
-       PREVYYYY PREVDT TOTDAY;
+NOTE: Log file opened at Thu, 10 Dec 2026 15:46:19.573
+1                                                          The SAS System                          15:46 Thursday, December 10, 2026
 
-%let SAS_DT_SAS = "&position_date"d;
-%let SAS_DT_SASDLY = &SAS_DT_SAS;
+NOTE: Unable to open SASUSER.REGSTRY. WORK.REGSTRY will be opened instead.
+NOTE: All registry changes will be lost at the end of the session.
 
-libname HOLDING '/stgsrcsys/host/holding/pythonpas';
+WARNING: Unable to copy SASUSER registry to WORK registry. Because of this, you will not see registry customizations during this 
+         session.
+NOTE: Unable to open SASUSER.PROFILE. WORK.PROFILE will be opened instead.
+NOTE: All profile changes will be lost at the end of the session.
+NOTE: Copyright (c) 2025 by SAS Institute Inc., Cary, NC, USA. 
+NOTE: SAS (r) Proprietary Software 9.4 (TS1M9) 
+      Licensed to PUBLIC BANK BERHAD, Site 12602125.
+NOTE: This session is executing on the Linux 4.18.0-553.193.1.el8_10.x86_64 (LIN X64) platform.
+
+
+
+NOTE: Analytical products:
+      
+      SAS/STAT 15.4
+
+NOTE: Additional host information:
+
+ Linux LIN X64 4.18.0-553.193.1.el8_10.x86_64 #1 SMP Wed Dec 2 15:55:09 EST 2026 x86_64 Red Hat Enterprise Linux release 8.10 
+      (Ootpa) 
+
+You are running SAS 9. Some SAS 8 files will be automatically converted 
+by the V9 engine; others are incompatible.  Please see 
+http://support.sas.com/rnd/migration/planning/platform/64bit.html
+
+PROC MIGRATE will preserve current SAS file attributes and is 
+recommended for converting all your SAS libraries from any 
+SAS 8 release to SAS 9.  For details and examples, please see
+http://support.sas.com/rnd/migration/index.html
+
+
+This message is contained in the SAS news file, and is presented upon
+initialization.  Edit the file "news" in the "misc/base" directory to
+display site-specific news and information in the program log.
+The command line option "-nonews" will prevent this display.
+
+
+
+
+NOTE: SAS initialization used:
+      real time           0.04 seconds
+      cpu time            0.03 seconds
+      
+NOTE: Library SASDATA does not exist.
+NOTE: Libref EGS_CRM successfully assigned from logical server.
+NOTE: Libref EGS_RMD successfully assigned from logical server.
+NOTE: Libref EGS_RFS successfully assigned from logical server.
+NOTE: Libref EGS_FD successfully assigned from logical server.
+NOTE: Libref EGTASK successfully assigned from logical server.
+NOTE: Libref EGS_ALM successfully assigned from logical server.
+NOTE: A byte-order mark in the file "/sasapp/configEDW/Lev5/SASEDW/BatchServer/autoexec.sas" (for fileref "#LN00007") indicates 
+      that the data is encoded in "utf-8".  This encoding will be used to process the file.
+
+NOTE: AUTOEXEC processing beginning; file is /sasapp/configEDW/Lev5/SASEDW/BatchServer/autoexec.sas.
+
+NOTE: Libref DWHCTL was successfully assigned as follows: 
+2                                                          The SAS System                          15:46 Thursday, December 10, 2026
+
+      Engine:        V9 
+      Physical Name: /sasdata/dwh/control
+
+NOTE: Numeric values have been converted to character values at the places given by: (Line):(Column).
+      54:50    67:43    71:42    82:42    132:56   134:48   
+NOTE: Character values have been converted to numeric values at the places given by: (Line):(Column).
+      133:48   
+NOTE: There were 59 observations read from the data set DWHCTL.CTL_DWH_BATCH_DTTM.
+NOTE: The data set WORK.A has 59 observations and 18 variables.
+NOTE: Compressing data set WORK.A increased size by 100.00 percent. 
+      Compressed is 2 pages; un-compressed would require 1 pages.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.02 seconds
+      
+
+
+NOTE: Numeric values have been converted to character values at the places given by: (Line):(Column).
+      142:8   142:8   
+NOTE: There were 3 observations read from the data set DWHCTL.CTL_BATCH_MODE.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+DATEPART(RV38_TIMESTAMP)=24450
+DATEPART(APPROVESTMP)^=.
+NOTE: Data file DWHCTL.CTL_DWH_GLOBAL_HIGH_DTTM.DATA is in a format that is native to another host, or the file encoding does not 
+      match the session encoding. Cross Environment Data Access will be used, which might require additional CPU resources and 
+      might reduce performance.
+
+NOTE: There were 1 observations read from the data set DWHCTL.CTL_DWH_GLOBAL_HIGH_DTTM.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: Libref DWHCTL has been deassigned.
+NOTE: Libref DWHCTL was successfully assigned as follows: 
+      Engine:        V9 
+3                                                          The SAS System                          15:46 Thursday, December 10, 2026
+
+      Physical Name: /sasdata/dwh/control
+
+NOTE: There were 28 observations read from the data set DWHCTL.CTL_MART_BATCH_DTTM.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 1 observations read from the data set DWHCTL.CTL_EHP_BATCH_MODE.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 3 observations read from the data set DWHCTL.CTL_BATCH_MODE.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: Numeric values have been converted to character values at the places given by: (Line):(Column).
+      299:39   300:35   
+NOTE: Variable folder_path is uninitialized.
+NOTE: There were 3 observations read from the data set DWHCTL.CTL_BATCH_MODE.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+._d
+NOTE: Libref DWHCTL has been deassigned.
+REPTDATE=09DEC2026
+
+NOTE: AUTOEXEC processing completed.
+
+1          /****************************************************************************
+2           * Job:             ADHOC_SAS2                            A57ZX8YI.BF0001N5 *
+3           * Description:                                                             *
+4           *                                                                          *
+5           * Metadata Server: svdwh002                                                *
+6           * Port:            8565                                                    *
+7           * Location:        /Shared Data/SAS Warehouse/02 Jobs/PROGRAMS/ADHOC       *
+8           *                                                                          *
+9           * Server:          SASEDW                                A57ZX8YI.AS000002 *
+10          *                                                                          *
+11          * Generated on:    Wednesday, August 5, 2020 4:48:34 PM SGT                *
+12          * Generated by:    sasdemo_edw                                             *
+13          * Version:         SAS Data Integration Studio 4.904                       *
+14          ****************************************************************************/
+15         
+16         /* Generate the process id for job  */
+17         %put Process ID: &SYSJOBID;
+Process ID: 1528112
+18         
+19         /* General macro variables  */
+4                                                          The SAS System                          15:46 Thursday, December 10, 2026
+
+20         %let jobID = %quote(A57ZX8YI.BF0001N5);
+21         %let etls_jobName = %nrquote(ADHOC_SAS2);
+22         %let etls_userID = %nrquote(sasdemo_edw);
+23         
+24         /* Setup to capture return codes  */
+25         %global job_rc trans_rc sqlrc;
+26         %let sysrc = 0;
+27         %let job_rc = 0;
+28         %let trans_rc = 0;
+29         %let sqlrc = 0;
+30         %global etls_stepStartTime;
+31         /* initialize syserr to 0 */
+32         data _null_; run;
+
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+33         
+34         %macro rcSet(error);
+35            %if (&error gt &trans_rc) %then
+36               %let trans_rc = &error;
+37            %if (&error gt &job_rc) %then
+38               %let job_rc = &error;
+39         %mend rcSet;
+40         
+41         %macro rcSetDS(error);
+42            if &error gt input(symget('trans_rc'),12.) then
+43               call symput('trans_rc',trim(left(put(&error,12.))));
+44            if &error gt input(symget('job_rc'),12.) then
+45               call symput('job_rc',trim(left(put(&error,12.))));
+46         %mend rcSetDS;
+47         
+48         /* Create metadata macro variables */
+49         %let IOMServer      = %nrquote(SASEDW);
+50         %let metaPort       = %nrquote(8565);
+51         %let metaServer     = %nrquote(svdwh002);
+52         
+53         /* Setup for capturing job status  */
+54         %let etls_startTime = %sysfunc(datetime(),datetime.);
+55         %let etls_recordsBefore = 0;
+56         %let etls_recordsAfter = 0;
+57         %let etls_lib = 0;
+58         %let etls_table = 0;
+59         
+60         %global etls_debug;
+61         %macro etls_setDebug;
+62            %if %str(&etls_debug) ne 0 %then
+63               OPTIONS MPRINT%str(;);
+64         %mend;
+65         %etls_setDebug;
+66         
+67         /*==========================================================================*
+68          * Step:            ADHOC_SAS2                            A57ZX8YI.BI000PZW *
+69          * Transform:       User Written                                            *
+70          * Description:                                                             *
+71          *                                                                          *
+5                                                          The SAS System                          15:46 Thursday, December 10, 2026
+
+72          * Target Table:    User Written - work.W11INNQ           A57ZX8YI.BK000AAU *
+73          *                                                                          *
+74          * User Written:    SourceCode                                              *
+75          *==========================================================================*/
+76         
+77         %let transformID = %quote(A57ZX8YI.BI000PZW);
+78         %let trans_rc = 0;
+79         %let etls_stepStartTime = %sysfunc(datetime(), datetime20.);
+80         
+81         %let _INPUT_count = 0;
+82         %let _OUTPUT_count = 1;
+83         %let _OUTPUT = work.W11INNQ;
+84         %let _OUTPUT_connect = ;
+85         %let _OUTPUT_engine = ;
+86         %let _OUTPUT_memtype = DATA;
+87         %let _OUTPUT_options = %nrquote();
+88         %let _OUTPUT_alter = %nrquote();
+89         %let _OUTPUT_path = %nrquote(/User Written_A57ZX8YI.BK000AAU%(WorkTable%));
+90         %let _OUTPUT_type = 1;
+91         %let _OUTPUT_label = %nrquote();
+92         %let _OUTPUT_col_count = 0;
+93         %let _OUTPUT_filetype = WorkTable;
+94         
+95         %let _OUTPUT1 = work.W11INNQ;
+96         %let _OUTPUT1_connect = ;
+97         %let _OUTPUT1_engine = ;
+98         %let _OUTPUT1_memtype = DATA;
+99         %let _OUTPUT1_options = %nrquote();
+100        %let _OUTPUT1_alter = %nrquote();
+101        %let _OUTPUT1_path = %nrquote(/User Written_A57ZX8YI.BK000AAU%(WorkTable%));
+102        %let _OUTPUT1_type = 1;
+103        %let _OUTPUT1_label = %nrquote();
+104        %let _OUTPUT1_col_count = 0;
+105        %let _OUTPUT1_filetype = WorkTable;
+106        
+107        /*---- Start of User Written Code  ----*/
+108        
+109        x 'rm -f /stgsrcsys/host/holding/TRIGGER_SAS2.txt'
+NOTE: A byte-order mark in the file "/stgsrcsys/host/holding/ADHOC_SAS2.sas" (for fileref "#LN00014") indicates that the data is 
+      encoded in "utf-8".  This encoding will be used to process the file.
+109      !                                                   ;
+110        %include '/stgsrcsys/host/holding/ADHOC_SAS2.sas';
+NOTE: Libref LN was successfully assigned as follows: 
+      Engine:        V9 
+      Physical Name: /dwh/ln_ln
+NOTE: Libref ILN was successfully assigned as follows: 
+      Engine:        V9 
+      Physical Name: /dwh/iln_ln
+NOTE: Libref HPD was successfully assigned as follows: 
+      Engine:        V9 
+      Physical Name: /dwh/lnd_hp
+NOTE: Libref IHPD was successfully assigned as follows: 
+      Engine:        V9 
+      Physical Name: /dwh/ilnd_hp
+NOTE: Libref LND was successfully assigned as follows: 
+      Engine:        V9 
+      Physical Name: /dwh/lnd_ln
+NOTE: Libref ILND was successfully assigned as follows: 
+6                                                          The SAS System                          15:46 Thursday, December 10, 2026
+
+      Engine:        V9 
+      Physical Name: /dwh/ilnd_ln
+NOTE: Libref SRC was successfully assigned as follows: 
+      Engine:        V9 
+      Physical Name: /stgsrcsys/host/holding/rerun
+NOTE: Libref MIS refers to the same physical library as SRC.
+NOTE: Libref MIS was successfully assigned as follows: 
+      Engine:        V9 
+      Physical Name: /stgsrcsys/host/holding/rerun
+NOTE: Libref LNSTG was successfully assigned as follows: 
+      Engine:        V9 
+      Physical Name: /stgsrcsys/host/holding
+
+NOTE: Numeric values have been converted to character values at the places given by: (Line):(Column).
+      129:25   130:25   138:23   
+NOTE: Compression was disabled for data set WORK.REPTDATE because compression overhead would increase the size of the data set.
+NOTE: The data set WORK.REPTDATE has 1 observations and 1 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: Compression was disabled for data set WORK.LN_SIMPLE because compression overhead would increase the size of the data set.
+NOTE: There were 2238804 observations read from the data set LN.LN_SIMPLE_INTCHG_202611.
+      WHERE REPDATE=24439;
+NOTE: There were 290557 observations read from the data set ILN.ILN_SIMPLE_INTCHG_202611.
+      WHERE REPDATE=24439;
+NOTE: The data set WORK.LN_SIMPLE has 2529361 observations and 3 variables.
+NOTE: DATA statement used (Total process time):
+      real time           25.77 seconds
+      cpu time            24.01 seconds
+      
+
+
+NOTE: There were 2529361 observations read from the data set WORK.LN_SIMPLE.
+NOTE: The data set WORK.LN_SIMPLE has 2529361 observations and 3 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.29 seconds
+      cpu time            0.95 seconds
+      
+
+
+NOTE: Compression was disabled for data set WORK.PREVLN_SIMPLE because compression overhead would increase the size of the data set.
+NOTE: There were 2238555 observations read from the data set LN.LN_SIMPLE_INTCHG_202611.
+      WHERE REPDATE=24438;
+NOTE: There were 290422 observations read from the data set ILN.ILN_SIMPLE_INTCHG_202611.
+      WHERE REPDATE=24438;
+NOTE: There were 384 observations read from the data set MIS.LN_INTEREST202611.
+      WHERE REPDATE=24438;
+NOTE: The data set WORK.PREVLN_SIMPLE has 2529361 observations and 3 variables.
+NOTE: DATA statement used (Total process time):
+      real time           22.45 seconds
+      cpu time            22.26 seconds
+      
+
+
+NOTE: There were 2529361 observations read from the data set WORK.PREVLN_SIMPLE.
+7                                                          The SAS System                          15:46 Thursday, December 10, 2026
+
+NOTE: The data set WORK.PREVLN_SIMPLE has 2529361 observations and 3 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.29 seconds
+      cpu time            0.91 seconds
+      
+
+
+NOTE: There were 2529361 observations read from the data set WORK.LN_SIMPLE.
+NOTE: There were 2529361 observations read from the data set WORK.PREVLN_SIMPLE.
+NOTE: The data set WORK.LN_SIMPLE has 2529361 observations and 5 variables.
+NOTE: Compressing data set WORK.LN_SIMPLE increased size by 21.23 percent. 
+      Compressed is 1879 pages; un-compressed would require 1550 pages.
+NOTE: DATA statement used (Total process time):
+      real time           1.96 seconds
+      cpu time            1.95 seconds
+      
+
+
+ERROR: WHERE clause operator requires compatible variables.
+NOTE: The SAS System stopped processing this step because of errors.
+NOTE: Due to ERROR(s) above, SAS set option OBS=0, enabling syntax check mode. 
+      This prevents execution of subsequent data modification statements.
+WARNING: The data set WORK.LN_INTEREST may be incomplete.  When this step was stopped there were 0 observations and 5 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: The data set WORK.DAILY_INTEREST has 0 observations and 7 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: The data set WORK.LNHIST has 0 observations and 18 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: The data set WORK.LN_R6072 has 0 observations and 5 variables.
+NOTE: The data set WORK.LN_R6072_INT_ADJ has 0 observations and 6 variables.
+NOTE: DATA statement used (Total process time):
+8                                                          The SAS System                          15:46 Thursday, December 10, 2026
+
+      real time           0.01 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: The data set WORK.SRC_ALL has 0 observations and 20 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.01 seconds
+      
+
+
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.01 seconds
+      
+
+
+NOTE: The data set WORK.LNPD has 0 observations and 5 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: The data set WORK.HPWO has 0 observations and 5 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: PROC SQL set option NOEXEC and will continue to check the syntax of statements.
+NOTE: Statement not executed due to NOEXEC option.
+NOTE: The SAS System stopped processing this step because of errors.
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: PROC SQL set option NOEXEC and will continue to check the syntax of statements.
+NOTE: Statement not executed due to NOEXEC option.
+NOTE: The SAS System stopped processing this step because of errors.
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.01 seconds
+      
+
+
+ERROR: File WORK.DAILY_INTEREST_ADJ.DATA does not exist.
+NOTE: The "<>" operator is interpreted as "not equals".
+
+9                                                          The SAS System                          15:46 Thursday, December 10, 2026
+
+NOTE: Compression was disabled for data set WORK.DAILY_INTEREST_ADJ_FINAL because compression overhead would increase the size of 
+      the data set.
+NOTE: The SAS System stopped processing this step because of errors.
+WARNING: The data set WORK.DAILY_INTEREST_ADJ_FINAL may be incomplete.  When this step was stopped there were 0 observations and 0 
+         variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+ERROR: File WORK.DAILY_INTEREST_ADJ.DATA does not exist.
+ERROR: No data set open to look up variables.
+ERROR: No data set open to look up variables.
+
+NOTE: The SAS System stopped processing this step because of errors.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+MPRINT(APPEND):   DATA SRC.DAILY_INTEREST_ADJ_2026;
+MPRINT(APPEND):   SET SRC.DAILY_INTEREST_ADJ_2026 DAILY_INTEREST_ADJ ;
+ERROR: File WORK.DAILY_INTEREST_ADJ.DATA does not exist.
+MPRINT(APPEND):   RUN;
+
+NOTE: The SAS System stopped processing this step because of errors.
+WARNING: The data set SRC.DAILY_INTEREST_ADJ_2026 may be incomplete.  When this step was stopped there were 0 observations and 355 
+         variables.
+WARNING: Data set SRC.DAILY_INTEREST_ADJ_2026 was not replaced because this step was stopped.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+MPRINT(APPEND):   PROC SORT DATA=SRC.DAILY_INTEREST_ADJ_2026 NODUPKEY;
+MPRINT(APPEND):   BY ACCTNO NOTENO NTINT PAIDIND PRODUCT POSTDATE EFFDATE TRANCODE REVERSED FEEPLAN SOURCE_RECORD;
+MPRINT(APPEND):   RUN;
+
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: The SAS System stopped processing this step because of errors.
+WARNING: The data set WORK.DAILY_HANDLING_FEE may be incomplete.  When this step was stopped there were 0 observations and 0 
+         variables.
+NOTE: Compression was disabled for data set WORK.DAILY_HANDLING_FEE because compression overhead would increase the size of the 
+data set.
+NOTE: PROCEDURE SUMMARY used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+ERROR: Variable DLY_HANDLG_FEE_1129 is not on file WORK.DAILY_HANDLING_FEE.
+
+10                                                         The SAS System                          15:46 Thursday, December 10, 2026
+
+NOTE: Compression was disabled for data set WORK.DAILY_HANDLING_FEE because compression overhead would increase the size of the 
+      data set.
+NOTE: The SAS System stopped processing this step because of errors.
+WARNING: The data set WORK.DAILY_HANDLING_FEE may be incomplete.  When this step was stopped there were 0 observations and 0 
+         variables.
+WARNING: Data set WORK.DAILY_HANDLING_FEE was not replaced because this step was stopped.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+MPRINT(APPEND_FEE):   PROC SORT DATA=SRC.DAILY_HANDLING_FEE_2026;
+MPRINT(APPEND_FEE):   BY ACCTNO NOTENO;
+MPRINT(APPEND_FEE):  RUN;
+
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+MPRINT(APPEND_FEE):   DATA SRC.DAILY_HANDLING_FEE_2026;
+MPRINT(APPEND_FEE):   MERGE SRC.DAILY_HANDLING_FEE_2026 DAILY_HANDLING_FEE;
+MPRINT(APPEND_FEE):   BY ACCTNO NOTENO;
+MPRINT(APPEND_FEE):  RUN;
+
+NOTE: The data set SRC.DAILY_HANDLING_FEE_2026 has 0 observations and 368 variables.
+WARNING: Data set SRC.DAILY_HANDLING_FEE_2026 was not replaced because this step was stopped.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.01 seconds
+      
+
+MPRINT(APPEND_FEE):   RUN;
+NOTE: PROC SQL set option NOEXEC and will continue to check the syntax of statements.
+NOTE: Statement not executed due to NOEXEC option.
+NOTE: The SAS System stopped processing this step because of errors.
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+ERROR: File WORK.DAILY_INTEREST_R6072.DATA does not exist.
+
+NOTE: The SAS System stopped processing this step because of errors.
+WARNING: The data set WORK.DAILY_INTEREST may be incomplete.  When this step was stopped there were 0 observations and 7 variables.
+WARNING: Data set WORK.DAILY_INTEREST was not replaced because this step was stopped.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+11                                                         The SAS System                          15:46 Thursday, December 10, 2026
+
+
+NOTE: The SAS System stopped processing this step because of errors.
+WARNING: The data set WORK.DAILY_INTEREST_FINAL may be incomplete.  When this step was stopped there were 0 observations and 0 
+         variables.
+NOTE: Compression was disabled for data set WORK.DAILY_INTEREST_FINAL because compression overhead would increase the size of the 
+data set.
+NOTE: PROCEDURE SUMMARY used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+ERROR: Variable DLY_ACCRUAL_1129 is not on file WORK.DAILY_INTEREST_FINAL.
+
+NOTE: Compression was disabled for data set WORK.DAILY_INTEREST_FINAL because compression overhead would increase the size of the 
+      data set.
+NOTE: The SAS System stopped processing this step because of errors.
+WARNING: The data set WORK.DAILY_INTEREST_FINAL may be incomplete.  When this step was stopped there were 0 observations and 0 
+         variables.
+WARNING: Data set WORK.DAILY_INTEREST_FINAL was not replaced because this step was stopped.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+MPRINT(APPEND_INTEREST):   PROC SORT DATA=SRC.DAILY_INTEREST_2026;
+MPRINT(APPEND_INTEREST):   BY ACCTNO NOTENO;
+MPRINT(APPEND_INTEREST):  RUN;
+
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+MPRINT(APPEND_INTEREST):   DATA SRC.DAILY_INTEREST_2026;
+MPRINT(APPEND_INTEREST):   MERGE SRC.DAILY_INTEREST_2026 DAILY_INTEREST_FINAL;
+MPRINT(APPEND_INTEREST):   BY ACCTNO NOTENO;
+MPRINT(APPEND_INTEREST):  RUN;
+
+NOTE: The data set SRC.DAILY_INTEREST_2026 has 0 observations and 368 variables.
+WARNING: Data set SRC.DAILY_INTEREST_2026 was not replaced because this step was stopped.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.01 seconds
+      
+
+MPRINT(APPEND_INTEREST):   RUN;
+476        /*---- End of User Written Code  ----*/
+477        
+478        %rcSet(&syserr);
+479        %rcSet(&sqlrc);
+480        
+481        
+482        /** Step end ADHOC_SAS2 **/
+483        
+484        %let etls_endTime = %sysfunc(datetime(),datetime.);
+485        
+
+12                                                         The SAS System                          15:46 Thursday, December 10, 2026
+
+ERROR: Errors printed on pages 7,8,9,10,11.
+
+NOTE: SAS Institute Inc., SAS Campus Drive, Cary, NC USA 27513-2414
+NOTE: The SAS System used:
+      real time           52.15 seconds
+      cpu time            51.16 seconds
+      
+
+
+
+
+
+
+
+
+
+
 LIBNAME LN   '/dwh/ln_ln';
 LIBNAME ILN  '/dwh/iln_ln';
-
 LIBNAME HPD  '/dwh/lnd_hp';
 LIBNAME IHPD '/dwh/ilnd_hp';
 LIBNAME LND  '/dwh/lnd_ln';
 LIBNAME ILND '/dwh/ilnd_ln';
-LIBNAME LNSTG '/sas/ln/dwh/staging';
-LIBNAME LNSTG2 '/stgsrcsys/host/holding';
+LIBNAME SRC  '/stgsrcsys/host/holding/rerun';
+LIBNAME MIS  '/stgsrcsys/host/holding/rerun';
+*LIBNAME LNSTG '/sas/ln/dwh/staging';
+LIBNAME LNSTG '/stgsrcsys/host/holding';
 
 DATA REPTDATE(KEEP=REPTDATE);
 	REPTDATE = &SAS_DT_SAS;   
@@ -48,7 +717,7 @@ DATA PREVLN_SIMPLE(KEEP=ACCTNO NOTENO MTD_ACCRUAL
                    RENAME=(MTD_ACCRUAL=MTD_ACCRUAL_PREV));
   SET LN.LN_SIMPLE_INTCHG_&PREVYYYY&PREVMON 
       ILN.ILN_SIMPLE_INTCHG_&PREVYYYY&PREVMON
-      HOLDING.LN_INTEREST&PREVYYYY&PREVMON;
+      MIS.LN_INTEREST&PREVYYYY&PREVMON;
   WHERE REPDATE = &PREVDATE;
 RUN;
 PROC SORT; BY ACCTNO NOTENO; RUN;
@@ -62,7 +731,7 @@ DATA LN_SIMPLE;
   ELSE
       DLY_ACCRUAL_&REPTMON&REPTDAY = sum(MTD_ACCRUAL,-MTD_ACCRUAL_PREV); 
 RUN;
-
+/*
 DATA LN;
   SET LND.LN&REPTYEAR&REPTMON&REPTDAY
       ILND.ILN&REPTYEAR&REPTMON&REPTDAY;
@@ -86,24 +755,29 @@ PROC SQL;
    WHERE t1.NTINT = 'S' AND t2.ACCTNO = .
    ORDER BY t1.ISSDTE;
 QUIT;
-
+*/
 %MACRO APPEND_NEWLN;
 %IF "&REPTDAY" = "01" %THEN %DO;
-        DATA HOLDING.LN_INTEREST&REPTYYYY&REPTMON;
+        DATA MIS.LN_INTEREST&REPTYYYY&REPTMON;
                 SET LN_INTEREST(RENAME=(DLY_ACCRUAL_&REPTMON&REPTDAY=MTD_ACCRUAL));
         RUN;
 %END;
 %ELSE %DO;
-        DATA HOLDING.LN_INTEREST&REPTYYYY&REPTMON;
-                SET HOLDING.LN_INTEREST&REPTYYYY&REPTMON;
+        DATA MIS.LN_INTEREST&REPTYYYY&REPTMON;
+                SET MIS.LN_INTEREST&REPTYYYY&REPTMON;
                 IF REPDATE = "&REPTDATE" THEN DELETE;
         RUN;
-        DATA HOLDING.LN_INTEREST&REPTYYYY&REPTMON;
-                SET HOLDING.LN_INTEREST&REPTYYYY&REPTMON LN_INTEREST(RENAME=(DLY_ACCRUAL_&REPTMON&REPTDAY=MTD_ACCRUAL));
+        DATA MIS.LN_INTEREST&REPTYYYY&REPTMON;
+                SET MIS.LN_INTEREST&REPTYYYY&REPTMON LN_INTEREST(RENAME=(DLY_ACCRUAL_&REPTMON&REPTDAY=MTD_ACCRUAL));
         RUN;
 %END;
 %MEND APPEND_NEWLN;
-%APPEND_NEWLN;
+*%APPEND_NEWLN;
+
+DATA LN_INTEREST;
+	SET MIS.LN_INTEREST&REPTYYYY&REPTMON(RENAME=(MTD_ACCRUAL=DLY_ACCRUAL_&REPTMON&REPTDAY));
+	WHERE REPDATE = "&REPTDATE";
+RUN;
 
 DATA DAILY_INTEREST;
   SET LN_SIMPLE LN_INTEREST;
@@ -138,19 +812,11 @@ DATA LN_R6072(KEEP=ACCTNO NOTENO MTD_INT_EARN_AMT INT_ADJ_AMT DLY_HANDLG_FEE_&RE
 	 OUTPUT LN_R6072_INT_ADJ;
   END;
 RUN;
-
+/*
 *ADD DAILY FEE TRAN;
 DATA FEETRAN(KEEP=ACCTNO NOTENO EFFDATE TRANNO CHANNEL REVERSED FEEPLAN FEENO
                   TOTAMT POSTDATE SOURCE_RECORD TRANCODE);
-  %if &REPTDATE = %sysfunc(inputn(29NOV2026,date9.)) %then %do;
-    SET LNSTG2.feetran_29;
-  %end;
-  %else %if &REPTDATE = %sysfunc(inputn(30NOV2026,date9.)) %then %do;
-    SET LNSTG2.feetran_30;
-  %end;
-  %else %do;
-    SET LNSTG.STG_LN_NFHTFILE;
-  %end;
+  SET LNSTG.STG_LN_NFHTFILE;
   WHERE TRANCODE IN (761,820) AND FEEPLAN = 'IN';
   POSTDATE = INPUT(SUBSTR(PUT(ACTDT,Z11.),1,8), MMDDYY8.);
   EFFDATE=INPUT(PUT(EFF2,Z8.),YYMMDD8.);
@@ -158,10 +824,10 @@ DATA FEETRAN(KEEP=ACCTNO NOTENO EFFDATE TRANNO CHANNEL REVERSED FEEPLAN FEENO
   IF TRANCODE NE 820 THEN TOTAMT = TRANAMT*(-1);
   ELSE                    TOTAMT = TRANAMT;
   SOURCE_RECORD = 'FEETRAN             ';
-RUN;
+RUN;*/
 
 DATA SRC_ALL;
-  SET LNHIST LN_R6072_INT_ADJ FEETRAN;
+  SET LNHIST LN_R6072_INT_ADJ LNSTG.FEETRAN_&REPTDAY;
 RUN;
 PROC SORT DATA=SRC_ALL; BY ACCTNO NOTENO; RUN;
 
@@ -251,19 +917,19 @@ RUN;
 PROC SORT DATA=DAILY_INTEREST_ADJ; BY ACCTNO NOTENO;RUN;
 
 %MACRO APPEND;
-%IF %SYSFUNC(EXIST(HOLDING.DAILY_INTEREST_ADJ_&REPTYYYY)) %THEN %DO;
+%IF %SYSFUNC(EXIST(SRC.DAILY_INTEREST_ADJ_&REPTYYYY)) %THEN %DO;
 
-	   DATA HOLDING.DAILY_INTEREST_ADJ_&REPTYYYY;
-	     SET HOLDING.DAILY_INTEREST_ADJ_&REPTYYYY DAILY_INTEREST_ADJ ;
+	   DATA SRC.DAILY_INTEREST_ADJ_&REPTYYYY;
+	     SET SRC.DAILY_INTEREST_ADJ_&REPTYYYY DAILY_INTEREST_ADJ ;
 	   RUN;
-       PROC SORT DATA=HOLDING.DAILY_INTEREST_ADJ_&REPTYYYY NODUPKEY; BY ACCTNO NOTENO NTINT PAIDIND PRODUCT 
+       PROC SORT DATA=SRC.DAILY_INTEREST_ADJ_&REPTYYYY NODUPKEY; BY ACCTNO NOTENO NTINT PAIDIND PRODUCT 
              POSTDATE EFFDATE TRANCODE REVERSED FEEPLAN SOURCE_RECORD;
        RUN;
 
     %END;
     %ELSE %DO;
 
-	   DATA HOLDING.DAILY_INTEREST_ADJ_&REPTYYYY;
+	   DATA SRC.DAILY_INTEREST_ADJ_&REPTYYYY;
 	      SET DAILY_INTEREST_ADJ;
 	   RUN;
 
@@ -283,12 +949,12 @@ DATA DAILY_HANDLING_FEE;
 RUN;
 
 %MACRO APPEND_FEE;
-%IF %SYSFUNC(EXIST(HOLDING.DAILY_HANDLING_FEE_&REPTYYYY)) %THEN %DO;
+%IF %SYSFUNC(EXIST(SRC.DAILY_HANDLING_FEE_&REPTYYYY)) %THEN %DO;
  
-       PROC SORT DATA=HOLDING.DAILY_HANDLING_FEE_&REPTYYYY; BY ACCTNO NOTENO;RUN;
+       PROC SORT DATA=SRC.DAILY_HANDLING_FEE_&REPTYYYY; BY ACCTNO NOTENO;RUN;
 
-	   DATA HOLDING.DAILY_HANDLING_FEE_&REPTYYYY;
-	     MERGE HOLDING.DAILY_HANDLING_FEE_&REPTYYYY DAILY_HANDLING_FEE;
+	   DATA SRC.DAILY_HANDLING_FEE_&REPTYYYY;
+	     MERGE SRC.DAILY_HANDLING_FEE_&REPTYYYY DAILY_HANDLING_FEE;
 		 BY ACCTNO NOTENO;RUN;
 	   RUN;
 
@@ -306,7 +972,7 @@ RUN;
 	   PROC SORT; BY COLS; RUN;
 	   PROC TRANSPOSE DATA=FEECRDLY OUT=FEETRNDLY(DROP=_NAME_); ID COLS; RUN;
 
-	   DATA HOLDING.DAILY_HANDLING_FEE_&REPTYYYY;
+	   DATA SRC.DAILY_HANDLING_FEE_&REPTYYYY;
 	      SET DAILY_HANDLING_FEE FEETRNDLY;
 	   RUN;
 
@@ -343,12 +1009,12 @@ DATA DAILY_INTEREST_FINAL;
 RUN;
 
 %MACRO APPEND_INTEREST;
-%IF %SYSFUNC(EXIST(HOLDING.DAILY_INTEREST_&REPTYYYY)) %THEN %DO;
+%IF %SYSFUNC(EXIST(SRC.DAILY_INTEREST_&REPTYYYY)) %THEN %DO;
  
-       PROC SORT DATA=HOLDING.DAILY_INTEREST_&REPTYYYY; BY ACCTNO NOTENO;RUN;
+       PROC SORT DATA=SRC.DAILY_INTEREST_&REPTYYYY; BY ACCTNO NOTENO;RUN;
 
-	   DATA HOLDING.DAILY_INTEREST_&REPTYYYY;
-	     MERGE HOLDING.DAILY_INTEREST_&REPTYYYY DAILY_INTEREST_FINAL;
+	   DATA SRC.DAILY_INTEREST_&REPTYYYY;
+	     MERGE SRC.DAILY_INTEREST_&REPTYYYY DAILY_INTEREST_FINAL;
 		 BY ACCTNO NOTENO;RUN;
 	   RUN;
 
@@ -365,7 +1031,7 @@ RUN;
 	   PROC SORT; BY COLS; RUN;
 	   PROC TRANSPOSE DATA=CRDLY OUT=TRNDLY(DROP=_NAME_); ID COLS; RUN;
 
-	   DATA HOLDING.DAILY_INTEREST_&REPTYYYY;
+	   DATA SRC.DAILY_INTEREST_&REPTYYYY;
 	      SET DAILY_INTEREST_FINAL TRNDLY;
 	   RUN;
 
@@ -373,27 +1039,12 @@ RUN;
 %MEND APPEND_INTEREST;
 %APPEND_INTEREST;
 
-%mend run_position;
 
-%macro rerun_positions;
-   %local first_day last_day day position_date;
-   %let first_day = %sysfunc(inputn(&first_position,date9.));
-   %let last_day = %sysfunc(inputn(&last_position,date9.));
 
-   %if &first_day = . or &last_day = . or &first_day > &last_day %then %do;
-      %put ERROR: Invalid position range &first_position through &last_position. Use DATE9 and put the earlier date first.;
-      %abort cancel;
-   %end;
 
-   %do day = &first_day %to &last_day;
-      %let position_date = %sysfunc(putn(&day,date9.));
-      %put NOTE: Running downstream interest position &position_date..;
-      %run_position(&position_date);
-      %if &syscc > 4 %then %do;
-         %put ERROR: Downstream interest rerun failed for &position_date..;
-         %abort cancel;
-      %end;
-   %end;
-%mend rerun_positions;
 
-%rerun_positions;
+
+
+
+
+
