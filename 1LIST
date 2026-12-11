@@ -1,127 +1,16 @@
-SAP.PBB.MNITB.DAILY(0)
+libname overdft '/sas/deposit/dwh/integration';
+
+data test;
+	set overdft.INTG_DP_ACCT_OVERDFT_d08;
+/*		IF (3000000000<=ACCTNO<= 3999999999 ) ;*/
+	WHERE ENTITY_CD NE 'PIBB';
+run;
 
 
- UMA	/sas/deposit/dwh/integration	"INTG_DP_ACCT_UMA
-INTG_DP_ACCT_UMA_Ddd
-INTG_DP_ACCT_UMA_Mmm"	WHERE ENTITY_CD NE 'PIBB'
+libname overdft '/sas/deposit/dwh/integration';
 
-
-SAP.PIBB.MNITB.DAILY(0)
-
-UMA	/sas/deposit/dwh/integration	"INTG_DP_ACCT_UMA
-INTG_DP_ACCT_UMA_Ddd
-INTG_DP_ACCT_UMA_Mmm"	WHERE ENTITY_CD = 'PIBB'
-
-
-
-/dwh/dwh_m/tempsource/ln/lnvg_12.sas7bdat
-/dwh/dwh_m/tempsource/ln/crmcum_2026.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnwof121.sas7bdat
-/dwh/dwh_m/tempsource/ln/uloan121.sas7bdat
-/dwh/dwh_m/tempsource/ln/od12.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnwod121.sas7bdat
-/dwh/dwh_m/tempsource/ln/iod12.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan121.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan114.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnwof114.sas7bdat
-/dwh/dwh_m/tempsource/ln/uloan114.sas7bdat
-/dwh/dwh_m/tempsource/ln/od11.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnwod114.sas7bdat
-/dwh/dwh_m/tempsource/ln/iod11.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnvg_11.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnwof113.sas7bdat
-/dwh/dwh_m/tempsource/ln/uloan113.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnwod113.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan113.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnwof112.sas7bdat
-/dwh/dwh_m/tempsource/ln/uloan112.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnwod112.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan112.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnwof111.sas7bdat
-/dwh/dwh_m/tempsource/ln/uloan111.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnwod111.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan111.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan104.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnwof104.sas7bdat
-/dwh/dwh_m/tempsource/ln/uloan104.sas7bdat
-/dwh/dwh_m/tempsource/ln/od10.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnwod104.sas7bdat
-/dwh/dwh_m/tempsource/ln/iod10.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnvg_10.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnwof103.sas7bdat
-/dwh/dwh_m/tempsource/ln/uloan103.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnwod103.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan103.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnwof102.sas7bdat
-/dwh/dwh_m/tempsource/ln/uloan102.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnwod102.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan102.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnwof101.sas7bdat
-/dwh/dwh_m/tempsource/ln/uloan101.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnwod101.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan101.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan094.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnwof094.sas7bdat
-/dwh/dwh_m/tempsource/ln/od09.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnwod094.sas7bdat
-/dwh/dwh_m/tempsource/ln/iod09.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnvg_09.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnwof093.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan093.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnwod093.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnwof092.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan092.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnwod092.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnwof091.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan091.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnwod091.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan084.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnvg_08.sas7bdat
-/dwh/dwh_m/tempsource/ln/final2.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan083.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan082.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnwof081.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnwod081.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan081.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan074.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnvg_07.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan073.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan072.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan071.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan064.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnvg_06.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan063.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan062.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan061.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan054.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnvg_05.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan053.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan052.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan051.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan044.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnvg_04.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan043.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan042.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan041.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan034.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnvg_03.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan033.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan032.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan031.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan024.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnvg_02.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan023.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan022.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan021.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan014.sas7bdat
-/dwh/dwh_m/tempsource/ln/lnvg_01.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan013.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan012.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan011.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan124.sas7bdat
-/dwh/dwh_m/tempsource/ln/crmcum_2025.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan123.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan122.sas7bdat
-/dwh/dwh_m/tempsource/ln/loan054.sas7orig
-/dwh/dwh_m/tempsource/ln/crmcum_2024.sas7bdat
-/dwh/dwh_m/tempsource/ln/crmcum_2023.sas7bdat
+data test;
+	set overdft.INTG_DP_ACCT_OVERDFT_d08;
+/*		IF (3000000000<=ACCTNO<= 3999999999 ) ;*/
+	WHERE ENTITY_CD = 'PIBB';
+run;
