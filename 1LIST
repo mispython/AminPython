@@ -1,10 +1,13 @@
-/dwh/iln_fees/ilnfee04426.sas7bdat
-/dwh/iln_fees/ilnfee04326.sas7bdat
-/dwh/iln_fees/ilnfee04226.sas7bdat
-/dwh/iln_fees/ilnfee04126.sas7bdat
+SAP.PBB.MNITB.DAILY(0)
 
 
-/dwh/ln_fees/lnfee04426.sas7bdat
-/dwh/ln_fees/lnfee04326.sas7bdat
-/dwh/ln_fees/lnfee04226.sas7bdat
-/dwh/ln_fees/lnfee04126.sas7bdat
+ UMA	/sas/deposit/dwh/integration	"INTG_DP_ACCT_UMA
+INTG_DP_ACCT_UMA_Ddd
+INTG_DP_ACCT_UMA_Mmm"	WHERE ENTITY_CD NE 'PIBB'
+
+
+SAP.PIBB.MNITB.DAILY(0)
+
+UMA	/sas/deposit/dwh/integration	"INTG_DP_ACCT_UMA
+INTG_DP_ACCT_UMA_Ddd
+INTG_DP_ACCT_UMA_Mmm"	WHERE ENTITY_CD = 'PIBB'
