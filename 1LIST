@@ -1,16 +1,18 @@
-libname overdft '/sas/deposit/dwh/integration';
-
-data test;
-	set overdft.INTG_DP_ACCT_OVERDFT_d08;
-/*		IF (3000000000<=ACCTNO<= 3999999999 ) ;*/
-	WHERE ENTITY_CD NE 'PIBB';
-run;
-
-
-libname overdft '/sas/deposit/dwh/integration';
-
-data test;
-	set overdft.INTG_DP_ACCT_OVERDFT_d08;
-/*		IF (3000000000<=ACCTNO<= 3999999999 ) ;*/
-	WHERE ENTITY_CD = 'PIBB';
-run;
+********************************* Top of Data ************************
+//FTPPTH1A JOB MSGCLASS=X,MSGLEVEL=(1,1),REGION=8M                    
+//******************************************************************  
+//* A2026-58424 WEF 08/12/2026                                        
+//* SFTP PROFIT ON EXCHANGE TO EDW SERVER                             
+//******************************************************************  
+//*%OPC SCAN                                                          
+//RUNSFTP  EXEC COZBATCH                                              
+//CMD.SYSUT1 DD DISP=SHR,DSN=OPER.PBB.PARMLIB(EDW#SFTP)               
+//           DD *                                                     
+lzopts servercp=$servercp,notrim,overflow=trunc,mode=text             
+lzopts linerule=$lr                                                   
+cd /host_pq/mis/input/textfile/KAPITI                                 
+put //SAP.PBB.KAPITIX(0)   KAPITIX_%OYY.%OMM..txt                     
+cd /stgsrcsys/host/control                                            
+put //SAP.DAY.CONTROL      TRIGGER_EIBPTH1A.txt                       
+EOB                                                                   
+/*                                                                    
