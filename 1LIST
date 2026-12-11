@@ -1,18 +1,4 @@
-********************************* Top of Data ************************
-//FTPPTH1A JOB MSGCLASS=X,MSGLEVEL=(1,1),REGION=8M                    
-//******************************************************************  
-//* A2026-58424 WEF 08/12/2026                                        
-//* SFTP PROFIT ON EXCHANGE TO EDW SERVER                             
-//******************************************************************  
-//*%OPC SCAN                                                          
-//RUNSFTP  EXEC COZBATCH                                              
-//CMD.SYSUT1 DD DISP=SHR,DSN=OPER.PBB.PARMLIB(EDW#SFTP)               
-//           DD *                                                     
-lzopts servercp=$servercp,notrim,overflow=trunc,mode=text             
-lzopts linerule=$lr                                                   
-cd /host_pq/mis/input/textfile/KAPITI                                 
-put //SAP.PBB.KAPITIX(0)   KAPITIX_%OYY.%OMM..txt                     
-cd /stgsrcsys/host/control                                            
-put //SAP.DAY.CONTROL      TRIGGER_EIBPTH1A.txt                       
-EOB                                                                   
-/*                                                                    
+/dwh/iuma_hoe/iuma_hoe260430.sas7bdat
+
+
+/dwh/uma_hoe/uma_hoe260101.sas7bdat
