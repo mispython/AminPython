@@ -1,56 +1,38 @@
-/host/cis/input/sas_dataset/UNLOAD_CIPHONET_FB_20261211
-/host/cis/input/sas_dataset/UNLOAD_CIRHODCT_FB_20261211.txt
-/host/cis/input/sas_dataset/UNLOAD_CIRHOLDT_FB_20261211.txt
-/host/cis/input/sas_dataset/UNLOAD_CIRHOBCT_FB_20261211.txt
-/host/cis/input/sas_dataset/UNLOAD_CIDOWJ1T_FB_20261211.txt
-/host/cis/input/sas_dataset/UNLOAD_CIPHONET_FB_20261210
-/host/cis/input/sas_dataset/UNLOAD_CIRHOLDT_FB_20261210.txt
-/host/cis/input/sas_dataset/UNLOAD_CIRHODCT_FB_20261210.txt
-/host/cis/input/sas_dataset/UNLOAD_CIRHOBCT_FB_20261210.txt
-/host/cis/input/sas_dataset/UNLOAD_CIDOWJ1T_FB_20261210.txt
-/host/cis/input/sas_dataset/UNLOAD_CIPHONET_FB_20261209
-/host/cis/input/sas_dataset/UNLOAD_CIRHOLDT_FB_20261209.txt
-/host/cis/input/sas_dataset/UNLOAD_CIRHODCT_FB_20261209.txt
-/host/cis/input/sas_dataset/UNLOAD_CIRHOBCT_FB_20261209.txt
-/host/cis/input/sas_dataset/UNLOAD_CIDOWJ1T_FB_20261209.txt
-/host/cis/input/sas_dataset/UNLOAD_CIPHONET_FB_20261208
-/host/cis/input/sas_dataset/UNLOAD_CIRHODCT_FB_20261208.txt
-/host/cis/input/sas_dataset/UNLOAD_CIRHOLDT_FB_20261208.txt
-/host/cis/input/sas_dataset/UNLOAD_CIRHOBCT_FB_20261208.txt
-/host/cis/input/sas_dataset/UNLOAD_CIDOWJ1T_FB_20261208.txt
-/host/cis/input/sas_dataset/UNLOAD_CIPHONET_FB_20261207
-/host/cis/input/sas_dataset/UNLOAD_CIRHOLDT_FB_20261207.txt
-/host/cis/input/sas_dataset/UNLOAD_CIRHODCT_FB_20261207.txt
-/host/cis/input/sas_dataset/UNLOAD_CIRHOBCT_FB_20261207.txt
-/host/cis/input/sas_dataset/UNLOAD_CIDOWJ1T_FB_20261207.txt
-/host/cis/input/sas_dataset/UNLOAD_CIPHONET_FB_20261206
-/host/cis/input/sas_dataset/UNLOAD_CIRHODCT_FB_20261206.txt
-/host/cis/input/sas_dataset/UNLOAD_CIRHOBCT_FB_20261206.txt
-/host/cis/input/sas_dataset/UNLOAD_CIRHOLDT_FB_20261206.txt
-/host/cis/input/sas_dataset/UNLOAD_CIDOWJ1T_FB_20261206.txt
-/host/cis/input/sas_dataset/UNLOAD_CIPHONET_FB_20261205
-/host/cis/input/sas_dataset/UNLOAD_CIRHODCT_FB_20261205.txt
-/host/cis/input/sas_dataset/UNLOAD_CIRHOBCT_FB_20261205.txt
-/host/cis/input/sas_dataset/UNLOAD_CIRHOLDT_FB_20261205.txt
-/host/cis/input/sas_dataset/UNLOAD_CIDOWJ1T_FB_20261205.txt
-/host/cis/input/sas_dataset/UNLOAD_CIPHONET_FB_20261204
-/host/cis/input/sas_dataset/UNLOAD_CIRHOLDT_FB_20261204.txt
-/host/cis/input/sas_dataset/UNLOAD_CIRHODCT_FB_20261204.txt
-/host/cis/input/sas_dataset/UNLOAD_CIRHOBCT_FB_20261204.txt
-/host/cis/input/sas_dataset/UNLOAD_CIDOWJ1T_FB_20261204.txt
-/host/cis/input/sas_dataset/UNLOAD_CIPHONET_FB_20261203
-/host/cis/input/sas_dataset/UNLOAD_CIRHOLDT_FB_20261203.txt
-/host/cis/input/sas_dataset/UNLOAD_CIRHODCT_FB_20261203.txt
-/host/cis/input/sas_dataset/UNLOAD_CIRHOBCT_FB_20261203.txt
-/host/cis/input/sas_dataset/UNLOAD_CIDOWJ1T_FB_20261203.txt
-/host/cis/input/sas_dataset/UNLOAD_CIPHONET_FB_20261202
-/host/cis/input/sas_dataset/UNLOAD_CIRHODCT_FB_20261202.txt
-/host/cis/input/sas_dataset/UNLOAD_CIRHOBCT_FB_20261202.txt
-/host/cis/input/sas_dataset/UNLOAD_CIRHOLDT_FB_20261202.txt
-/host/cis/input/sas_dataset/UNLOAD_CIDOWJ1T_FB_20261202.txt
-/host/cis/input/sas_dataset/UNLOAD_CIPHONET_FB_20261201
-/host/cis/input/sas_dataset/UNLOAD_CIRHOLDT_FB_20261201.txt
-/host/cis/input/sas_dataset/UNLOAD_CIRHODCT_FB_20261201.txt
-/host/cis/input/sas_dataset/UNLOAD_CIRHOBCT_FB_20261201.txt
-/host/cis/input/sas_dataset/UNLOAD_CIDOWJ1T_FB_20261201.txt
-/host/cis/input/sas_dataset/UNLOAD_CIPHONET_FB_20261130
+/sasdata/dwh/control/ctl_dwh_batch_dttm.sas7bdat
+
+
+SOURCE_SYSTEM_CD	BATCH_DTTM
+LN	11DEC26:00:00:00
+DP	11DEC26:00:00:00
+
+
+03000000333I00000048912M000901MY   018       002       006   M         14031930LPI CAPITAL BHD                         010120250201962Y011       N                                             25102017               002     01120078  DP   03000000333                                                                                                                                                        
+03060000633I00000258506M000901MY   001       004       003021M01121995R24101974PUBLIC BANK BERHAD                      020720260112953Y011        002                                          05062026               002     02500078  DP   03060000633                                                                                                                                                        
+03060000730I00004926467F000901MY   016       002          021D         19061975LONPAC INSURANCE BHD                    171120260810012Y011                                                     05112025               002     01346078  DP   03060000730                                                                                                                                                        
+03060001628O00017751732O004901MY                                       12071994                                        121220261812964N020        036                                          0509201608100061       00865121     040  DP   03060001628                                                                                                                                                        
+03060002235O00001732656O020901MY                                       21081995                                        120220262812964Y024        018                                          0301201800321063       00868201     044  DP   03060002235                                                                                                                                                        
+03060002817I00001737237M000901MY   005       003       002024M13071992E21011943                                        221120252408922Y011       N                                             05082015               002     99903078  DP   03060002817                                                                                                                                                        
+03060003424I00001741670F009902MY012018       004       006024M        O24041946                                        260520230901973 011                                                                  001       002     99901078  DP   03060003424                                                                                                                                                        
+03060003424I00001742361M009901MY   018       004       002006M01021969O12121940NLFCS KUALA LUMPUR                      210220260901973Y011       N                                             24052023     001       002     99903078  DP   03060003424                                                                                                                                                        
+03060004322O00001746862O002901MY                                       23101996                                        010720251501974N022                                                     1704201308200063       00870201     044  DP   03060004322                                                                                                                                                        
+03060004419I00001751683F000901MY004001       001       005024M15061980M02101953                                        070520252101971Y011                                                     04052014     001       001     99903077  DP   03060004419                                                                                                                                                        
+03060005511I00001748704F000901MY   005       002       002024M        O08091953                                        060520261701972Y011       N                                             28112016               002     99901078  DP   03060005511                                                                                                                                                        
+03060005608I00012596564M000901MY   018       002          023M         14081963EMPIRE FURNITURE AND                    231020262208072Y011       Y                                             28112023               002     01120078  DP   03060005608                                                                                                                                                        
+03060006409I00008193055F000901MY   018       003       003021S18041994O04041975ALLIANCE BANK MALAYS                    241220252305962Y011       N                                             24122025               002     01200078  DP   03060006409                                                                                                                                                        
+03060006506I00001777089F000901MY   018       005       004024M        O09091975SINMA MEDICAL HOLDIN                    040320262102972Y011       Y                                             28022014     005       002     01425078  DP   03060006506                                                                                                                                                        
+03060007210I00000002383F000901MY069                          S         03041971                                        221120240401912Y011        002011                                       28102015               002     01346078  DP   03060007210                                                                                                                                                        
+03060007307I00009261363F000901MY                          001M         27031972PUBLIC BANK BERHAD                      101220260509982Y011       Y002                                          18112026               002     01200078  DP   03060007307                                                                                                                                                        
+03060007404I00000258701F000901MY069018       002          023M         11051971EXXONMOBIL BUSINESS SUPPORT CENTRE (M) S110520220406962Y011       Y                                             11052022     001       002     01200078  DP   03060007404                                                                                                                                                        
+03060008436I00002519795M020901MY   018       001       006024M        O14011948ENFRASYS CAPITAL SDN                    301220241103971Y011                                                     16052016               001     01200077  DP   03060008436                                                                                                                                                        
+03060008824I00003584809F000901MY047001       002       002024M        O15021942                                        300120202508992N011       N                                             19122016     001               99903     DP   03060008824                                                                                                                                                        
+03060009200I00001802985M000901MY   018       002       005010M        O16061958                                        260820261010912Y011       N                                             23092016               002     99903078  DP   03060009200                                                                                                                                                        
+03060009334I00002284139F000901MY003018       001       004023M08011996O05091965PUBLIC BANK BERHAD                      310320262103971Y011                                                     11092015     001       001     99903077  DP   03060009334                                                                                                                                                        
+03060009916I00000259203M000901MY069                       007M        R25051972LONPAC INSURANCE BER                    260220261405931Y011                                                     07042014               001     01346077  DP   03060009916                                                                                                                                                        
+03060010723I00001816420M000901MY004018       002       002001M        O31031952                                        161020260304972Y011       Y                                             21082023     001       002     99903078  DP   03060010723                                                                                                                                                        
+03060010917I00004018024F000901MY   001       002       002010M        O05031969KUEN CHENG HIGH SCHO                    070420261112002Y011       N                                             28062018               002     02411078  DP   03060010917                                                                                                                                                        
+03060011524I00011693669F009901MY   018       002       006024M         24061960                                        040520261104972Y011       Y                                             07012019               002     99903078  DP   03060011524                                                                                                                                                        
+03060011524I00001823949M009902MY   018       002       006024M        O20011954                                        240520261104972Y011       Y                                             15032019               002     99903078  DP   03060011524                                                                                                                                                        
+03060012034I00001755176F000901MY   014       002       002024M        R28051957FRUIT PLUS CORPORATI                    050820260802932Y011       N                                             04012017     001       002     01425078  DP   03060012034                                                                                                                                                        
+03060013029I00001837700F000901MY   001       002          022M         22061972LONPAC INSURANCE BER                    170920262904972Y011                                                     04052026               002     01200078  DP   03060013029                                                                                                                                                        
+03060013902I00001843654M000901TW   001       002       002023M        R01031952                                        311020250605974N011                                                     12042016     005       010     99903095  DP   03060013902                                                                                                                                                        
+03060015310I00001884337M000901MY   001       002       002011M        R22111969PUBLIC BANK BERHAD                      180320262605972Y011        002                                          21022019               002     01346078  DP   03060015310                                                                              
