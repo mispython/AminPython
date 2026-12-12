@@ -1,26 +1,61 @@
-/exdwh/host/ln/dispay/dispaymth11.sas7bdat
-/exdwh/host/ln/dispay/rollover11.sas7bdat
-/exdwh/host/ln/dispay/disbursed.sas7bdat
-/exdwh/host/ln/dispay/disburn11.sas7bdat
-/exdwh/host/ln/dispay/repayn11.sas7bdat
-/exdwh/host/ln/dispay/noteconv.sas7bdat
-/exdwh/host/ln/dispay/disbmthtest.sas7bdat
-/exdwh/host/ln/dispay/lnhistyr.sas7bdat
-/exdwh/host/ln/dispay/lnhist.sas7bdat
-/exdwh/host/ln/dispay/dispaymth10.sas7bdat
-/exdwh/host/ln/dispay/rollover10.sas7bdat
-/exdwh/host/ln/dispay/disburn10.sas7bdat
-/exdwh/host/ln/dispay/repayn10.sas7bdat
+/exdwh/host/ln/store_sasdata/loan12.sas7bdat
+/exdwh/host/ln/store_sasdata/iloan_d08.sas7bdat
+/exdwh/host/ln/store_sasdata/loan_d08.sas7bdat
+/exdwh/host/ln/store_sasdata/iloan12_bkp.sas7bdat
+/exdwh/host/ln/store_sasdata/loan12_bkp.sas7bdat
+/exdwh/host/ln/store_sasdata/iloan11.sas7bdat
+/exdwh/host/ln/store_sasdata/loan11.sas7bdat
+/exdwh/host/ln/store_sasdata/iloan10.sas7bdat
+/exdwh/host/ln/store_sasdata/loan10.sas7bdat
+/exdwh/host/ln/store_sasdata/iloan09.sas7bdat
+/exdwh/host/ln/store_sasdata/loan09.sas7bdat
+/exdwh/host/ln/store_sasdata/loan07.sas7bdat
 
 
 
-/exdwh/host/ln/idispay/irepayn11.sas7bdat
-/exdwh/host/ln/idispay/inoteconv.sas7bdat
-/exdwh/host/ln/idispay/idispaymth11.sas7bdat
-/exdwh/host/ln/idispay/rollover11.sas7bdat
-/exdwh/host/ln/idispay/idisbursed.sas7bdat
-/exdwh/host/ln/idispay/idisburn11.sas7bdat
-/exdwh/host/ln/idispay/idispaymth10.sas7bdat
-/exdwh/host/ln/idispay/rollover10.sas7bdat
-/exdwh/host/ln/idispay/irepayn10.sas7bdat
-/exdwh/host/ln/idispay/idisburn10.sas7bdat
+PROC PRINTTO PRINT="/stgsrcsys/host/uat/JKA/CARD_DPACTV_&RDAY&RMON&RYEAR..txt" NEW LRECL=133 TERMSTR=CRLF PAD; RUN;
+
+PROC REPORT DATA=FINAL NOWD HEADLINE SPLIT='*';
+	COLUMN CUSTNAME NEWIC OLDIC CARDNO APPRLIMT MONITOR TYPE ACCTNO CURBAL;
+	DEFINE CUSTNAME / ORDER 'CUSTOMER NAME' FORMAT=$27.;
+	DEFINE NEWIC / DISPLAY 'NEW ICNO';
+	DEFINE OLDIC / DISPLAY 'OLD ICNO';
+	DEFINE CARDNO / DISPLAY 'CARD NUMBER';
+	DEFINE APPRLIMT / DISPLAY 'CREDIT CARD LIMIT';
+	DEFINE MONITOR / DISPLAY 'CO*DE';
+	DEFINE TYPE / DISPLAY 'TY*PE';
+	DEFINE ACCTNO / DISPLAY CENTER FORMAT=13.;
+	DEFINE CURBAL / ANALYSIS SUM FORMAT=COMMA15.2 'BALANCE';
+	BREAK AFTER CUSTNAME / OL SUMMARIZE SUPPRESS SKIP;
+	COMPUTE AFTER ;
+  		LINE ' ';
+	ENDCOMP;
+	TITLE1 'P U B L I C   B A N K   B E R H A D';
+	TITLE2 'REPORT PERIOD :' "&RDTEB" ' - ' "&RDTEA";
+	TITLE3 'CARDHOLDERS DEPOSITS ACCOUNT';
+RUN;
+PROC PRINTTO; RUN;
+
+
+
+
+
+439        PROC PRINTTO PRINT="/stgsrcsys/host/uat/JKA/CARD_DPACTV_&RDAY&RMON&RYEAR..txt" NEW LRECL=133 TERMSTR=CRLF PAD; RUN;
+                                                                                              _____
+                                                                                              22
+                                                                                              76
+
+ERROR 22-322: Syntax error, expecting one of the following: ;, FILE, LABEL, LOG, NAME, NEW, PRINT, UNIT.  
+
+ERROR 76-322: Syntax error, statement will be ignored.
+
+
+
+
+
+
+
+
+
+
+
