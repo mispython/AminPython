@@ -1,73 +1,107 @@
-options linesize=133;
-ods listing;
+/exdwh/host/kapiti/sasdata_dly/
+/exdwh/host/kapiti/pibb_sasdata_dly/
+/exdwh/host/kapiti/pibb/
+/exdwh/host/kapiti/k3tblb.sas7bdat
+/exdwh/host/kapiti/k3tbla.sas7bdat
+/exdwh/host/kapiti/k3tbe121.sas7bdat
+/exdwh/host/kapiti/k3tbd121.sas7bdat
+/exdwh/host/kapiti/kwtbl121.sas7bdat
+/exdwh/host/kapiti/k3tbl121.sas7bdat
+/exdwh/host/kapiti/dciwtb121.sas7bdat
+/exdwh/host/kapiti/k1tbl121.sas7bdat
+/exdwh/host/kapiti/k3tbe114.sas7bdat
+/exdwh/host/kapiti/k3tbd114.sas7bdat
+/exdwh/host/kapiti/kwtbl114.sas7bdat
+/exdwh/host/kapiti/k3tbl114.sas7bdat
+/exdwh/host/kapiti/dciwtb114.sas7bdat
+/exdwh/host/kapiti/k1tbl114.sas7bdat
+/exdwh/host/kapiti/k3tbe113.sas7bdat
+/exdwh/host/kapiti/k3tbd113.sas7bdat
+/exdwh/host/kapiti/kwtbl113.sas7bdat
+/exdwh/host/kapiti/dciwtb113.sas7bdat
+/exdwh/host/kapiti/k3tbl113.sas7bdat
+/exdwh/host/kapiti/k1tbl113.sas7bdat
+/exdwh/host/kapiti/k3tbe112.sas7bdat
+/exdwh/host/kapiti/k3tbd112.sas7bdat
+/exdwh/host/kapiti/kwtbl112.sas7bdat
+/exdwh/host/kapiti/dciwtb112.sas7bdat
+/exdwh/host/kapiti/k3tbl112.sas7bdat
+/exdwh/host/kapiti/k1tbl112.sas7bdat
+/exdwh/host/kapiti/k3tbe111.sas7bdat
+/exdwh/host/kapiti/k3tbd111.sas7bdat
+/exdwh/host/kapiti/kwtbl111.sas7bdat
+/exdwh/host/kapiti/dciwtb111.sas7bdat
+/exdwh/host/kapiti/k3tbl111.sas7bdat
+/exdwh/host/kapiti/k1tbl111.sas7bdat
+/exdwh/host/kapiti/kwtbl104.sas7bdat
+/exdwh/host/kapiti/k3tbe104.sas7bdat
+/exdwh/host/kapiti/k3tbd104.sas7bdat
+/exdwh/host/kapiti/k2tbl104.sas7bdat
+/exdwh/host/kapiti/k1tbl104.sas7bdat
 
-filename cardout "/stgsrcsys/host/uat/JKA/CARD_DPACTV_&RDAY&RMON&RYEAR..txt"
-    lrecl=133 termstr=crlf;
-
-proc printto print=cardout new;
-run;
-
-==============================
-
-proc printto;
-run;
-filename cardout clear;
 
 
 
-==============================
 
 
 
-options linesize=133;
-ods listing;
 
-filename cardtmp temp;
-filename cardout
-    "/stgsrcsys/host/uat/JKA/CARD_DPACTV_&RDAY&RMON&RYEAR..txt"
-    recfm=n;
+/exdwh/host/kapiti/pibb/kwtbl121.sas7bdat
+/exdwh/host/kapiti/pibb/k3tblb.sas7bdat
+/exdwh/host/kapiti/pibb/k3tbla.sas7bdat
+/exdwh/host/kapiti/pibb/k3tbl121.sas7bdat
+/exdwh/host/kapiti/pibb/k3tbe121.sas7bdat
+/exdwh/host/kapiti/pibb/k3tbd121.sas7bdat
+/exdwh/host/kapiti/pibb/k1tbl121.sas7bdat
+/exdwh/host/kapiti/pibb/kwtbl114.sas7bdat
+/exdwh/host/kapiti/pibb/k3tbl114.sas7bdat
+/exdwh/host/kapiti/pibb/k3tbe114.sas7bdat
+/exdwh/host/kapiti/pibb/k3tbd114.sas7bdat
+/exdwh/host/kapiti/pibb/k1tbl114.sas7bdat
+/exdwh/host/kapiti/pibb/k3tbe113.sas7bdat
+/exdwh/host/kapiti/pibb/k3tbd113.sas7bdat
+/exdwh/host/kapiti/pibb/kwtbl113.sas7bdat
+/exdwh/host/kapiti/pibb/k3tbl113.sas7bdat
+/exdwh/host/kapiti/pibb/k1tbl113.sas7bdat
+/exdwh/host/kapiti/pibb/kwtbl112.sas7bdat
+/exdwh/host/kapiti/pibb/k3tbe112.sas7bdat
+/exdwh/host/kapiti/pibb/k3tbd112.sas7bdat
+/exdwh/host/kapiti/pibb/k3tbl112.sas7bdat
+/exdwh/host/kapiti/pibb/k1tbl112.sas7bdat
+/exdwh/host/kapiti/pibb/k3tbe111.sas7bdat
+/exdwh/host/kapiti/pibb/kwtbl111.sas7bdat
+/exdwh/host/kapiti/pibb/k3tbl111.sas7bdat
+/exdwh/host/kapiti/pibb/k3tbd111.sas7bdat
+/exdwh/host/kapiti/pibb/k1tbl111.sas7bdat
+/exdwh/host/kapiti/pibb/kwtbl104.sas7bdat
+/exdwh/host/kapiti/pibb/k3tbl104.sas7bdat
+/exdwh/host/kapiti/pibb/k3tbe104.sas7bdat
+/exdwh/host/kapiti/pibb/k3tbd104.sas7bdat
+/exdwh/host/kapiti/pibb/k2tbl104.sas7bdat
+/exdwh/host/kapiti/pibb/k1tbl104.sas7bdat
 
-proc printto print=cardtmp new;
-run;
 
-title1 'P U B L I C   B A N K   B E R H A D';
-title2 'REPORT PERIOD :' "&RDTEB" ' - ' "&RDTEA";
-title3 'CARDHOLDERS DEPOSITS ACCOUNT';
 
-proc report data=final nowd headline split='*';
-    column custname newic oldic cardno apprlimt monitor type acctno curbal;
 
-    define custname / order 'CUSTOMER NAME' format=$27.;
-    define newic    / display 'NEW ICNO';
-    define oldic    / display 'OLD ICNO';
-    define cardno   / display 'CARD NUMBER';
-    define apprlimt / display 'CREDIT CARD LIMIT';
-    define monitor  / display 'CO*DE';
-    define type     / display 'TY*PE';
-    define acctno   / display center format=13.;
-    define curbal   / analysis sum format=comma15.2 'BALANCE';
 
-    break after custname / ol summarize suppress skip;
 
-    compute after;
-        line ' ';
-    endcomp;
-run;
 
-proc printto;
-run;
 
-data _null_;
-    length report_line $133 crlf $2;
-    retain crlf '0D0A'x;
 
-    infile cardtmp lrecl=32767 truncover;
-    input report_line $char133.;
 
-    /* Stream all 133 bytes, including trailing blanks, then CRLF. */
-    file cardout;
-    put report_line $char133. crlf $char2.;
-run;
 
-filename cardtmp clear;
-filename cardout clear;
+
+/exdwh/host/forate/fofmt.sas7bdat
+/exdwh/host/forate/forate.sas7bdat
+/exdwh/host/forate/foratebkp.sas7bdat
+
+
+
+
+
+
+
+
+
+
+
