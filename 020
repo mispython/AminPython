@@ -1,84 +1,42 @@
-1                                                          The SAS System                            20:18 Sunday, December 13, 2026
+"""KAPITI repo sale proceeds for the weekly liquidity member."""
 
-1          ;*';*";*/;quit;run;
-2          OPTIONS PAGENO=MIN;
-3          %LET _CLIENTTASKLABEL='ADHOC_SAS.sas';
-4          %LET _CLIENTPROCESSFLOWNAME='Standalone Not In Project';
-5          %LET _CLIENTPROJECTPATH='';
-6          %LET _CLIENTPROJECTPATHHOST='';
-7          %LET _CLIENTPROJECTNAME='';
-8          %LET _SASPROGRAMFILE='C:\Users\pas68728\AppData\Local\Temp\scp15923\stgsrcsys\host\holding\ADHOC_SAS.sas';
-9          %LET _SASPROGRAMFILEHOST='ITDNBVPN065';
-10         
-11         ODS _ALL_ CLOSE;
-12         OPTIONS DEV=SVG;
-13         GOPTIONS XPIXELS=0 YPIXELS=0;
-14         %macro HTML5AccessibleGraphSupported;
-15             %if %_SAS_VERCOMP_FV(9,4,4, 0,0,0) >= 0 %then ACCESSIBLE_GRAPH;
-16         %mend;
-17         FILENAME EGHTML TEMP;
-18         ODS HTML5(ID=EGHTML) FILE=EGHTML
-19             OPTIONS(BITMAP_MODE='INLINE')
-20             %HTML5AccessibleGraphSupported
-21             ENCODING='utf-8'
-22             STYLE=HTMLBlue
-23             NOGTITLE
-24             NOGFOOTNOTE
-25             GPATH=&sasworklocation
-26         ;
-NOTE: Writing HTML5(EGHTML) Body file: EGHTML
-27         
-28         
-29         
-30         data _null_;
-31                 infile "
-32         cd /sas/python/virt_edw;
-33         source bin/activate;
-34         python /stgsrcsys/host/holding/pythonpas/done/EIIWLIQP.py
-35         " pipe;
-36                 input;
-37                 put _infile_;
-38         
-39         
-40         run;
+import polars as pl
 
-NOTE: The infile "cd /sas/python/virt_edw;source bin/activate;python /stgsrcsys/host/holding/pythonpas/done/EIIWLIQP.py" is:
-      Pipe command="cd /sas/python/virt_edw;source bin/activate;python /stgsrcsys/host/holding/pythonpas/done/EIIWLIQP.py"
+from KALMLIQS import IREP, NREP, customer
+from DALWPBBD import arithmetic, calendar_date, sas_date, sum_values, text
 
-Traceback (most recent call last):
-  File "/stgsrcsys/host/holding/pythonpas/done/EIIWLIQP.py", line 4, in <module>
-    from EIBWLIQP import run_job
-  File "/stgsrcsys/host/holding/pythonpas/done/EIBWLIQP.py", line 14, in <module>
-    import EIBWLIQ1
-  File "/stgsrcsys/host/holding/pythonpas/done/EIBWLIQ1.py", line 9, in <module>
-    import KALMLIQ1
-  File "/stgsrcsys/host/holding/pythonpas/done/KALMLIQ1.py", line 3, in <module>
-    from KALMLIQ1 import run as repo_proceeds
-ImportError: cannot import name 'run' from partially initialized module 'KALMLIQ1' (most likely due to a circular import) (/stgsrcsy
-s/host/holding/pythonpas/done/KALMLIQ1.py)
-NOTE: 10 records were read from the infile "cd /sas/python/virt_edw;source bin/activate;python 
-      /stgsrcsys/host/holding/pythonpas/done/EIIWLIQP.py".
-2                                                          The SAS System                            20:18 Sunday, December 13, 2026
 
-      The minimum record length was 19.
-      The maximum record length was 174.
-NOTE: DATA statement used (Total process time):
-      real time           1.31 seconds
-      cpu time            0.00 seconds
-      
+def run(k3, report_date):
+    output = []
+    for row in k3.iter_rows(named=True):
+        if (text(row["UTREF"]), text(row["UTSTY"]), text(row["UTDLP"])) != ("RRS", "MGS", "MSS"):
+            continue
+        issue = sas_date(row["ISSDT"])
+        if issue is not None and issue > report_date:
+            continue
+        cust = customer(row["UTCTP"])
+        if not cust:
+            continue
+        item = "A2.16" if cust in NREP else ("A2.15" if cust in IREP else None)
+        maturity = calendar_date(row["UTIDT"]) if text(row["UTIDT"]) else sas_date(row.get("MATDT"))
+        principal = arithmetic(lambda a, b: a * b * 0.01, row["UTPCP"], row["UTFCV"])
+        output.append(("2-RM", item, maturity, sum_values(principal, row["UTAICT"])))
+    return pl.DataFrame(output, schema={"PART": pl.String, "ITEM": pl.String, "MATDT": pl.Date, "AMOUNT": pl.Float64}, orient="row")
 
-41         
-42         %LET _CLIENTTASKLABEL=;
-43         %LET _CLIENTPROCESSFLOWNAME=;
-44         %LET _CLIENTPROJECTPATH=;
-45         %LET _CLIENTPROJECTPATHHOST=;
-46         %LET _CLIENTPROJECTNAME=;
-47         %LET _SASPROGRAMFILE=;
-48         %LET _SASPROGRAMFILEHOST=;
-49         
-50         ;*';*";*/;quit;run;
-51         ODS _ALL_ CLOSE;
-52         
-53         
-54         QUIT; RUN;
-55         
+
+
+
+
+
+"""Month-end KAPITI repo sale proceeds."""
+
+from KALMLIQ1 import run as repo_proceeds
+from DALWPBBD import amounts, remaining, under_week
+
+
+def run(k3, report_date, runoff):
+    return amounts([
+        (part, item, 0.1 if under_week(maturity, runoff) else remaining(maturity, runoff), amount)
+        for part, item, maturity, amount in repo_proceeds(k3, report_date).iter_rows()
+    ])
+
