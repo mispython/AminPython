@@ -1,5 +1,20 @@
 /host_pq/mis/input/WRI2OFF.txt
 
+//FTPKAPBM EXEC COZBATCH
+//CMD.SYSUT1 DD DISP=SHR,DSN=OPER.PBB.PARMLIB(COZITMS)
+//           DD *
+lzopts servercp=$servercp,notrim,overflow=trunc,mode=text
+lzopts linerule="lf"
+lzopts lrecl=2000,recfm=fb,blksize=0,space=cyl.50.50
+cd /finastra/InterfaceFiles/output/PBB/EDW
+GET BNMTBL1_%OYYYY.%OMM.%ODD..txt //!SAP.PBB.KAPITI1(+1)
+GET BNMTBL2_%OYYYY.%OMM.%ODD..txt //!SAP.PBB.KAPITI2(+1)
+GET BNMTBL3_%OYYYY.%OMM.%ODD..txt //!SAP.PBB.KAPITI3(+1)
+GET BNMTBL1C_%OYYYY.%OMM.%ODD..txt //!SAP.PBB.KAPITIW(+1)
+GET UTDC013_%OYYYY.%OMM.%ODD..txt //!SAP.PBB.DCIWKLY(+1)
+GET UTDC013M_%OYYYY.%OMM.%ODD..txt //!SAP.PBB.DCIMNLY(+1)
+GET UTMS307A_%OYYYY.%OMM.%ODD..txt //!SAP.PBB.KAPITIX.TXT(+1)
+EOB
 
 /host_pq/mis/output/report/MNPCA
 
