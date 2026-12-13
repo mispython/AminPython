@@ -225,24 +225,10 @@ EOB
 
 
 
+libname dpint '/sas/deposit/dwh/integration' access=readonly;
 
-
-2026-12-13 20:57:04,855 INFO 0% EIIWLIQP started for 2026-12-12. Resolving source files.
-2026-12-13 20:57:08,402 ERROR EIIWLIQP failed
-Traceback (most recent call last):
-  File "/stgsrcsys/host/holding/pythonpas/done/EIBWLIQP.py", line 275, in run_job
-    execute(args, job, entity, institution, report)
-  File "/stgsrcsys/host/holding/pythonpas/done/EIBWLIQP.py", line 118, in execute
-    run_reports(args, job, entity, institution, report, read_input)
-  File "/stgsrcsys/host/holding/pythonpas/done/EIBWLIQP.py", line 212, in run_reports
-    frame = read_input(path)
-  File "/stgsrcsys/host/holding/pythonpas/done/EIBWLIQP.py", line 69, in __call__
-    frame = self.read_sas(path)
-  File "/stgsrcsys/host/holding/pythonpas/done/EIBWLIQP.py", line 86, in read_sas
-    if any(line.lstrip().startswith(("ERROR:", "ERROR ")) for line in log.splitlines()):
-AttributeError: 'NoneType' object has no attribute 'splitlines'
-
-
+proc contents data=dpint.INTG_DP_ACCT_SAVING_D30 varnum;
+run;
 
 
 
