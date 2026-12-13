@@ -5,7 +5,8 @@
 
 /host_pq/mis/input/textfile/UTMS307A_20261130.txt eibmth1a
 
-
+SFTP_ID	SFTP_PW	HOST_IP	HOST_DESC
+sftpedw	abcd1234	172.27.24.137	Fusion Kondor
 
 LNFMT	SAP.PBB.FMS.LN	Mapping semasa. Path Linux belum confirm.
 ODFMT	SAP.PBB.FMS.DP	Mapping semasa. Path Linux belum confirm.
