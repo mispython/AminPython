@@ -1,1 +1,36 @@
-350, 351, 352, 353, 354, 355, 356, 357, 358, 360, 361, 362
+NOTE: Writing HTML5(EGHTML) Body file: EGHTML
+27         
+28         
+29         
+30         data _null_;
+31                 infile "
+32         cd /sas/python/virt_edw;
+33         source bin/activate;
+34         python /stgsrcsys/host/holding/pythonpas/done/EIIWLIQP.py
+35         " pipe;
+36                 input;
+37                 put _infile_;
+38         
+39         
+40         run;
+
+NOTE: The infile "cd /sas/python/virt_edw;source bin/activate;python /stgsrcsys/host/holding/pythonpas/done/EIIWLIQP.py" is:
+      Pipe command="cd /sas/python/virt_edw;source bin/activate;python /stgsrcsys/host/holding/pythonpas/done/EIIWLIQP.py"
+
+Traceback (most recent call last):
+  File "/stgsrcsys/host/holding/pythonpas/done/EIIWLIQP.py", line 4, in <module>
+    from EIBWLIQP import run_job
+  File "/stgsrcsys/host/holding/pythonpas/done/EIBWLIQP.py", line 13, in <module>
+    import DALWPBBD
+  File "/stgsrcsys/host/holding/pythonpas/done/DALWPBBD.py", line 10, in <module>
+    from PBBDPFMT import FORMATS, MACROS, lookup
+ModuleNotFoundError: No module named 'PBBDPFMT'
+NOTE: 8 records were read from the infile "cd /sas/python/virt_edw;source bin/activate;python 
+      /stgsrcsys/host/holding/pythonpas/done/EIIWLIQP.py".
+      The minimum record length was 19.
+      The maximum record length was 81.
+NOTE: DATA statement used (Total process time):
+2                                                          The SAS System                            20:18 Sunday, December 13, 2026
+
+      real time           1.27 seconds
+      cpu time            0.00 seconds
