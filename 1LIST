@@ -1,17 +1,23 @@
-2026-12-14 04:59:04,591 INFO DALWPBBD=/stgsrcsys/host/holding/pythonpas/done/DALWPBBD.py lookup=/stgsrcsys/host/holding/pythonpas/done/PBBDPFMT.py:17 STATECD=True
-2026-12-14 04:59:04,668 INFO STATECD branch 1 = 'W'
-2026-12-14 04:59:04,669 INFO Deposit format checks passed.
-2026-12-14 04:59:04,669 INFO 0% EIIWLIQP started for 2026-12-13. Resolving source files.
-2026-12-14 04:59:09,464 ERROR EIIWLIQP failed
+2026-12-14 05:58:36,726 INFO DALWPBBD=/stgsrcsys/host/holding/pythonpas/done/DALWPBBD.py lookup=/stgsrcsys/host/holding/pythonpas/done/PBBDPFMT.py:17 STATECD=True
+2026-12-14 05:58:36,877 INFO STATECD branch 1 = 'W'
+2026-12-14 05:58:36,878 INFO Deposit format checks passed.
+2026-12-14 05:58:36,878 INFO 0% EIIWLIQP started for 2026-12-12. Resolving source files.
+2026-12-14 06:45:27,016 INFO 20% Source files loaded. Running DALWPBBD.
+2026-12-14 06:45:28,925 INFO 40% DALWPBBD complete. Running EIBWLIQ1.
+2026-12-14 06:45:32,340 ERROR EIIWLIQP failed
 Traceback (most recent call last):
-  File "/stgsrcsys/host/holding/pythonpas/done/EIBWLIQP.py", line 287, in run_job
+  File "/stgsrcsys/host/holding/pythonpas/done/EIBWLIQP.py", line 288, in run_job
     execute(args, job, entity, institution, report)
   File "/stgsrcsys/host/holding/pythonpas/done/EIBWLIQP.py", line 133, in execute
     run_reports(args, job, entity, institution, report, read_input)
-  File "/stgsrcsys/host/holding/pythonpas/done/EIBWLIQP.py", line 220, in run_reports
-    frame = read_input(path)
-  File "/stgsrcsys/host/holding/pythonpas/done/EIBWLIQP.py", line 65, in __call__
-    frame = self.read_sas(path)
-  File "/stgsrcsys/host/holding/pythonpas/done/EIBWLIQP.py", line 92, in read_sas
-    raise FileNotFoundError(f"SAS dataset missing: {path}")
-FileNotFoundError: SAS dataset missing: /sas/deposit/dwh/integration/INTG_DP_ACCT_SAVING_D13
+  File "/stgsrcsys/host/holding/pythonpas/done/EIBWLIQP.py", line 246, in run_reports
+    liqp = liquidity(inputs, day, institution, Path(directory))
+  File "/stgsrcsys/host/holding/pythonpas/done/EIBWLIQP.py", line 107, in liquidity
+    sections = EIBWLIQ1.run(inputs, {"saving": savings, "current": current}, day, institution, work)
+  File "/stgsrcsys/host/holding/pythonpas/done/EIBWLIQ1.py", line 273, in run
+    notes = loan_notes(inputs["loan"], day, day, "weekly")
+  File "/stgsrcsys/host/holding/pythonpas/done/EIBWLIQ1.py", line 52, in loan_notes
+    prod = lookup({"FORMATS": LOAN_FORMATS}, "LIQPFMT", product)
+  File "/stgsrcsys/host/holding/pythonpas/done/PBBDPFMT.py", line 21, in lookup
+    for selectors, result in rules:
+ValueError: not enough values to unpack (expected 2, got 1)
