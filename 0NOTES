@@ -3,6 +3,10 @@
 
 /host_pq/mis/output/report/MNPCA
 
+/host_pq/mis/input/textfile/UTMS307A_20261130.txt eibmth1a
+
+
+
 LNFMT	SAP.PBB.FMS.LN	Mapping semasa. Path Linux belum confirm.
 ODFMT	SAP.PBB.FMS.DP	Mapping semasa. Path Linux belum confirm.
 DRFMT	FDP.APPL.FMS.DRIVER.MAPPING	Mapping semasa. Path Linux belum confirm.
