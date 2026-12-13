@@ -1,1 +1,22 @@
-/exdwh/host/ln/dispay_daily/exclude_10.sas7bdat
+2026-12-13 21:57:39,867 INFO 0% EIIWLIQP started for 2026-12-12. Resolving source files.
+2026-12-13 22:37:13,527 INFO 20% Source files loaded. Running DALWPBBD.
+2026-12-13 22:37:15,999 ERROR EIIWLIQP failed
+Traceback (most recent call last):
+  File "/stgsrcsys/host/holding/pythonpas/done/EIBWLIQP.py", line 284, in run_job
+    execute(args, job, entity, institution, report)
+  File "/stgsrcsys/host/holding/pythonpas/done/EIBWLIQP.py", line 125, in execute
+    run_reports(args, job, entity, institution, report, read_input)
+  File "/stgsrcsys/host/holding/pythonpas/done/EIBWLIQP.py", line 245, in run_reports
+    liqp = liquidity(inputs, day, institution, Path(directory))
+  File "/stgsrcsys/host/holding/pythonpas/done/EIBWLIQP.py", line 107, in liquidity
+    prepared = DALWPBBD.run(inputs["saving"], inputs["current"], day)
+  File "/stgsrcsys/host/holding/pythonpas/done/DALWPBBD.py", line 165, in run
+    format_column(savings, "BRANCH", "STATECD", 1).alias("STATECD"),
+  File "/stgsrcsys/host/holding/pythonpas/done/DALWPBBD.py", line 135, in format_column
+    results = {
+  File "/stgsrcsys/host/holding/pythonpas/done/DALWPBBD.py", line 136, in <dictcomp>
+    value: str(lookup({"FORMATS": FORMATS}, name, value))[:width]
+  File "/stgsrcsys/host/holding/pythonpas/done/PBBDPFMT.py", line 2582, in lookup
+    spec = formats[name]
+KeyError: 'STATECD'
+
