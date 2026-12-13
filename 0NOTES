@@ -1,108 +1,214 @@
-/host_pq/mis/input/WRI2OFF.txt
+NOTE: PROCEDURE PRINTTO used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
 
+42         
+43         %macro check(label,path,kind=);
+44             %local present;
+45             filename chktext "&path";
+46             %let present=%sysfunc(fexist(chktext));
+47             %put NOTE: Checking &label at &path;
+48             %if &present %then %do;
+49                 data _null_;
+50                     length head $10;
+2                                                          The SAS System                          19:16 Saturday, December 12, 2026
 
-/host_pq/mis/output/report/MNPCA
+51                     retain min_width 32767 max_width 0 detail invalid 0;
+52                     infile chktext lrecl=32767 truncover length=width end=last eof=finish;
+53                     input;
+54                     min_width=min(min_width,width);
+55                     max_width=max(max_width,width);
+56                     %if &kind=KAPITI %then %do;
+57                         if _n_=1 then do;
+58                             head=strip(scan(_infile_,1,'|','mq'));
+59                             actual=input(head,?? yymmdd8.);
+60                             if actual ne &report_date then putlog
+61                                 "ERROR: &label header date mismatch. Actual=" actual date9.;
+62                             else putlog "NOTE: &label header date=" actual date9.;
+63                         end;
+64                     %end;
+65                     %else %if &kind=KAPITIX %then %do;
+66                         if _n_=1 then do;
+67                             head=substr(_infile_,1,10);
+68                             actual=input(substr(head,3),?? ddmmyy8.);
+69                             putlog "NOTE: &label header date=" actual date9.;
+70                         end;
+71                         else if substr(_infile_,1,2) ne 'FT' then detail+1;
+72                     %end;
+73                     %else %if &kind=DCI %then %do;
+74                         if _n_=1 then do;
+75                             if width>=73 then actual=input(substr(_infile_,64,10),?? ddmmyy10.);
+76                             putlog "NOTE: &label header date at positions 64-73=" actual date9.;
+77                         end;
+78                     %end;
+79                     %else %if &kind=CIS %then %do;
+80                         if width<23 then invalid+1;
+81                         else if notdigit(substr(_infile_,1,11)) or
+82                                 notdigit(substr(_infile_,13,11)) then invalid+1;
+83                     %end;
+84                     if last then do;
+85                         putlog "NOTE: &label " _n_= min_width= max_width=;
+86                         %if &kind=KAPITIX %then %do;
+87                             putlog 'NOTE: KAPITIX ' detail=;
+88                         %end;
+89                         %else %if &kind=CIS %then %do;
+90                             putlog 'NOTE: CISDP rows with invalid key layout: ' invalid=;
+91                         %end;
+92                     end;
+93                     return;
+94                 finish:
+95                     if _n_=1 then putlog "WARNING: &label is empty.";
+96                     stop;
+97                 run;
+98             %end;
+99             %else %put ERROR: Input &label is missing or unreadable.;
+100            filename chktext clear;
+101        %mend;
+102        
+103        %check(BNMTBL1,/sasdata/rawdata/eq/BNMTBL1_20261208.txt,kind=KAPITI)
+NOTE: Checking BNMTBL1 at /sasdata/rawdata/eq/BNMTBL1_20261208.txt
 
-LNFMT	SAP.PBB.FMS.LN	Mapping semasa. Path Linux belum confirm.
-ODFMT	SAP.PBB.FMS.DP	Mapping semasa. Path Linux belum confirm.
-DRFMT	FDP.APPL.FMS.DRIVER.MAPPING	Mapping semasa. Path Linux belum confirm.
+NOTE: The infile CHKTEXT is:
+      Filename=/sasdata/rawdata/eq/BNMTBL1_20261208.txt,
+      Owner Name=sftpedw,Group Name=sas,
+3                                                          The SAS System                          19:16 Saturday, December 12, 2026
 
-Letak kedua-dua fail mapping dalam /host_pq/mis/input/textfile:
-- LNFMT → /host_pq/mis/input/textfile/FMSLN.txt
-- ODFMT → /host_pq/mis/input/textfile/FMSDP.txt
-FMS_DRIVER_MAPPING.txt pun letak dalam folder yang sama. Ketiga-tiga mapping guna nama tetap tanpa suffix bulan dan dikongsi oleh job normal serta special untuk PBB dan PIBB.
+      Access Permission=-rwxr-x---,
+      Last Modified=09Dec2026:02:03:20,
+      File Size (bytes)=3577336
 
+ERROR: BNMTBL1 header date mismatch. Actual=08DEC2026
+NOTE: BNMTBL1 _N_=7042 min_width=507 max_width=507
+NOTE: 7042 records were read from the infile CHKTEXT.
+      The minimum record length was 507.
+      The maximum record length was 507.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.01 seconds
+      
 
+NOTE: Fileref CHKTEXT has been deassigned.
+104        %check(BNMTBL2,/sasdata/rawdata/eq/BNMTBL2_20261208.txt,kind=KAPITI)
+NOTE: Checking BNMTBL2 at /sasdata/rawdata/eq/BNMTBL2_20261208.txt
+ERROR: Input BNMTBL2 is missing or unreadable.
+NOTE: Fileref CHKTEXT has been deassigned.
+105        %check(BNMTBL3,/sasdata/rawdata/eq/BNMTBL3_20261208.txt,kind=KAPITI)
+NOTE: Checking BNMTBL3 at /sasdata/rawdata/eq/BNMTBL3_20261208.txt
 
-EIBM1503 — PBB normal	SAP.PBB.FMGL1503.AMT(0)
-EIIM1503 — PIBB normal	SAP.PIBB.FMGL1503.AMT(0)
-EIBMSPCL — PBB special	SAP.PBB.SPCL1503.AMT(0)
-EIIMSPCL — PIBB special	SAP.PIBB.SPCL1503.AMT(0)
+NOTE: The infile CHKTEXT is:
+      Filename=/sasdata/rawdata/eq/BNMTBL3_20261208.txt,
+      Owner Name=sftpedw,Group Name=sas,
+      Access Permission=-rwxr-x---,
+      Last Modified=09Dec2026:02:03:42,
+      File Size (bytes)=7668199
 
+ERROR: BNMTBL3 header date mismatch. Actual=08DEC2026
+NOTE: BNMTBL3 _N_=20669 min_width=370 max_width=370
+NOTE: 20669 records were read from the infile CHKTEXT.
+      The minimum record length was 370.
+      The maximum record length was 370.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.01 seconds
+      
 
+NOTE: Fileref CHKTEXT has been deassigned.
+106        %check(BNMTBLX,/host_pq/mis/input/textfile/KAPITI/KAPITIX_2611.txt,kind=KAPITIX)
+NOTE: Checking BNMTBLX at /host_pq/mis/input/textfile/KAPITI/KAPITIX_2611.txt
+ERROR: Input BNMTBLX is missing or unreadable.
+NOTE: Fileref CHKTEXT has been deassigned.
+107        %check(DCIMTBL,/sasdata/rawdata/eq/UTDC013_20261208.txt,kind=DCI)
+NOTE: Checking DCIMTBL at /sasdata/rawdata/eq/UTDC013_20261208.txt
 
-"""Download the PBB and PIBB HP recovery rate files."""
+NOTE: Variable head is uninitialized.
+NOTE: The infile CHKTEXT is:
+      Filename=/sasdata/rawdata/eq/UTDC013_20261208.txt,
+      Owner Name=sftpedw,Group Name=sas,
+      Access Permission=-rwxr-x---,
+      Last Modified=08Dec2026:21:00:58,
+      File Size (bytes)=48544
 
-import argparse
-from pathlib import Path
-from tempfile import NamedTemporaryFile
+NOTE: DCIMTBL header date at positions 64-73=        .
+NOTE: DCIMTBL _N_=296 min_width=163 max_width=163
+NOTE: 296 records were read from the infile CHKTEXT.
+4                                                          The SAS System                          19:16 Saturday, December 12, 2026
 
+      The minimum record length was 163.
+      The maximum record length was 163.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.01 seconds
+      
 
-CONTROL_FILE = Path("/sasdata/dwh/control/ctl_dwh_sftp_info.sas7bdat")
-HOST_DESC = "eCCRIS Server (svccr001)"
-REMOTE_FILES = {
-    "pbb": "/ftp/Upload/HPRECOVERYRATE",
-    "pibb": "/ftp/UploadI/IHPRECOVERYRATE",
-}
-OUTPUT_DIR = Path("/host_pq/mis/input/textfile")
+NOTE: Fileref CHKTEXT has been deassigned.
+108        %check(CISDP,/host_pq/mis/input/textfile/CISDEMO_DP_GDG_261130,kind=CIS)
+NOTE: Checking CISDP at /host_pq/mis/input/textfile/CISDEMO_DP_GDG_261130
 
+NOTE: Variable head is uninitialized.
+NOTE: The infile CHKTEXT is:
+      Filename=/host_pq/mis/input/textfile/CISDEMO_DP_GDG_261130,
+      Owner Name=root,Group Name=sas,
+      Access Permission=-rwxrwxr-x,
+      Last Modified=12Dec2026:20:37:57,
+      File Size (bytes)=493200936
 
-def connection_details(control_file, host_desc):
-    import pandas as pd
+NOTE: CISDP _N_=1226868 min_width=400 max_width=400
+NOTE: CISDP rows with invalid key layout: invalid=0
+NOTE: 1226868 records were read from the infile CHKTEXT.
+      The minimum record length was 400.
+      The maximum record length was 400.
+NOTE: DATA statement used (Total process time):
+      real time           1.67 seconds
+      cpu time            0.64 seconds
+      
 
-    control = pd.read_sas(control_file, format="sas7bdat", encoding="utf-8")
-    control.columns = control.columns.str.strip().str.upper()
-    fields = ("HOST_IP", "SFTP_ID", "SFTP_PW")
-    missing = sorted({"HOST_DESC", *fields}.difference(control.columns))
-    if missing:
-        raise ValueError(f"Missing SFTP control columns: {', '.join(missing)}")
+NOTE: Fileref CHKTEXT has been deassigned.
+109        %check(PBBDPFMT,/dwh/ftp/batch/PBBDPFMT.txt,kind=FORMAT)
+NOTE: Checking PBBDPFMT at /dwh/ftp/batch/PBBDPFMT.txt
 
-    matches = control.loc[control["HOST_DESC"].fillna("").str.strip().eq(host_desc)]
-    if len(matches) != 1:
-        raise ValueError(f"Expected one HOST_DESC row for {host_desc!r}; found {len(matches)}")
-    row = matches.iloc[0]
-    details = []
-    for field in fields:
-        if pd.isna(row[field]) or not str(row[field]).strip():
-            raise ValueError(f"SFTP control field {field} is blank for {host_desc!r}")
-        details.append(str(row[field]).rstrip())
-    return tuple(details)
+NOTE: Variable head is uninitialized.
+NOTE: The infile CHKTEXT is:
+      Filename=/dwh/ftp/batch/PBBDPFMT.txt,
+      Owner Name=sasdemo_edw,Group Name=sas_edw_grp,
+      Access Permission=-rw-rw-r--,
+      Last Modified=26Nov2026:19:03:11,
+      File Size (bytes)=129986
 
+NOTE: PBBDPFMT _N_=2425 min_width=0 max_width=72
+NOTE: 2425 records were read from the infile CHKTEXT.
+      The minimum record length was 0.
+      The maximum record length was 72.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
 
-def download(args):
-    import paramiko
+NOTE: Fileref CHKTEXT has been deassigned.
+110        %check(PBBELF,/dwh/ftp/batch/PBBELF.txt,kind=FORMAT)
+NOTE: Checking PBBELF at /dwh/ftp/batch/PBBELF.txt
 
-    host, username, password = connection_details(args.sftp_control, args.host_desc)
-    args.output_dir.mkdir(parents=True, exist_ok=True)
-    transfers = []
-    try:
-        with paramiko.SSHClient() as client:
-            client.load_system_host_keys()
-            if args.known_hosts:
-                client.load_host_keys(str(args.known_hosts))
-            client.set_missing_host_key_policy(paramiko.RejectPolicy())
-            client.connect(host, username=username, password=password, look_for_keys=False,
-                           allow_agent=False, timeout=30, auth_timeout=30, banner_timeout=30)
-            with client.open_sftp() as sftp:
-                sftp.get_channel().settimeout(60)
-                for bank, remote_file in REMOTE_FILES.items():
-                    if args.bank not in ("both", bank):
-                        continue
-                    output = args.output_dir / remote_file.rsplit("/", 1)[-1]
-                    with NamedTemporaryFile(dir=args.output_dir, delete=False) as stream:
-                        temporary = Path(stream.name)
-                        transfers.append((temporary, output))
-                        received = sftp.getfo(remote_file, stream)
-                    if received == 0 or temporary.stat().st_size != received:
-                        raise IOError(f"Empty or incomplete download of {remote_file}")
-        for temporary, output in transfers:
-            temporary.replace(output)
-            print(f"Downloaded {output.stat().st_size} bytes to {output}")
-    finally:
-        for temporary, _ in transfers:
-            temporary.unlink(missing_ok=True)
+NOTE: Variable head is uninitialized.
+NOTE: The infile CHKTEXT is:
+      Filename=/dwh/ftp/batch/PBBELF.txt,
+      Owner Name=sasdemo_edw,Group Name=sas_edw_grp,
+5                                                          The SAS System                          19:16 Saturday, December 12, 2026
 
+      Access Permission=-rwxrwxr-x,
+      Last Modified=05Mar2026:11:28:57,
+      File Size (bytes)=61054
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--host-desc", default=HOST_DESC,
-                        help="Override HOST_DESC from the SFTP control file")
-    parser.add_argument("--sftp-control", type=Path, default=CONTROL_FILE)
-    parser.add_argument("--known-hosts", type=Path, help="Additional trusted SSH known_hosts file")
-    parser.add_argument("--bank", choices=("both", "pbb", "pibb"), default="both")
-    parser.add_argument("--output-dir", type=Path, default=OUTPUT_DIR)
-    download(parser.parse_args())
+NOTE: PBBELF _N_=1258 min_width=0 max_width=177
+NOTE: 1258 records were read from the infile CHKTEXT.
+      The minimum record length was 0.
+      The maximum record length was 177.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
 
+NOTE: Fileref CHKTEXT has been deassigned.
+111        
+112        proc printto;
+113        run;
 
-if __name__ == "__main__":
-    main()
