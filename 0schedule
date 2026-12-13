@@ -1,0 +1,107 @@
+Flow: MIS_PY_MONTHEND
+Time: Last day of every month
+- EIIMNPLE (after EIBWLNEX)
+- EIIMNP2A → EIIMNP2B → EIIMNP3Y → EIIMNP3Z (after EIIMNPL0)
+- EIBMRPTC and EIIMRPTC in parallel (after EIBDCLOS and EIBWDALE)
+- EIBMRPTS (after EIBWWKLY, EIBWFALE, EIWBTRDP, EIBWPSCH, EIIWPSCH, EIBMPSCH, EIBWBTEX and EIBWLMTE)
+- EIBLCGCS (after EIBMRPTS → FTPCCRS1 → EIBLNPGS)
+- EIFMNPLE (after EIBWLNEX)
+- EIBMLCRC (after EIBWWKLY, EIBWSDBM and EIIWWKLY)
+- EIIGLSPA (after EIIMCRIS and EIMGLSPA) → EIIMNPLP (after FTPCRSPI and EIIMTEMA)
+
+Time: 1st of every month, for the previous month-end
+- 10:40 EIBMBASE → EIIMBASE (after EIBMLIQP)
+- 11:00 EIFMNP2A → EIFMNP2B → EIFMNP3Y → EIFMNP3Z (after SAP#AI#NPLRPS ends and EIFMNPL0 finishes)
+
+Flow: MIS_PY_MONTHLY_DAY01
+Time: 1st of every month
+- EIBMRPT2 (after EIBDFALE, EIBDDEPE and EIBMMISE)
+- EIIMRPT2 (after EIBMRPT2 and EIIMMISE)
+- EIBXCRRA (after EIBMRPT2) → EIBRCRRA, EIBRCRRB and EIBRCRRD in parallel
+- EIBMSCRA (after EIBRCRRB) → EIBMSCR1, EIBMSCHP, EIBMSCHS, EIBMSCRP and EIBMSCRR in parallel
+- 22:00 EIBMRPT1 → EIIMRPT1 (after EIBWKALR, FTPTELLR, EIBMMISE and EIBWFFCY)
+
+Time: 2nd of every month
+- 08:00 EIMNFISS (after EIMBTRDP, EIIMBTDP and both first-run jobs: EIBMTH1A + EIIMTH1A or EIBQTR1A + EIIQTR1A)
+
+Flow: MIS_PY_PB_LIQUIDITY
+Time: 3rd of every month
+- 20:00 EIBMLIQ3 → EIIMLIQ3 (after EIBMMTH1 or EIBQQTR1 for the reporting month)
+
+Flow: MIS_PY_MNI_WEEKLY
+Time: 8th, 15th and 22nd of every month
+- EIBWFCFD (after EIBWGOLD)
+
+Flow: MIS_PY_KAP_WEEKLY
+Time: 9th, 16th and 23rd of every month
+- 22:00 EIBWLIQP → EIIWLIQP (after EIBWKALR and EIBWFFCY)
+
+Flow: MIS_PY_PBB_MERGE
+Time: 11th of every month
+- 22:00 EIBWEEK1 → EIIBWEEK (after FDPGLSRI and FDPGLFIS)
+
+Flow: MIS_PY_NEF_MIDMONTH
+Time: 15th of every month, or the previous working day if it falls on a non-working day
+- 09:30 EIMGLNF1
+
+Flow: MIS_PY_ISLAMIC_REPORT
+Time: 22nd and last day of every month
+- EIBWRPT1 (after EIBDRPTS, EIBWCCR5 and EIBDBEXT)
+
+Flow: MIS_PY_NEF_25TH
+Time: 25th of every month, or the previous working day if it falls on a non-working day
+- 09:30 EIMGLNF2
+
+Flow: MIS_PY_RDAL_DAY1
+Time: 1st of Feb, Mar, May, Jun, Aug, Sep, Nov and Dec
+- EIBMTH1A (after EIBMFGP3 from 22:00, EIBWOMOV, EIBWKALR and EIBWFFCY)
+- EIBMMISE (after EIBMTH1A)
+- EIIMTH1A (after EIBMTH1A, EIIMFGP3 and EIIWOMOV)
+- EIIMMISE (after EIBMMISE and EIIMTH1A)
+- EIBMRDMI (after EIBMLIQP)
+- EIBMP124 (after EIBMTH1A and EIIMTH1A) → ALWDP124 → EIBM1241
+
+Flow: MIS_PY_RDAL_DAY2
+Time: 2nd of Feb, Mar, May, Jun, Aug, Sep, Nov and Dec
+- 22:00 EIBMTH1A and EIIMTH1A in parallel (after SAP#EIR#FROM#FIN ends)
+
+Flow: MIS_PY_QUARTERLY_DAY01
+Time: 1st of Jan, Apr, Jul and Oct
+- EIBQEPC2 (after EIIQEPC1, MARTSBNQ, RBPLNBNMRPBNKRTS/END_255, EIBDLNTR and EIBWCTCS)
+
+Time: 2nd of Jan, Apr, Jul and Oct
+- 10:00 EIBQTR1A (after EIBMFGP3 from 22:00 on the 1st, EIBWOMOV, EIBYPATC, EIBWKALR and EIBWFFCY)
+- EIBMMISE (after EIBQTR1A)
+- EIIQTR1A (after EIBQTR1A, EIIMFGP3 and EIIWOMOV)
+- EIIMMISE (after EIBMMISE and EIIQTR1A)
+- EIBMRDMI (after EIBMLIQP)
+- EIBQP124 (after EIBQTR1A and EIIQTR1A) → ALWDP124 → EIBQ1241
+
+Flow: MIS_PY_BNM_QUARTER_DAY2
+Time: 3rd of Jan, Apr, Jul and Oct
+- 10:00 EIBQTR1A → EIIQTR1A (after SAP#EIR#FROM#FIN ends)
+
+Flow: MIS_PY_PBB_QUARTER_DAY3
+Time: 3rd of Jan, Apr, Jul and Oct
+- EIBQQTR1 → EIIQQTR1 (after FDPGLSRI, FDPGLFIS and FDP3BWK4)
+
+Flow: MIS_PY_SME_HALFYEAR
+Time: 1 Jan and 1 Jul
+- EIHDASME (after EIBWKALR)
+
+Flow: MIS_PY_PBB_JUNE_MERGE
+Time: 3rd of Feb, Mar, May, Jun, Aug, Sep, Nov and Dec
+- 20:00 EIBMMTH1 → EIIMMTH1 (after FDPGLSRI, FDPGLFIS and FDP3BWK4)
+
+Flow: MIS_PY_WOFF
+Time: To be confirmed. The old 26 Dec schedule has expired.
+- EIAWOF01 → EIAWOF02 → EIAWOF03 → EIAWOF04 → EIAWOF05 → EIAWOF06 → EIAWOF07 (after FTPWOLNS)
+- EIAWOF09 → EIAWOF10 → EIAWOF12 → EIAWOF13 → EIAWOF14 → EIAWOFHD (after SAPWOFFPART1 ends, including FTPBWOFF)
+- EIIWOF02 → EIIWOF03 → EIIWOF04 → EIIWOF05 → EIIWOF06 → EIIWOF07 (after SAPWOFFPART2 ends and EIIWOF01 finishes)
+- EIIWOF09 → EIIWOF10 → EIIWOF12 → EIIWOF13 → EIIWOF14 → EIIWOFHD (after SAPWOFFIPART1 ends)
+
+Notes
+- Times are planned starts. If an input is late, wait for the correct reporting period. Where no time is shown, OPC gives no fixed job start.
+- Keep the existing OPC checks for ALWDP124, EIBMLIQP and WOFF. ALWDP124 also waits for the linked EIBMMTH1 or EIBQQTR1.
+- Check which runs still belong to SAS before adding them to Python: EIIMTH1A and EIIQTR1A on the second run, EIBWFCFD at month-end, and EIIBWEEK after EIBWEEK2 on the 18th and EIBWEEK3 on the 25th.
+
