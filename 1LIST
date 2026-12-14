@@ -1,1 +1,9 @@
 x 'cp -p /stgsrcsys/host/holding/pythonpas/done/EIBDFDHQ.py /sas/pythonITD/mis/Job';
+
+
+from shutil import copy2
+
+copy2(
+    "/stgsrcsys/host/holding/pythonpas/done/EIBDFDHQ.py",
+    "/sas/pythonITD/mis/Job/EIBDFDHQ.py",
+)
