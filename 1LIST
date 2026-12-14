@@ -1,9 +1,78 @@
-x 'cp -p /stgsrcsys/host/holding/pythonpas/done/EIBDFDHQ.py /sas/pythonITD/mis/Job';
+1                                                          The SAS System                           06:01 Tuesday, December 15, 2026
+
+1          ;*';*";*/;quit;run;
+2          OPTIONS PAGENO=MIN;
+3          %LET _CLIENTTASKLABEL='ADHOC_SAS2.sas';
+4          %LET _CLIENTPROCESSFLOWNAME='Standalone Not In Project';
+5          %LET _CLIENTPROJECTPATH='';
+6          %LET _CLIENTPROJECTPATHHOST='';
+7          %LET _CLIENTPROJECTNAME='';
+8          %LET _SASPROGRAMFILE='C:\Users\pas68728\AppData\Local\Temp\scp59212\stgsrcsys\host\holding\ADHOC_SAS2.sas';
+9          %LET _SASPROGRAMFILEHOST='ITDNBVPN065';
+10         
+11         ODS _ALL_ CLOSE;
+12         OPTIONS DEV=SVG;
+13         GOPTIONS XPIXELS=0 YPIXELS=0;
+14         %macro HTML5AccessibleGraphSupported;
+15             %if %_SAS_VERCOMP_FV(9,4,4, 0,0,0) >= 0 %then ACCESSIBLE_GRAPH;
+16         %mend;
+17         FILENAME EGHTML TEMP;
+18         ODS HTML5(ID=EGHTML) FILE=EGHTML
+19             OPTIONS(BITMAP_MODE='INLINE')
+20             %HTML5AccessibleGraphSupported
+21             ENCODING='utf-8'
+22             STYLE=HTMLBlue
+23             NOGTITLE
+24             NOGFOOTNOTE
+25             GPATH=&sasworklocation
+26         ;
+NOTE: Writing HTML5(EGHTML) Body file: EGHTML
+27         
+28         data _null_;
+29                 infile "
+30         cd /sas/python/virt_edw;
+31         source bin/activate;
+32         python /stgsrcsys/host/holding/test.py
+33         " pipe;
+34                 input;
+35                 put _infile_;
+36         
+37         
+38         run;
+
+NOTE: The infile "cd /sas/python/virt_edw;source bin/activate;python /stgsrcsys/host/holding/test.py" is:
+      Pipe command="cd /sas/python/virt_edw;source bin/activate;python /stgsrcsys/host/holding/test.py"
+
+Traceback (most recent call last):
+  File "/stgsrcsys/host/holding/test.py", line 3, in <module>
+    copy2(
+  File "/usr/lib64/python3.9/shutil.py", line 444, in copy2
+    copyfile(src, dst, follow_symlinks=follow_symlinks)
+  File "/usr/lib64/python3.9/shutil.py", line 266, in copyfile
+    with open(dst, 'wb') as fdst:
+PermissionError: [Errno 13] Permission denied: '/sas/pythonITD/mis/Job/EIBDFDHQ.py'
+NOTE: 8 records were read from the infile "cd /sas/python/virt_edw;source bin/activate;python /stgsrcsys/host/holding/test.py".
+      The minimum record length was 10.
+      The maximum record length was 83.
+NOTE: DATA statement used (Total process time):
+      real time           1.45 seconds
+      cpu time            0.00 seconds
+      
+2                                                          The SAS System                           06:01 Tuesday, December 15, 2026
 
 
-from shutil import copy2
-
-copy2(
-    "/stgsrcsys/host/holding/pythonpas/done/EIBDFDHQ.py",
-    "/sas/pythonITD/mis/Job/EIBDFDHQ.py",
-)
+39         
+40         %LET _CLIENTTASKLABEL=;
+41         %LET _CLIENTPROCESSFLOWNAME=;
+42         %LET _CLIENTPROJECTPATH=;
+43         %LET _CLIENTPROJECTPATHHOST=;
+44         %LET _CLIENTPROJECTNAME=;
+45         %LET _SASPROGRAMFILE=;
+46         %LET _SASPROGRAMFILEHOST=;
+47         
+48         ;*';*";*/;quit;run;
+49         ODS _ALL_ CLOSE;
+50         
+51         
+52         QUIT; RUN;
+53         
