@@ -1,78 +1,930 @@
-1                                                          The SAS System                           06:01 Tuesday, December 15, 2026
+NOTE: Log file opened at Mon, 14 Dec 2026 06:19:37.586
+1                                                          The SAS System                            06:19 Monday, December 14, 2026
 
-1          ;*';*";*/;quit;run;
-2          OPTIONS PAGENO=MIN;
-3          %LET _CLIENTTASKLABEL='ADHOC_SAS2.sas';
-4          %LET _CLIENTPROCESSFLOWNAME='Standalone Not In Project';
-5          %LET _CLIENTPROJECTPATH='';
-6          %LET _CLIENTPROJECTPATHHOST='';
-7          %LET _CLIENTPROJECTNAME='';
-8          %LET _SASPROGRAMFILE='C:\Users\pas68728\AppData\Local\Temp\scp59212\stgsrcsys\host\holding\ADHOC_SAS2.sas';
-9          %LET _SASPROGRAMFILEHOST='ITDNBVPN065';
-10         
-11         ODS _ALL_ CLOSE;
-12         OPTIONS DEV=SVG;
-13         GOPTIONS XPIXELS=0 YPIXELS=0;
-14         %macro HTML5AccessibleGraphSupported;
-15             %if %_SAS_VERCOMP_FV(9,4,4, 0,0,0) >= 0 %then ACCESSIBLE_GRAPH;
-16         %mend;
-17         FILENAME EGHTML TEMP;
-18         ODS HTML5(ID=EGHTML) FILE=EGHTML
-19             OPTIONS(BITMAP_MODE='INLINE')
-20             %HTML5AccessibleGraphSupported
-21             ENCODING='utf-8'
-22             STYLE=HTMLBlue
-23             NOGTITLE
-24             NOGFOOTNOTE
-25             GPATH=&sasworklocation
-26         ;
-NOTE: Writing HTML5(EGHTML) Body file: EGHTML
-27         
-28         data _null_;
-29                 infile "
-30         cd /sas/python/virt_edw;
-31         source bin/activate;
-32         python /stgsrcsys/host/holding/test.py
-33         " pipe;
-34                 input;
-35                 put _infile_;
-36         
-37         
-38         run;
+NOTE: Unable to open SASUSER.REGSTRY. WORK.REGSTRY will be opened instead.
+NOTE: All registry changes will be lost at the end of the session.
 
-NOTE: The infile "cd /sas/python/virt_edw;source bin/activate;python /stgsrcsys/host/holding/test.py" is:
-      Pipe command="cd /sas/python/virt_edw;source bin/activate;python /stgsrcsys/host/holding/test.py"
+WARNING: Unable to copy SASUSER registry to WORK registry. Because of this, you will not see registry customizations during this 
+         session.
+NOTE: Unable to open SASUSER.PROFILE. WORK.PROFILE will be opened instead.
+NOTE: All profile changes will be lost at the end of the session.
+NOTE: Copyright (c) 2025 by SAS Institute Inc., Cary, NC, USA. 
+NOTE: SAS (r) Proprietary Software 9.4 (TS1M9) 
+      Licensed to PUBLIC BANK BERHAD, Site 12602125.
+NOTE: This session is executing on the Linux 4.18.0-553.193.1.el8_10.x86_64 (LIN X64) platform.
 
-Traceback (most recent call last):
-  File "/stgsrcsys/host/holding/test.py", line 3, in <module>
-    copy2(
-  File "/usr/lib64/python3.9/shutil.py", line 444, in copy2
-    copyfile(src, dst, follow_symlinks=follow_symlinks)
-  File "/usr/lib64/python3.9/shutil.py", line 266, in copyfile
-    with open(dst, 'wb') as fdst:
-PermissionError: [Errno 13] Permission denied: '/sas/pythonITD/mis/Job/EIBDFDHQ.py'
-NOTE: 8 records were read from the infile "cd /sas/python/virt_edw;source bin/activate;python /stgsrcsys/host/holding/test.py".
-      The minimum record length was 10.
-      The maximum record length was 83.
+
+
+NOTE: Analytical products:
+      
+      SAS/STAT 15.4
+
+NOTE: Additional host information:
+
+ Linux LIN X64 4.18.0-553.193.1.el8_10.x86_64 #1 SMP Wed Dec 2 15:55:09 EST 2026 x86_64 Red Hat Enterprise Linux release 8.10 
+      (Ootpa) 
+
+You are running SAS 9. Some SAS 8 files will be automatically converted 
+by the V9 engine; others are incompatible.  Please see 
+http://support.sas.com/rnd/migration/planning/platform/64bit.html
+
+PROC MIGRATE will preserve current SAS file attributes and is 
+recommended for converting all your SAS libraries from any 
+SAS 8 release to SAS 9.  For details and examples, please see
+http://support.sas.com/rnd/migration/index.html
+
+
+This message is contained in the SAS news file, and is presented upon
+initialization.  Edit the file "news" in the "misc/base" directory to
+display site-specific news and information in the program log.
+The command line option "-nonews" will prevent this display.
+
+
+
+
+NOTE: SAS initialization used:
+      real time           0.07 seconds
+      cpu time            0.03 seconds
+      
+NOTE: Library SASDATA does not exist.
+NOTE: Libref EGS_CRM successfully assigned from logical server.
+NOTE: Libref EGS_RMD successfully assigned from logical server.
+NOTE: Libref EGS_RFS successfully assigned from logical server.
+NOTE: Libref EGS_FD successfully assigned from logical server.
+NOTE: Libref EGTASK successfully assigned from logical server.
+NOTE: Libref EGS_ALM successfully assigned from logical server.
+NOTE: A byte-order mark in the file "/sasapp/configEDW/Lev5/SASEDW/BatchServer/autoexec.sas" (for fileref "#LN00007") indicates 
+      that the data is encoded in "utf-8".  This encoding will be used to process the file.
+
+NOTE: AUTOEXEC processing beginning; file is /sasapp/configEDW/Lev5/SASEDW/BatchServer/autoexec.sas.
+
+NOTE: Libref DWHCTL was successfully assigned as follows: 
+2                                                          The SAS System                            06:19 Monday, December 14, 2026
+
+      Engine:        V9 
+      Physical Name: /sasdata/dwh/control
+
+NOTE: Numeric values have been converted to character values at the places given by: (Line):(Column).
+      54:50    67:43    71:42    82:42    132:56   134:48   
+NOTE: Character values have been converted to numeric values at the places given by: (Line):(Column).
+      133:48   
+NOTE: There were 59 observations read from the data set DWHCTL.CTL_DWH_BATCH_DTTM.
+NOTE: The data set WORK.A has 59 observations and 18 variables.
+NOTE: Compressing data set WORK.A increased size by 100.00 percent. 
+      Compressed is 2 pages; un-compressed would require 1 pages.
 NOTE: DATA statement used (Total process time):
-      real time           1.45 seconds
+      real time           0.01 seconds
+      cpu time            0.02 seconds
+      
+
+
+NOTE: Numeric values have been converted to character values at the places given by: (Line):(Column).
+      142:8   142:8   
+NOTE: There were 3 observations read from the data set DWHCTL.CTL_BATCH_MODE.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
       cpu time            0.00 seconds
       
-2                                                          The SAS System                           06:01 Tuesday, December 15, 2026
+
+DATEPART(RV38_TIMESTAMP)=24453
+DATEPART(APPROVESTMP)^=.
+NOTE: Data file DWHCTL.CTL_DWH_GLOBAL_HIGH_DTTM.DATA is in a format that is native to another host, or the file encoding does not 
+      match the session encoding. Cross Environment Data Access will be used, which might require additional CPU resources and 
+      might reduce performance.
+
+NOTE: There were 1 observations read from the data set DWHCTL.CTL_DWH_GLOBAL_HIGH_DTTM.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.01 seconds
+      
 
 
-39         
-40         %LET _CLIENTTASKLABEL=;
-41         %LET _CLIENTPROCESSFLOWNAME=;
-42         %LET _CLIENTPROJECTPATH=;
-43         %LET _CLIENTPROJECTPATHHOST=;
-44         %LET _CLIENTPROJECTNAME=;
-45         %LET _SASPROGRAMFILE=;
-46         %LET _SASPROGRAMFILEHOST=;
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: Libref DWHCTL has been deassigned.
+NOTE: Libref DWHCTL was successfully assigned as follows: 
+      Engine:        V9 
+3                                                          The SAS System                            06:19 Monday, December 14, 2026
+
+      Physical Name: /sasdata/dwh/control
+
+NOTE: There were 28 observations read from the data set DWHCTL.CTL_MART_BATCH_DTTM.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.01 seconds
+      
+
+
+NOTE: There were 1 observations read from the data set DWHCTL.CTL_EHP_BATCH_MODE.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 3 observations read from the data set DWHCTL.CTL_BATCH_MODE.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: Numeric values have been converted to character values at the places given by: (Line):(Column).
+      299:39   300:35   
+NOTE: Variable folder_path is uninitialized.
+NOTE: There were 3 observations read from the data set DWHCTL.CTL_BATCH_MODE.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+._d
+NOTE: Libref DWHCTL has been deassigned.
+REPTDATE=13DEC2026
+
+NOTE: AUTOEXEC processing completed.
+
+1          /****************************************************************************
+2           * Job:             ADHOC_SAS2                            A57ZX8YI.BF0001N5 *
+3           * Description:                                                             *
+4           *                                                                          *
+5           * Metadata Server: svdwh002                                                *
+6           * Port:            8565                                                    *
+7           * Location:        /Shared Data/SAS Warehouse/02 Jobs/PROGRAMS/ADHOC       *
+8           *                                                                          *
+9           * Server:          SASEDW                                A57ZX8YI.AS000002 *
+10          *                                                                          *
+11          * Generated on:    Wednesday, August 5, 2020 4:48:34 PM SGT                *
+12          * Generated by:    sasdemo_edw                                             *
+13          * Version:         SAS Data Integration Studio 4.904                       *
+14          ****************************************************************************/
+15         
+16         /* Generate the process id for job  */
+17         %put Process ID: &SYSJOBID;
+Process ID: 3356910
+18         
+19         /* General macro variables  */
+4                                                          The SAS System                            06:19 Monday, December 14, 2026
+
+20         %let jobID = %quote(A57ZX8YI.BF0001N5);
+21         %let etls_jobName = %nrquote(ADHOC_SAS2);
+22         %let etls_userID = %nrquote(sasdemo_edw);
+23         
+24         /* Setup to capture return codes  */
+25         %global job_rc trans_rc sqlrc;
+26         %let sysrc = 0;
+27         %let job_rc = 0;
+28         %let trans_rc = 0;
+29         %let sqlrc = 0;
+30         %global etls_stepStartTime;
+31         /* initialize syserr to 0 */
+32         data _null_; run;
+
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+33         
+34         %macro rcSet(error);
+35            %if (&error gt &trans_rc) %then
+36               %let trans_rc = &error;
+37            %if (&error gt &job_rc) %then
+38               %let job_rc = &error;
+39         %mend rcSet;
+40         
+41         %macro rcSetDS(error);
+42            if &error gt input(symget('trans_rc'),12.) then
+43               call symput('trans_rc',trim(left(put(&error,12.))));
+44            if &error gt input(symget('job_rc'),12.) then
+45               call symput('job_rc',trim(left(put(&error,12.))));
+46         %mend rcSetDS;
 47         
-48         ;*';*";*/;quit;run;
-49         ODS _ALL_ CLOSE;
-50         
-51         
-52         QUIT; RUN;
-53         
+48         /* Create metadata macro variables */
+49         %let IOMServer      = %nrquote(SASEDW);
+50         %let metaPort       = %nrquote(8565);
+51         %let metaServer     = %nrquote(svdwh002);
+52         
+53         /* Setup for capturing job status  */
+54         %let etls_startTime = %sysfunc(datetime(),datetime.);
+55         %let etls_recordsBefore = 0;
+56         %let etls_recordsAfter = 0;
+57         %let etls_lib = 0;
+58         %let etls_table = 0;
+59         
+60         %global etls_debug;
+61         %macro etls_setDebug;
+62            %if %str(&etls_debug) ne 0 %then
+63               OPTIONS MPRINT%str(;);
+64         %mend;
+65         %etls_setDebug;
+66         
+67         /*==========================================================================*
+68          * Step:            ADHOC_SAS2                            A57ZX8YI.BI000PZW *
+69          * Transform:       User Written                                            *
+70          * Description:                                                             *
+71          *                                                                          *
+5                                                          The SAS System                            06:19 Monday, December 14, 2026
+
+72          * Target Table:    User Written - work.W11INNQ           A57ZX8YI.BK000AAU *
+73          *                                                                          *
+74          * User Written:    SourceCode                                              *
+75          *==========================================================================*/
+76         
+77         %let transformID = %quote(A57ZX8YI.BI000PZW);
+78         %let trans_rc = 0;
+79         %let etls_stepStartTime = %sysfunc(datetime(), datetime20.);
+80         
+81         %let _INPUT_count = 0;
+82         %let _OUTPUT_count = 1;
+83         %let _OUTPUT = work.W11INNQ;
+84         %let _OUTPUT_connect = ;
+85         %let _OUTPUT_engine = ;
+86         %let _OUTPUT_memtype = DATA;
+87         %let _OUTPUT_options = %nrquote();
+88         %let _OUTPUT_alter = %nrquote();
+89         %let _OUTPUT_path = %nrquote(/User Written_A57ZX8YI.BK000AAU%(WorkTable%));
+90         %let _OUTPUT_type = 1;
+91         %let _OUTPUT_label = %nrquote();
+92         %let _OUTPUT_col_count = 0;
+93         %let _OUTPUT_filetype = WorkTable;
+94         
+95         %let _OUTPUT1 = work.W11INNQ;
+96         %let _OUTPUT1_connect = ;
+97         %let _OUTPUT1_engine = ;
+98         %let _OUTPUT1_memtype = DATA;
+99         %let _OUTPUT1_options = %nrquote();
+100        %let _OUTPUT1_alter = %nrquote();
+101        %let _OUTPUT1_path = %nrquote(/User Written_A57ZX8YI.BK000AAU%(WorkTable%));
+102        %let _OUTPUT1_type = 1;
+103        %let _OUTPUT1_label = %nrquote();
+104        %let _OUTPUT1_col_count = 0;
+105        %let _OUTPUT1_filetype = WorkTable;
+106        
+107        /*---- Start of User Written Code  ----*/
+108        
+109        x 'rm -f /stgsrcsys/host/holding/TRIGGER_SAS2.txt'
+NOTE: A byte-order mark in the file "/stgsrcsys/host/holding/ADHOC_SAS2.sas" (for fileref "#LN00014") indicates that the data is 
+      encoded in "utf-8".  This encoding will be used to process the file.
+109      !                                                   ;
+110        %include '/stgsrcsys/host/holding/ADHOC_SAS2.sas';
+
+NOTE: The infile "cd /sas/python/virt_edw;source bin/activate;python /stgsrcsys/host/holding/pythonpas/woffpibb.py" is:
+      Pipe command="cd /sas/python/virt_edw;source bin/activate;python /stgsrcsys/host/holding/pythonpas/woffpibb.py"
+
+Log: /host_pq/logs/WOFPIBB_20261214_061942_415574.log
+NOTE: 1 record was read from the infile "cd /sas/python/virt_edw;source bin/activate;python 
+      /stgsrcsys/host/holding/pythonpas/woffpibb.py".
+      The minimum record length was 53.
+      The maximum record length was 53.
+ERROR: User asked for termination
+NOTE: The SAS System stopped processing this step because of errors.
+NOTE: DATA statement used (Total process time):
+      real time           7:35:47.75
+      cpu time            0.06 seconds
+      
+ERROR: Errors printed on page 5.
+6                                                          The SAS System                            06:19 Monday, December 14, 2026
+
+
+NOTE: SAS Institute Inc., SAS Campus Drive, Cary, NC USA 27513-2414
+NOTE: The SAS System used:
+      real time           7:35:51.56
+      cpu time            3.59 seconds
+      
+
+
+
+
+
+
+
+
+
+
+
+2026-12-14 13:57:24 START EIIWOF01
+**************************************************************************************
+* Job:      EIIWOF01                                                                 *
+* Location: /sas/python/virt_edw/Data_Warehouse/Tableau/outputs/tmp/wofpibb_1avv37ey *
+*                                                                                    *
+* Modified: Monday, December 14, 2026, 01:57:22 PM                                   *
+**************************************************************************************
+Program start : 2026/12/14 13:57:29
+
+1	"""EIIWOF01 - Copy original PIBB files to WOFF."""
+2	from pathlib import Path
+3	import shutil
+4	SOURCE = Path("/exdwh/host/ln/npl_hp_sasdata/pibb")
+5	WOFF = SOURCE / "woff"
+6	def main():
+7	if __name__ == "__main__":
+8	    main()
+9	    WOFF.mkdir(exist_ok=True)
+10	    for source in SOURCE.iterdir():
+11	        if source.is_file():
+12	            shutil.copy2(source, WOFF / source.name)
+13	            print(f"Copied: {source.name}")
+Copied: icapold0225.sas7bdat
+Copied: aq.sas7bdat
+Copied: icap_staff0725.sas7bdat
+Copied: cap_hphcode.sas7bdat
+Copied: icap_staff0726.sas7bdat
+Copied: icap_staff0120.sas7bdat
+Copied: icap_staff0820.sas7bdat
+Copied: icap_staff0121.sas7bdat
+Copied: icap_staff0821.sas7bdat
+Copied: icap_staff0122.sas7bdat
+Copied: icap_staff0822.sas7bdat
+Copied: icap_staff0123.sas7bdat
+Copied: icap_staff0823.sas7bdat
+Copied: icap_staff0124.sas7bdat
+Copied: icap_staff0824.sas7bdat
+Copied: icap_staff0125.sas7bdat
+Copied: icap_staff0825.sas7bdat
+Copied: icap_staff0126.sas7bdat
+Copied: icap_staff0826.sas7bdat
+Copied: icap_staff0220.sas7bdat
+Copied: icap_staff0920.sas7bdat
+Copied: icap_staff0221.sas7bdat
+Copied: icap_staff0921.sas7bdat
+Copied: icap_staff0222.sas7bdat
+Copied: icap_staff0922.sas7bdat
+Copied: icap_staff0223.sas7bdat
+Copied: icap_staff0923.sas7bdat
+Copied: icap_staff0224.sas7bdat
+Copied: icap_staff0924.sas7bdat
+Copied: icap_staff0225.sas7bdat
+Copied: icap_staff0925.sas7bdat
+Copied: icap_staff0226.sas7bdat
+Copied: icap_staff0926.sas7bdat
+Copied: icap_staff0320.sas7bdat
+Copied: icap_staff1020.sas7bdat
+Copied: icap_staff0321.sas7bdat
+Copied: icap_staff1021.sas7bdat
+Copied: icap_staff0322.sas7bdat
+Copied: icap_staff1022.sas7bdat
+Copied: icap_staff0323.sas7bdat
+Copied: icap_staff1023.sas7bdat
+Copied: icap_staff0324.sas7bdat
+Copied: icap_staff1024.sas7bdat
+Copied: icap_staff0325.sas7bdat
+Copied: icap_staff1025.sas7bdat
+Copied: icap_staff0326.sas7bdat
+Copied: icap_staff1026.sas7bdat
+Copied: icap_staff0420.sas7bdat
+Copied: icap_staff1120.sas7bdat
+Copied: icap_staff0421.sas7bdat
+Copied: icap_staff1121.sas7bdat
+Copied: icap_staff0422.sas7bdat
+Copied: icap_staff1122.sas7bdat
+Copied: icap_staff0423.sas7bdat
+Copied: icap_staff1123.sas7bdat
+Copied: icap_staff0424.sas7bdat
+Copied: icap_staff1124.sas7bdat
+Copied: icap_staff0425.sas7bdat
+Copied: icap_staff1125.sas7bdat
+Copied: icap_staff0426.sas7bdat
+Copied: icap_staff1126.sas7bdat
+Copied: icap_staff0520.sas7bdat
+Copied: icap_staff1220.sas7bdat
+Copied: icap_staff0521.sas7bdat
+Copied: icap_staff1221.sas7bdat
+Copied: icap_staff0522.sas7bdat
+Copied: icap_staff1222.sas7bdat
+Copied: icap_staff0523.sas7bdat
+Copied: icap_staff1223.sas7bdat
+Copied: icap_staff0524.sas7bdat
+Copied: icap_staff1224.sas7bdat
+Copied: icap_staff0525.sas7bdat
+Copied: icap_staff1225.sas7bdat
+Copied: icap_staff0526.sas7bdat
+Copied: icapold0120.sas7bdat
+Copied: icap_staff0620.sas7bdat
+Copied: icapold0121.sas7bdat
+Copied: icap_staff0621.sas7bdat
+Copied: icapold0122.sas7bdat
+Copied: icap_staff0622.sas7bdat
+Copied: icapold0123.sas7bdat
+Copied: icap_staff0623.sas7bdat
+Copied: icapold0124.sas7bdat
+Copied: icap_staff0624.sas7bdat
+Copied: icapold0125.sas7bdat
+Copied: icap_staff0625.sas7bdat
+Copied: icapold0126.sas7bdat
+Copied: icap_staff0626.sas7bdat
+Copied: icapold0220.sas7bdat
+Copied: icap_staff0720.sas7bdat
+Copied: icapold0221.sas7bdat
+Copied: icap_staff0721.sas7bdat
+Copied: icapold0222.sas7bdat
+Copied: icap_staff0722.sas7bdat
+Copied: icapold0223.sas7bdat
+Copied: icap_staff0723.sas7bdat
+Copied: icapold0224.sas7bdat
+Copied: icap_staff0724.sas7bdat
+Copied: icap0825.sas7bdat
+Copied: icap0826.sas7bdat
+Copied: icap0920.sas7bdat
+Copied: icap0921.sas7bdat
+Copied: icap0922.sas7bdat
+Copied: icap0923.sas7bdat
+Copied: icap0924.sas7bdat
+Copied: icap0925.sas7bdat
+Copied: icap0926.sas7bdat
+Copied: icap1.sas7bdat
+Copied: icap1_staff.sas7bdat
+Copied: icap1old.sas7bdat
+Copied: icap1020.sas7bdat
+Copied: icap1021.sas7bdat
+Copied: icap1022.sas7bdat
+Copied: icap1023.sas7bdat
+Copied: icap1024.sas7bdat
+Copied: icap1025.sas7bdat
+Copied: icap1026.sas7bdat
+Copied: icap1120.sas7bdat
+Copied: icap1121.sas7bdat
+Copied: icap1122.sas7bdat
+Copied: icap1123.sas7bdat
+Copied: icap1124.sas7bdat
+Copied: icap1125.sas7bdat
+Copied: icap1126.sas7bdat
+Copied: icap1220.sas7bdat
+Copied: icap1221.sas7bdat
+Copied: icap1222.sas7bdat
+Copied: icap1223.sas7bdat
+Copied: icap1224.sas7bdat
+Copied: icap1225.sas7bdat
+Copied: iis.sas7bdat
+Copied: iis01.sas7bdat
+Copied: iis02.sas7bdat
+Copied: iis03.sas7bdat
+Copied: iis04.sas7bdat
+Copied: iis05.sas7bdat
+Copied: iis06.sas7bdat
+Copied: iis07.sas7bdat
+Copied: iis08.sas7bdat
+Copied: iis09.sas7bdat
+Copied: iis10.sas7bdat
+Copied: iis11.sas7bdat
+Copied: iis12.sas7bdat
+Copied: isumbal.sas7bdat
+Copied: isumbal_staff.sas7bdat
+Copied: isumbalold.sas7bdat
+Copied: list.sas7bdat
+Copied: loan01.sas7bdat
+Copied: loan02.sas7bdat
+Copied: loan03.sas7bdat
+Copied: loan04.sas7bdat
+Copied: loan05.sas7bdat
+Copied: loan06.sas7bdat
+Copied: loan07.sas7bdat
+Copied: loan08.sas7bdat
+Copied: loan09.sas7bdat
+Copied: loan10.sas7bdat
+Copied: loan11.sas7bdat
+Copied: loan12.sas7bdat
+Copied: nplobal.sas7bdat
+Copied: ploan01.sas7bdat
+Copied: ploan02.sas7bdat
+Copied: ploan03.sas7bdat
+Copied: ploan04.sas7bdat
+Copied: ploan05.sas7bdat
+Copied: ploan06.sas7bdat
+Copied: ploan07.sas7bdat
+Copied: ploan08.sas7bdat
+Copied: ploan09.sas7bdat
+Copied: ploan10.sas7bdat
+Copied: ploan11.sas7bdat
+Copied: ploan12.sas7bdat
+Copied: reptdate.sas7bdat
+Copied: sp1.sas7bdat
+Copied: sp1open.sas7bdat
+Copied: sp2.sas7bdat
+Copied: sp2open.sas7bdat
+Copied: sp201.sas7bdat
+Copied: sp202.sas7bdat
+Copied: sp203.sas7bdat
+Copied: sp204.sas7bdat
+Copied: sp205.sas7bdat
+Copied: sp206.sas7bdat
+Copied: sp207.sas7bdat
+Copied: sp208.sas7bdat
+Copied: sp209.sas7bdat
+Copied: sp210.sas7bdat
+Copied: sp211.sas7bdat
+Copied: sp212.sas7bdat
+Copied: waq.sas7bdat
+Copied: wiis.sas7bdat
+Copied: wmis.sas7bdat
+Copied: wofftot.sas7bdat
+Copied: wofftxt.sas7bdat
+Copied: wsp2.sas7bdat
+Copied: icapold0226.sas7bdat
+Copied: icapold0320.sas7bdat
+Copied: icapold0321.sas7bdat
+Copied: icapold0322.sas7bdat
+Copied: icapold0323.sas7bdat
+Copied: icapold0324.sas7bdat
+Copied: icapold0325.sas7bdat
+Copied: icapold0326.sas7bdat
+Copied: icapold0420.sas7bdat
+Copied: icapold0421.sas7bdat
+Copied: icapold0422.sas7bdat
+Copied: icapold0423.sas7bdat
+Copied: icapold0424.sas7bdat
+Copied: icapold0425.sas7bdat
+Copied: icapold0426.sas7bdat
+Copied: icapold0520.sas7bdat
+Copied: icapold0521.sas7bdat
+Copied: icapold0522.sas7bdat
+Copied: icapold0523.sas7bdat
+Copied: icapold0524.sas7bdat
+Copied: icapold0525.sas7bdat
+Copied: icapold0526.sas7bdat
+Copied: icapold0620.sas7bdat
+Copied: icapold0621.sas7bdat
+Copied: icapold0622.sas7bdat
+Copied: icapold0623.sas7bdat
+Copied: icapold0624.sas7bdat
+Copied: icapold0625.sas7bdat
+Copied: icapold0626.sas7bdat
+Copied: icapold0720.sas7bdat
+Copied: icapold0721.sas7bdat
+Copied: icapold0722.sas7bdat
+Copied: icapold0723.sas7bdat
+Copied: icapold0724.sas7bdat
+Copied: icapold0725.sas7bdat
+Copied: icapold0726.sas7bdat
+Copied: icapold0820.sas7bdat
+Copied: icapold0821.sas7bdat
+Copied: icapold0822.sas7bdat
+Copied: icapold0823.sas7bdat
+Copied: icapold0824.sas7bdat
+Copied: icapold0825.sas7bdat
+Copied: icapold0826.sas7bdat
+Copied: icapold0920.sas7bdat
+Copied: icapold0921.sas7bdat
+Copied: icapold0922.sas7bdat
+Copied: icapold0923.sas7bdat
+Copied: icapold0924.sas7bdat
+Copied: icapold0925.sas7bdat
+Copied: icapold0926.sas7bdat
+Copied: icapold1020.sas7bdat
+Copied: icapold1021.sas7bdat
+Copied: icapold1022.sas7bdat
+Copied: icapold1023.sas7bdat
+Copied: icapold1024.sas7bdat
+Copied: icapold1025.sas7bdat
+Copied: icapold1026.sas7bdat
+Copied: icapold1120.sas7bdat
+Copied: icapold1121.sas7bdat
+Copied: icapold1122.sas7bdat
+Copied: icapold1123.sas7bdat
+Copied: icapold1124.sas7bdat
+Copied: icapold1126.sas7bdat
+Copied: icapold1221.sas7bdat
+Copied: icapold1223.sas7bdat
+Copied: icapold1225.sas7bdat
+Copied: icap0121.sas7bdat
+Copied: icap0123.sas7bdat
+Copied: icap0125.sas7bdat
+Copied: icap0220.sas7bdat
+Copied: icap0222.sas7bdat
+Copied: icap0224.sas7bdat
+Copied: icap0226.sas7bdat
+Copied: icap0321.sas7bdat
+Copied: icap0323.sas7bdat
+Copied: icap0325.sas7bdat
+Copied: icap0420.sas7bdat
+Copied: icap0422.sas7bdat
+Copied: icap0424.sas7bdat
+Copied: icap0426.sas7bdat
+Copied: icap0521.sas7bdat
+Copied: icap0523.sas7bdat
+Copied: icap0525.sas7bdat
+Copied: icap0620.sas7bdat
+Copied: icap0622.sas7bdat
+Copied: icap0624.sas7bdat
+Copied: icap0626.sas7bdat
+Copied: icap0721.sas7bdat
+Copied: icap0723.sas7bdat
+Copied: icap0725.sas7bdat
+Copied: icap0820.sas7bdat
+Copied: icap0822.sas7bdat
+Copied: icap0824.sas7bdat
+Copied: icapold1125.sas7bdat
+Copied: icapold1220.sas7bdat
+Copied: icapold1222.sas7bdat
+Copied: icapold1224.sas7bdat
+Copied: icap0120.sas7bdat
+Copied: icap0122.sas7bdat
+Copied: icap0124.sas7bdat
+Copied: icap0126.sas7bdat
+Copied: icap0221.sas7bdat
+Copied: icap0223.sas7bdat
+Copied: icap0225.sas7bdat
+Copied: icap0320.sas7bdat
+Copied: icap0322.sas7bdat
+Copied: icap0324.sas7bdat
+Copied: icap0326.sas7bdat
+Copied: icap0421.sas7bdat
+Copied: icap0423.sas7bdat
+Copied: icap0425.sas7bdat
+Copied: icap0520.sas7bdat
+Copied: icap0522.sas7bdat
+Copied: icap0524.sas7bdat
+Copied: icap0526.sas7bdat
+Copied: icap0621.sas7bdat
+Copied: icap0623.sas7bdat
+Copied: icap0625.sas7bdat
+Copied: icap0720.sas7bdat
+Copied: icap0722.sas7bdat
+Copied: icap0724.sas7bdat
+Copied: icap0726.sas7bdat
+Copied: icap0821.sas7bdat
+Copied: icap0823.sas7bdat
+
+Total time elapsed : 00:01:31
+Memory used: 0.04 MB
+Program end : 2026/12/14 13:59:01
+2026-12-14 13:59:01 DONE EIIWOF01
+2026-12-14 13:59:01 START EIIWOF02
+**************************************************************************************
+* Job:      EIIWOF02                                                                 *
+* Location: /sas/python/virt_edw/Data_Warehouse/Tableau/outputs/tmp/wofpibb_1avv37ey *
+*                                                                                    *
+* Modified: Monday, December 14, 2026, 01:57:22 PM                                   *
+**************************************************************************************
+Program start : 2026/12/14 13:59:05
+
+1	"""EIIWOF02 - Select Islamic write-off accounts; output TXT and SAS7BDAT."""
+2	from decimal import Decimal
+3	from pathlib import Path
+4	import re
+5	from pandas.io.sas.sas7bdat import SAS7BDATReader
+6	import uuid
+7	import saspy
+8	INPUT_FILE = Path("/host_pq/loan/input/WRI2OFF_MIS.txt")
+9	TEXT_FILE = Path("/dwh/ftp/drr/woffhpx.txt")
+10	SAS_FOLDER = Path("/exdwh/host/ln/npl_hp_sasdata/pibb/woff")
+11	SAS_MEMBER = "woffhpx"
+12	SAS_CONFIG = None  # Your configured SASPy profile; None uses the default.
+13	import polars as pl
+14	def select_accounts(source, encoding, parse_number, islamic=True):
+15	def number(field):
+16	def main():
+17	if __name__ == "__main__":
+18	    main()
+19	    accounts = select_accounts(INPUT_FILE, "utf-8", number, islamic=True)
+20	    with Path(source).open(encoding=encoding) as handle:
+21	        lines = [line.rstrip('\r\n') for line in handle]
+22	    frame = pl.DataFrame({'line': lines}, schema={'line': pl.String}).with_row_index('_row')
+23	    short = frame.filter(pl.col('line').str.len_chars() < 239)
+24	    if short.height:
+25	    fields = frame.select(pl.col('line').str.slice(141, 10).alias('ACCTNO'),
+26	                          pl.col('line').str.slice(235, 4).alias('COSTCTR'))
+27	    accounts = [parse_number(v) for v in fields['ACCTNO']]
+28	    value = field.strip()
+29	    if not value or value == "." or (
+30	        len(value) == 2 and value[0] == "."
+31	    return Decimal(value.replace(",", ""))
+32	    costs = [parse_number(v) for v in fields['COSTCTR']]
+33	    frame = pl.DataFrame({'_row': range(len(accounts)),
+34	                          '_cost': pl.Series([None if v is None else float(v) for v in costs], dtype=pl.Float64)})
+35	    selected = (pl.col('_cost').is_between(3000, 3999) | pl.col('_cost').is_in([4043, 4048])).fill_null(False)
+36	    frame = frame.filter(selected if islamic else ~selected)
+37	    selected_accounts = [accounts[i] for i in frame['_row']]
+38	    finite = [v for v in selected_accounts if v is not None and v.is_finite()]
+39	    scale = max((max(0, -v.as_tuple().exponent) for v in finite), default=0)
+40	    digits = max((max(0, v.adjusted() + 1) for v in finite if v), default=1)
+41	    if scale + digits <= 38 and all(v is None or v.is_finite() for v in selected_accounts):
+42	        order = pl.Series('_account', selected_accounts, dtype=pl.Decimal(38, scale))
+43	    frame = frame.with_columns(order)
+44	    return [accounts[i] for i in frame.sort('_account', nulls_last=False, maintain_order=True)['_row']]
+45	    TEXT_FILE.parent.mkdir(parents=True, exist_ok=True)
+46	    temporary = TEXT_FILE.with_suffix(".txt.tmp")
+47	    with temporary.open("w", encoding="utf-8", newline="") as target:
+48	        target.writelines(
+49	            for value in accounts
+50	            (format(value, "f") if value is not None else "") + "\n"
+51	    temporary.replace(TEXT_FILE)
+52	    print(f"TXT created: {TEXT_FILE}")
+TXT created: /dwh/ftp/drr/woffhpx.txt
+53	    count = len(accounts)
+54	    del accounts
+55	    SAS_FOLDER.mkdir(parents=True, exist_ok=True)
+56	    sas = saspy.SASsession(cfgname=SAS_CONFIG) if SAS_CONFIG else saspy.SASsession()
+Using SAS Config named: default
+SAS Connection established. Subprocess id is 4103065
+
+57	    member = '_w' + uuid.uuid4().hex[:20]
+58	    stage = SAS_FOLDER / (member + '.sas7bdat')
+59	    quote = lambda value: "'" + str(value).replace("'", "''") + "'"
+60	    try:
+61	        result = sas.submit(f"""
+62	libname outlib {quote(SAS_FOLDER)};
+63	data outlib.{member};
+64	    infile {quote(TEXT_FILE)} truncover lrecl=32767;
+65	""", results="TEXT")
+66	        if re.search(r"^ERROR(?:\s|:)", result['LOG'], re.MULTILINE) or int(sas.SYSERR()) > 4:
+67	        with SAS7BDATReader(stage) as reader:
+68	            if reader.row_count != count or list(reader.column_names) != ['ACCTNO']:
+69	        stage.replace(SAS_FOLDER / (SAS_MEMBER + '.sas7bdat'))
+70	        stage.unlink(missing_ok=True)
+71	        sas.endsas()
+SAS Connection terminated. Subprocess id was 4103065
+72	    print(f"SAS7BDAT created: {SAS_FOLDER / (SAS_MEMBER + '.sas7bdat')}")
+SAS7BDAT created: /exdwh/host/ln/npl_hp_sasdata/pibb/woff/woffhpx.sas7bdat
+73	    print(f"EIIWOF02 completed. Records: {count}")
+EIIWOF02 completed. Records: 434
+
+Total time elapsed : 00:00:06
+Memory used: 116.33 MB
+Program end : 2026/12/14 13:59:11
+2026-12-14 13:59:12 DONE EIIWOF02
+2026-12-14 13:59:12 START EIIWOF03
+**************************************************************************************
+* Job:      EIIWOF03                                                                 *
+* Location: /sas/python/virt_edw/Data_Warehouse/Tableau/outputs/tmp/wofpibb_1avv37ey *
+*                                                                                    *
+* Modified: Monday, December 14, 2026, 01:57:22 PM                                   *
+**************************************************************************************
+Program start : 2026/12/14 13:59:16
+
+1	INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pibb'
+2	OUTPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pibb/woff'
+3	    'SAP.PBB.NPL.HP.SASDATA': '/exdwh/host/ln/npl_hp_sasdata/pbb',
+4	    'SAP.PIBB.NPL.HP.SASDATA': '/exdwh/host/ln/npl_hp_sasdata/pibb',
+5	SASDATA_PATHS = {
+6	LNNOTE_ROOT = '/sas/ln/dwh/enrichment'
+7	SEED_INPUTS = ['NPLOBAL', 'IIS11', 'SP211', 'WIIS', 'WAQ', 'WSP2']
+8	def job_settings():
+9	import argparse
+10	import logging
+11	from pathlib import Path
+12	import EIFMNP02
+13	from EIFMNP02 import Context
+14	def run(context):
+15	INPUT_DATASETS = [('LOAN', 'LNNOTE'), ('NPL6', 'NPLOBAL'), ('NPL6', 'WIIS'), ('NPL6', 'WAQ'), ('NPL6', 'WSP2')]
+16	INPUT_FILES = []
+17	def initialize(settings=None, run_date=None, context_type=Context):
+18	def main():
+19	if __name__ == '__main__':
+20	    main()
+21	    parser = argparse.ArgumentParser(description='EIIWOF03: initialize inputs and run')
+22	    parser.add_argument('--run-date', help='Scheduled date YYYY-12-27; defaults to configured run_date')
+23	    args = parser.parse_args()
+24	    logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
+25	    context = initialize(run_date=args.run_date)
+26	    from copy import deepcopy
+27	    cfg = job_settings()
+28	        '_job_name': 'EIIWOF03', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
+29	        'lnnote_root': LNNOTE_ROOT,
+30	        'output_format': 'sas7bdat', 'output_suffix': 'x', 'batch_rows': 65536,
+31	        'encoding': 'utf-8', 'output_encoding': 'utf-8', 'sas_encoding': 'infer',
+32	        'run_date': '2026-12-27', 'sas_export': False, 'seed_inputs': list(SEED_INPUTS),
+33	            'NPLA': SASDATA_PATHS['SAP.PIBB.NPL.HP.SASDATA'],
+34	            'PBB': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
+35	            'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
+36	            'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
+37	        'libraries': {
+38	        'reports': '/dwh/ftp/drr',
+39	        'files': {},  # This job reads SAS datasets only.
+40	    return {
+41	    if settings is not None: cfg.update(deepcopy(settings))
+42	    cfg['_job_name'] = 'EIIWOF03'
+43	    cfg['seed_inputs'] = list(SEED_INPUTS)
+44	    context = context_type(cfg, run_date=run_date)
+45	    def local_path(value):
+46	    try:
+47	        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
+48	        path = Path(value)
+49	        return (path if path.is_absolute() else context.base / path).resolve()
+50	        output_root = local_path(context.cfg.get('output_root', '/exdwh/host/ln/npl_hp_sasdata/pibb/woff'))
+51	        context.cfg['input_root'] = str(input_root)
+52	        context.cfg['output_root'] = str(output_root)
+53	        libraries = context.cfg.setdefault('libraries', {})
+54	        libraries['LOAN'] = str(local_path(context.cfg['lnnote_root']))
+55	        libraries['NPL6'] = str(output_root)  # Working x datasets
+56	        context.cfg.setdefault('reports', '/dwh/ftp/drr')
+57	        context.cfg.setdefault('output_format', 'sas7bdat')
+58	        context.cfg.setdefault('output_suffix', 'x')
+59	        context.reporting_date()  # 27 December run; 26 December data.
+60	        context.input_paths = {
+61	            for library, member in INPUT_DATASETS
+62	            f'{library}.{member}': context.input_table(library, member)
+63	        for name in INPUT_FILES:
+64	        return context
+65	    try:
+66	        run(context)
+67	    EIFMNP02.run(context)
+Reading LNNOTE: /sas/ln/dwh/enrichment/enrh_ln_note_d26.sas7bdat
+LNNOTE KEEP: 39 of 499 fields for loan processing
+LNNOTE: 100,000 rows read
+LNNOTE: 200,000 rows read
+LNNOTE: 300,000 rows read
+LNNOTE: 400,000 rows read
+LNNOTE: 500,000 rows read
+LNNOTE: 600,000 rows read
+LNNOTE: 700,000 rows read
+LNNOTE: 800,000 rows read
+LNNOTE: 900,000 rows read
+LNNOTE: 1,000,000 rows read
+LNNOTE: 1,100,000 rows read
+LNNOTE: 1,200,000 rows read
+LNNOTE: 1,300,000 rows read
+LNNOTE: 1,400,000 rows read
+LNNOTE: 1,500,000 rows read
+LNNOTE: 1,600,000 rows read
+LNNOTE: 1,700,000 rows read
+LNNOTE: 1,800,000 rows read
+LNNOTE: 1,900,000 rows read
+LNNOTE: 2,000,000 rows read
+LNNOTE: 2,100,000 rows read
+LNNOTE: 2,200,000 rows read
+LNNOTE: 2,300,000 rows read
+LNNOTE: 2,400,000 rows read
+LNNOTE: 2,500,000 rows read
+LNNOTE: 2,600,000 rows read
+LNNOTE: 2,700,000 rows read
+LNNOTE: 2,800,000 rows read
+LNNOTE: 2,900,000 rows read
+LNNOTE: 3,000,000 rows read
+LNNOTE: 3,100,000 rows read
+LNNOTE: 3,200,000 rows read
+LNNOTE: 3,300,000 rows read
+LNNOTE: 3,400,000 rows read
+LNNOTE: 3,500,000 rows read
+LNNOTE: 3,600,000 rows read
+LNNOTE: 3,700,000 rows read
+LNNOTE: 3,800,000 rows read
+LNNOTE: 3,900,000 rows read
+LNNOTE: 4,000,000 rows read
+LNNOTE: 4,100,000 rows read
+LNNOTE: 4,200,000 rows read
+LNNOTE: 4,300,000 rows read
+LNNOTE: 4,400,000 rows read
+LNNOTE: 4,500,000 rows read
+LNNOTE: 4,600,000 rows read
+LNNOTE: 4,700,000 rows read
+LNNOTE: 4,800,000 rows read
+LNNOTE: 4,900,000 rows read
+LNNOTE: 5,000,000 rows read
+LNNOTE: 5,100,000 rows read
+LNNOTE: 5,200,000 rows read
+LNNOTE: 5,300,000 rows read
+LNNOTE: 5,400,000 rows read
+LNNOTE: 5,500,000 rows read
+LNNOTE: 5,600,000 rows read
+LNNOTE: 5,700,000 rows read
+LNNOTE: 5,800,000 rows read
+LNNOTE: 5,900,000 rows read
+LNNOTE: 6,000,000 rows read
+LNNOTE: 6,100,000 rows read
+LNNOTE: 6,200,000 rows read
+LNNOTE: 6,300,000 rows read
+LNNOTE: 6,400,000 rows read
+LNNOTE: 6,500,000 rows read
+LNNOTE: 6,600,000 rows read
+LNNOTE: 6,700,000 rows read
+LNNOTE: 6,800,000 rows read
+LNNOTE: 6,900,000 rows read
+LNNOTE: 7,000,000 rows read
+LNNOTE: 7,100,000 rows read
+LNNOTE: 7,200,000 rows read
+LNNOTE: 7,300,000 rows read
+LNNOTE: 7,400,000 rows read
+LNNOTE: 7,500,000 rows read
+LNNOTE: 7,600,000 rows read
+LNNOTE: 7,700,000 rows read
+LNNOTE: 7,800,000 rows read
+LNNOTE: 7,900,000 rows read
+LNNOTE: 8,000,000 rows read
+LNNOTE: 8,100,000 rows read
+LNNOTE complete: 8,192,027 rows. Sorting active notes.
+Calculating loans: 1,697,109 active notes
+
+
+
+
+
+
+
+
+
