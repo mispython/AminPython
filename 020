@@ -1,3 +1,13 @@
-%LET date ='11DEC26'D; 
+%macro run_dec26;
 
-%include '/stgsrcsys/host/holding/DM_PL_RECON.sas';
+   %do day = 1 %to 31;
+
+      %let date = "&day.DEC26"D;
+
+      %include '/stgsrcsys/host/holding/DM_PL_RECON.sas';
+
+   %end;
+
+%mend;
+
+%run_dec26;
