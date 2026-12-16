@@ -1,294 +1,936 @@
-#!/usr/bin/env python3
-"""
-Program : DALWPBBD.py
-Function: PBB deposit manipulation extracted from SAP.PBB.MNITB
-          (SAVING and CURRENT accounts) - invoked by weekly BNM
-          reporting jobs (e.g. EIIWREXL) via %INC PGM(DALWPBBD).
+//EIBWEEK1 JOB MISEIS,EIBWEEK1,MSGCLASS=A,CLASS=A,NOTIFY=&SYSUID,
+//         USER=OPCC
+/*JOBPARM S=S1M2
+//*
+//PRINT1    OUTPUT CLASS=X
+//PRINT10   OUTPUT CLASS=R,
+//          NAME='THE MANAGER',
+//          ROOM='26TH FLOOR',
+//          BUILDING='MENARA PBB',
+//          DEPT='FINANCE DIV',
+//          ADDRESS='JALAN AMPANG',
+//          DEST=S1.RMT5
+//*
+//DELETE   EXEC PGM=IEFBR14
+//DD1      DD DISP=(MOD,DELETE,DELETE),
+//            SPACE=(TRK,(1,10)),
+//            DSN=SAP.PBB.FISS.RDAL
+//DD2      DD DISP=(MOD,DELETE,DELETE),
+//            SPACE=(TRK,(1,10)),
+//            DSN=SAP.PBB.NSRS.RDAL
+//*
+//SAS609  EXEC SAS609,REGION=64M,WORK='120000,8000'
+//WALALW    DD DSN=SAP.PBB.FISS.TXT(0),DISP=SHR
+//ALWZ      DD DSN=&&ALW,DISP=(NEW,DELETE,DELETE),
+//             DCB=(RECFM=FS,LRECL=27648,BLKSIZE=27648),
+//             SPACE=(CYL,(1,1),RLSE),UNIT=SYSDA
+//ALW       DD DSN=SAP.PBB.RDAL1(+1),DISP=(NEW,CATLG,DELETE),
+//             DCB=(RECFM=FS,LRECL=27648,BLKSIZE=27648),
+//             SPACE=(CYL,(50,50),RLSE),UNIT=SYSDA
+//RDAL      DD DSN=SAP.PBB.FISS.RDAL,DISP=(NEW,CATLG,DELETE),
+//            DCB=(RECFM=FB,LRECL=80,BLKSIZE=6320),
+//            SPACE=(TRK,(10,5)),UNIT=SYSDA
+//NSRS      DD DSN=SAP.PBB.NSRS.RDAL,DISP=(NEW,CATLG,DELETE),
+//            DCB=(RECFM=FB,LRECL=80,BLKSIZE=6320),
+//            SPACE=(TRK,(10,5)),UNIT=SYSDA
+//LOAN      DD DSN=SAP.PBB.MNILN(0),DISP=SHR
+//NID       DD DSN=SAP.PBB.RNID.SASDATA,DISP=SHR
+//UMA       DD DSN=SAP.PBB.UMA.DAILY(0),DISP=SHR
+//BNMK      DD DSN=SAP.PBB.KAPITI.SASDATA,DISP=SHR
+//DEPOSIT   DD DSN=SAP.PBB.MNITB(0),DISP=SHR
+//FD        DD DSN=SAP.PBB.MNIFD(0),DISP=SHR
+//FORATE    DD DSN=SAP.PBB.FCYCA,DISP=SHR
+//CISDP     DD DSN=SAP.PBB.CISBEXT.DP,DISP=SHR
+//BNMTBL1   DD DSN=SAP.PBB.KAPITI1(0),DISP=SHR
+//BNMTBL3   DD DSN=SAP.PBB.KAPITI3(0),DISP=SHR
+//DCIWH     DD DSN=SAP.PBB.DCIWH,DISP=SHR
+//EQ        DD DSN=SAP.PBB.WEQUT(0),DISP=SHR
+//PGM       DD DSN=SAP.BNM.PROGRAM,DISP=SHR
+//SASLIST   DD SYSOUT=(,),OUTPUT=(*.PRINT1)
+//SYSIN     DD *
 
-Original : DALWPBBD (invoked by job EIBWEEK1-3)
+OPTIONS SORTDEV=3390 YEARCUTOFF=1950 LS=132 PS=60 NOCENTER;
 
-Dependency (format library):
-    %INC PGM(PBBDPFMT);  -> already converted as PBBDPFMT.py
-    from PBBDPFMT import (statecd_format, saprod_format, sadenom_format,
-                           sacustcd_format, caprod_format, cadenom_format,
-                           ddcustcd_format, ACE_PRODUCTS)
+%INC PGM(EIGWRD1W);
 
-============================================================================
-PHYSICAL INPUT DATASETS USED BY THIS PROGRAM  (all .sas7bdat, cached to
-Parquet on first)
-============================================================================
-1. DEPOSIT.SAVING  (SAP.PBB.MNITB savings extract)
-   File     : sa<mmwyy>.sas7bdat  (weekly, e.g. sa07226 - filename
-              convention assumed per project convention; unconfirmed)
-   Path     : INPUT_SAVING_DIR, resolved via input_date.get_latest_file()
-   Used in  : Step 2 - build BNM_SAVG (CUSTCD/STATECD/PRODCD/AMTIND
-              formats applied; filtered OPENIND NOT IN ('B','C','P')
-              AND CURBAL >= 0)
+DATA REPTDATE (KEEP=REPTDATE);
+  REPTDATE=INPUT('08'||PUT(MONTH(TODAY()), Z2.)||
+                 PUT(YEAR(TODAY()), 4.), DDMMYY8.);
+  SELECT(DAY(REPTDATE));
+    WHEN (8)  DO; SDD = 1;  WK = '1'; WK1 = '4'; END;
+    WHEN(15)  DO; SDD = 9;  WK = '2'; WK1 = '1'; END;
+    WHEN(22)  DO; SDD = 16; WK = '3'; WK1 = '2'; END;
+    OTHERWISE DO; SDD = 23; WK = '4'; WK1 = '3'; END;
+  END;
+  MM = MONTH(REPTDATE);
+  IF WK = '1' THEN DO;
+     MM1 = MM - 1;
+     IF MM1 = 0 THEN MM1 = 12;
+  END;
+  ELSE MM1 = MM;
+  SDATE = MDY(MM,SDD,YEAR(REPTDATE));
+  SDESC ='PUBLIC BANK BERHAD';
+  CALL SYMPUT('NOWK',PUT(WK,$1.));
+  CALL SYMPUT('NOWK1',PUT(WK1,$1.));
+  CALL SYMPUT('REPTMON',PUT(MM,Z2.));
+  CALL SYMPUT('REPTMON1',PUT(MM1,Z2.));
+  CALL SYMPUT('REPTYEAR',PUT(REPTDATE,YEAR4.));
+  CALL SYMPUT('REPTYR',PUT(REPTDATE,YEAR2.));
+  CALL SYMPUT('REPTDAY',PUT(DAY(REPTDATE),Z2.));
+  CALL SYMPUT('RDATE',PUT(REPTDATE,DDMMYY8.));
+  CALL SYMPUT('ELDATE',PUT(REPTDATE,Z5.));
+  CALL SYMPUT('TDATE',REPTDATE);
+  CALL SYMPUT('SDATE',PUT(SDATE,DDMMYY8.));
+  CALL SYMPUT('SDESC',PUT(SDESC,$26.));
+RUN;
 
-2. DEPOSIT.CURRENT  (SAP.PBB.MNITB current extract)
-   File     : ca<mmwyy>.sas7bdat  (weekly - filename convention assumed;
-              unconfirmed)
-   Path     : INPUT_CURRENT_DIR, resolved via input_date.get_latest_file()
-   Used in  : Step 3 - build BNM_CURN / BNM_FCY (STATECD/PRODCD/AMTIND/
-              CUSTCD formats + ACE / FCY-range branching)
+LIBNAME BNM "SAP.PBB.D&REPTYEAR" DISP=OLD;
+LIBNAME BNM1 "SAP.PBB.SASDATA" DISP=SHR;
 
-3. CISDP.DEPOSIT  (CIS deposit customer-number extension - fixed
-   filename, no date token)
-   File     : CISDP_deposit.sas7bdat
-   Path     : INPUT_CISDP_DIR
-   Used in  : Step 3 - left join onto BNM_FCY rows (BY ACCTNO, IF A) to
-              attach CUSTNO before appending FCY rows onto BNM_CURN
+DATA _NULL_;
+  SET ALWZ.REPTDATE;
+  CALL SYMPUT('ALW',PUT(REPTDATE, DDMMYY8.));
+RUN;
 
-------------------------------------------------------------------------
-NON-FILE / DERIVED / TEMPORARY OUTPUTS PRODUCED BY THIS PROGRAM
-------------------------------------------------------------------------
-This module is designed to be IMPORTED (module-level execution, mirroring
-SAS %INC PGM(DALWPBBD)) by downstream programs such as EIIWREXL.py. It
-produces the following in-memory/cached artefacts for their consumption -
-none of these are physical mainframe inputs, they are built here:
+DATA _NULL_;
+  SET LOAN.REPTDATE(OBS=1);
+  CALL SYMPUT('LOAN', PUT(REPTDATE, DDMMYY8.));
+RUN;
 
-- BNM_SAVG  (module-level polars DataFrame) : SAP.PBB.MNITB savings, BNM
-  library equivalent of BNM.SAVG&REPTMON&NOWK
-- BNM_CURN  (module-level polars DataFrame) : SAP.PBB.MNITB current +
-  appended FCY rows, equivalent of BNM.CURN&REPTMON&NOWK
-- BNM_DEPT  (module-level polars DataFrame) : branch-level PROC SUMMARY
-  rollup of SAVG + CURN, equivalent of BNM.DEPT&REPTMON&NOWK
-- SAVG<REPTMON><NOWK>.parquet / CURN<REPTMON><NOWK>.parquet /
-  DEPT<REPTMON><NOWK>.parquet, written under OUTPUT_CACHE_DIR - persisted
-  copies of the three DataFrames above so other programs in the same
-  pipeline can read them via read_parquet() without re-running this module.
-"""
+DATA _NULL_;
+  SET DEPOSIT.REPTDATE(OBS=1);
+  CALL SYMPUT('DEPOSIT', PUT(REPTDATE, DDMMYY8.));
+RUN;
 
-import gc
-from pathlib import Path
+DATA _NULL_;
+  SET FD.REPTDATE(OBS=1);
+  CALL SYMPUT('FD', PUT(REPTDATE, DDMMYY8.));
+RUN;
 
-import duckdb
-import polars as pl
+DATA _NULL_;
+  INFILE BNMTBL1 OBS=1;
+  INPUT @1 REPTDATE YYMMDD8.;
+  CALL SYMPUT('KAPITI1', PUT(REPTDATE, DDMMYY8.));
+RUN;
 
-from PBBDPFMT import (
-    statecd_format,
-    saprod_format,
-    sadenom_format,
-    sacustcd_format,
-    caprod_format,
-    cadenom_format,
-    ddcustcd_format,
-    ACE_PRODUCTS,
-)
+DATA _NULL_;
+  INFILE BNMTBL3 OBS=1;
+  INPUT @1 REPTDATE YYMMDD8.;
+  CALL SYMPUT('KAPITI3', PUT(REPTDATE, DDMMYY8.));
+RUN;
 
-# ============================================================================
-# STEP 1: RESOLVE & CACHE INPUT FILES  (see module docstring items 1-3)
-# ============================================================================
-def build_savg_curn_dept(
-    saving_cache: Path,
-    current_cache: Path,
-    cisdp_cache: Path,
-) -> tuple[pl.DataFrame, pl.DataFrame, pl.DataFrame]:
-    """
-    Builds BNM_SAVG / BNM_CURN / BNM_DEPT (equivalent of BNM.SAVG&REPTMON&NOWK,
-    BNM.CURN&REPTMON&NOWK, BNM.DEPT&REPTMON&NOWK) from PRE-CACHED parquet
-    files. DALWPBBD no longer resolves, dates, or converts its own inputs -
-    every physical input path is owned and supplied by the calling job
-    (e.g. EIBDLIQP.py), since this program is shared across several jobs
-    whose input file dates differ.
+%MACRO PROCESS;
+  %IF "&ALW"="&RDATE" AND
+      "&LOAN"="&RDATE" AND
+      "&FD"="&RDATE" AND
+      "&DEPOSIT"="&RDATE" AND
+      "&KAPITI1"="&RDATE" AND
+      "&KAPITI3"="&RDATE" %THEN %DO;
 
-    Returns (BNM_SAVG, BNM_CURN, BNM_DEPT) only. This program has no
-    physical output of its own (BNM is a temporary library in the SAS job);
-    any persistence is the caller's responsibility.
-    """
-    SAVING_SAS_CACHE  = saving_cache
-    CURRENT_SAS_CACHE = current_cache
-    CISDP_SAS_CACHE   = cisdp_cache
-
-    # ========================================================================
-    # STEP 2: BUILD BNM.SAVG&REPTMON&NOWK  (input: item 1 - DEPOSIT.SAVING)
-    # DATA BNM.SAVG&REPTMON&NOWK &SAVG2;
-    #   SET DEPOSIT.SAVING &SAVG1;
-    #   IF OPENIND NOT IN ('B','C','P') AND CURBAL GE 0;
-    #   CUSTCD=PUT(CUSTCODE, SACUSTCD.); STATECD=PUT(BRANCH, STATECD.);
-    #   PRODCD=PUT(PRODUCT, SAPROD.);    AMTIND=PUT(PRODUCT, SADENOM.);
-    # ============================================================================
-    print("\nStep 2: Building BNM_SAVG...")
-
-    con = duckdb.connect(database=":memory:")
-    _savg_raw = con.execute(f"""
-        SELECT
-            CAST(BRANCH   AS INTEGER) AS BRANCH,
-            CAST(PRODUCT  AS INTEGER) AS PRODUCT,
-            CAST(CUSTCODE AS INTEGER) AS CUSTCODE,
-            CAST(NAME     AS VARCHAR) AS NAME,
-            CAST(ACCTNO   AS BIGINT)  AS ACCTNO,
-            CAST(CURBAL   AS DOUBLE)  AS CURBAL,
-            CAST(INTPAYBL AS DOUBLE)  AS INTPAYBL,
-            CAST(COSTCTR  AS VARCHAR) AS COSTCTR,
-            CAST(DNBFISME AS VARCHAR) AS DNBFISME,
-            CAST(CURCODE  AS VARCHAR) AS CURCODE
-        FROM read_parquet('{SAVING_SAS_CACHE.as_posix()}')
-        WHERE OPENIND NOT IN ('B','C','P') AND CURBAL >= 0
-    """).pl()
-    con.close()
-
-    con = duckdb.connect(database=":memory:")
-
-    BNM_SAVG = _savg_raw.with_columns([
-        pl.col("CUSTCODE").map_elements(sacustcd_format, return_dtype=pl.Utf8).alias("CUSTCD"),
-        pl.col("BRANCH").map_elements(statecd_format, return_dtype=pl.Utf8).alias("STATECD"),
-        pl.col("PRODUCT").map_elements(saprod_format, return_dtype=pl.Utf8).alias("PRODCD"),
-        pl.col("PRODUCT").map_elements(sadenom_format, return_dtype=pl.Utf8).alias("AMTIND"),
-    ]).select([
-        "BRANCH", "PRODUCT", "CUSTCD", "STATECD", "PRODCD", "NAME", "ACCTNO",
-        "CURBAL", "INTPAYBL", "AMTIND", "COSTCTR", "DNBFISME", "CURCODE",
-    ])
-
-    del _savg_raw
-    gc.collect()
-    print(f"  BNM_SAVG rows: {len(BNM_SAVG):,}")
-
-
-    # ============================================================================
-    # STEP 3: BUILD BNM.CURN&REPTMON&NOWK / BNM.FCY&REPTMON&NOWK
-    # (inputs: item 2 - DEPOSIT.CURRENT; item 3 - CISDP.DEPOSIT)
-    # ============================================================================
-    print("\nStep 3: Building BNM_CURN / BNM_FCY...")
-
-    con = duckdb.connect(database=":memory:")
-    _curn_raw = con.execute(f"""
-        SELECT
-            CAST(BRANCH     AS INTEGER) AS BRANCH,
-            CAST(PRODUCT    AS INTEGER) AS PRODUCT,
-            CAST(CUSTCODE   AS INTEGER) AS CUSTCODE,
-            CAST(NAME       AS VARCHAR) AS NAME,
-            CAST(ACCTNO     AS BIGINT)  AS ACCTNO,
-            CAST(CURBAL     AS DOUBLE)  AS CURBAL,
-            CAST(INTPAYBL   AS DOUBLE)  AS INTPAYBL,
-            CAST(ODINTACC   AS VARCHAR) AS ODINTACC,
-            CAST(COSTCTR    AS VARCHAR) AS COSTCTR,
-            CAST(SECTOR     AS INTEGER) AS SECTOR,
-            CAST(DNBFISME   AS VARCHAR) AS DNBFISME,
-            CAST(CURCODE    AS VARCHAR) AS CURCODE,
-            CAST(INTRATE    AS DOUBLE)  AS INTRATE,
-            CAST(BILLERIND  AS VARCHAR) AS BILLERIND
-        FROM read_parquet('{CURRENT_SAS_CACHE.as_posix()}')
-        WHERE OPENIND NOT IN ('B','C','P') AND CURBAL >= 0
-    """).pl()
-    con.close()
-
-    _curn_raw = _curn_raw.with_columns([
-        pl.col("BRANCH").map_elements(statecd_format, return_dtype=pl.Utf8).alias("STATECD"),
-        pl.col("PRODUCT").map_elements(caprod_format, return_dtype=pl.Utf8).alias("PRODCD"),
-        pl.col("PRODUCT").map_elements(cadenom_format, return_dtype=pl.Utf8).alias("AMTIND"),
-    ])
-
-    # SELECT(PRODUCT): 104 -> '02', 105 -> '81', OTHERWISE PUT(CUSTCODE, DDCUSTCD.)
-    _curn_raw = _curn_raw.with_columns(
-        pl.when(pl.col("PRODUCT") == 104).then(pl.lit("02"))
-        .when(pl.col("PRODUCT") == 105).then(pl.lit("81"))
-        .otherwise(pl.col("CUSTCODE").map_elements(ddcustcd_format, return_dtype=pl.Utf8))
-        .alias("CUSTCD")
-    )
-
-    is_ace = pl.col("PRODUCT").is_in(list(ACE_PRODUCTS))
-    is_fcy_range = (
-        ((pl.col("PRODUCT") >= 400) & (pl.col("PRODUCT") <= 444))
-        | pl.col("PRODUCT").is_in([450, 451, 452, 453, 454])
-    )
-
-    # ACE branch: INTPAYBL forced to 0; PRODCD/AMTIND recomputed (same formula,
-    # same result as the initial computation above - replicated for fidelity).
-    _ace_rows = _curn_raw.filter(is_ace).with_columns([
-        pl.lit(0.0).alias("INTPAYBL"),
-        pl.col("PRODUCT").map_elements(caprod_format, return_dtype=pl.Utf8).alias("PRODCD"),
-        pl.col("PRODUCT").map_elements(cadenom_format, return_dtype=pl.Utf8).alias("AMTIND"),
-    ])
-
-    # FCY branch: SECTOR reclassification based on CUSTCD residency grouping.
-    _fcy_rows = _curn_raw.filter(~is_ace & is_fcy_range)
-    _is_resident = pl.col("CUSTCD").is_in(["77", "78", "95"])
-    _fcy_rows = _fcy_rows.with_columns(
-        pl.when(_is_resident & pl.col("SECTOR").is_in([4, 5])).then(1)
-        .when(_is_resident & ~pl.col("SECTOR").is_in([1, 2, 3, 4, 5])).then(1)
-        .when(~_is_resident & pl.col("SECTOR").is_in([1, 2, 3])).then(4)
-        .when(~_is_resident & ~pl.col("SECTOR").is_in([1, 2, 3, 4, 5])).then(4)
-        .otherwise(pl.col("SECTOR"))
-        .alias("SECTOR")
-    )
-
-    # Remaining rows: neither ACE nor FCY range -> straight to CURN.
-    _plain_rows = _curn_raw.filter(~is_ace & ~is_fcy_range)
-
-    _curn_out_cols = [
-        "BRANCH", "PRODUCT", "CUSTCD", "STATECD", "PRODCD", "NAME", "ACCTNO",
-        "CURBAL", "INTPAYBL", "AMTIND", "ODINTACC", "COSTCTR", "SECTOR",
-        "DNBFISME", "CURCODE", "INTRATE", "BILLERIND",
-    ]
-
-    BNM_CURN_BASE = pl.concat(
-        [_ace_rows.select(_curn_out_cols), _plain_rows.select(_curn_out_cols)]
-    )
-    BNM_FCY = _fcy_rows.select(_curn_out_cols + ["CUSTCODE"])
-
-    del _curn_raw, _ace_rows, _plain_rows
-    gc.collect()
-
-    # ----------------------------------------------------------------------------
-    # PROC SORT DATA=CISDP.DEPOSIT OUT=CISDP(KEEP=ACCTNO CUSTNO); BY ACCTNO;
-    # MERGE BNM.FCY(IN=A) CISDP; BY ACCTNO; IF A;   -- left join FCY -> CISDP
-    # PROC APPEND FCY(DROP=CUSTNO) BASE=CURN        -- append FCY rows to CURN
-    # ----------------------------------------------------------------------------
-    print("  Joining FCY with CISDP and appending onto CURN...")
-
-    con = duckdb.connect(database=":memory:")
-    cisdp = con.execute(f"""
-        SELECT CAST(ACCTNO AS BIGINT) AS ACCTNO, CAST(CUSTNO AS VARCHAR) AS CUSTNO
-        FROM read_parquet('{CISDP_SAS_CACHE.as_posix()}')
-    """).pl()
-    con.close()
-
-    BNM_FCY = BNM_FCY.join(cisdp, on="ACCTNO", how="left")  # IF A -> keep all FCY rows
-    BNM_FCY_FOR_APPEND = BNM_FCY.select(_curn_out_cols)     # DROP=CUSTNO
-
-    BNM_CURN = pl.concat([BNM_CURN_BASE, BNM_FCY_FOR_APPEND])
-
-    del BNM_CURN_BASE, BNM_FCY_FOR_APPEND, cisdp
-    gc.collect()
-    print(f"  BNM_CURN rows: {len(BNM_CURN):,}  (incl. FCY appended)")
+      /*** REPORT ON DOMESTIC ASSETS AND LIABILITIES ***/
+      %INC PGM(WALWPBBP);
+      PROC DATASETS LIB=WORK KILL NOLIST; RUN;
+  /*  %INC PGM(WISDPBBE);  */
+  /*  PROC DATASETS LIB=WORK KILL NOLIST; RUN; */
+      PROC DATASETS LIB=BNM NOLIST;
+        DELETE ALWGL&REPTMON&NOWK
+               ALWJE&REPTMON&NOWK;
+      RUN;
+      %INC PGM(DALWPBBD);
+      %INC PGM(DALWBP);
+      PROC DATASETS LIB=WORK KILL NOLIST; RUN;
+      PROC DATASETS LIB=BNM NOLIST;
+        DELETE SAVG&REPTMON&NOWK
+               CURN&REPTMON&NOWK
+               DEPT&REPTMON&NOWK;
+      RUN;
+      %INC PGM(FALWPBBD);
+      %INC PGM(FALWPBBP);
+      PROC DATASETS LIB=WORK KILL NOLIST; RUN;
+      PROC DATASETS LIB=BNM NOLIST;
+        DELETE FDWKLY;
+      RUN;
+      PROC COPY IN=BNM1 OUT=BNM;
+        SELECT LOAN&REPTMON&NOWK
+               ULOAN&REPTMON&NOWK;
+      RUN;
+      %INC PGM(LALWPBBP);
+      PROC DATASETS LIB=WORK KILL NOLIST; RUN;
+      PROC DATASETS LIB=BNM NOLIST;
+        DELETE LOAN&REPTMON&NOWK
+               ULOAN&REPTMON&NOWK;
+      RUN;
+      %INC PGM(KALWPBBP);
+      %INC PGM(PBBRDAL1);
+      %INC PGM(PBBELP);
+      %INC PGM(EIGWRDAL);
+      %END;
+  %ELSE %DO;
+        %IF "&ALW" NE "&RDATE" %THEN
+            %PUT THE RDAL1 EXTRACTION IS NOT DATED &RDATE;
+        %IF "&LOAN" NE "&RDATE" %THEN
+            %PUT THE LOAN EXTRACTION IS NOT DATED &RDATE;
+        %IF "&DEPOSIT" NE "&RDATE" %THEN
+            %PUT THE DEPOSIT EXTRACTION IS NOT DATED &RDATE;
+        %IF "&FD" NE "&RDATE" %THEN
+            %PUT THE FD EXTRACTION IS NOT DATED &RDATE;
+        %IF "&KAPITI1" NE "&RDATE" %THEN
+            %PUT THE KAPITI1 EXTRACTION IS NOT DATED &RDATE;
+        %PUT THE JOB IS NOT DONE !!;
+        %DO;
+           DATA A;
+              ABORT 77;
+        %END;
+  %END;
+%MEND;
+%PROCESS;
+//******************************************************************
+//* FTP HOST DATASETS TO DATA REPORT REPOSITORY SYSTEM (DRR)
+//******************************************************************
+//RUNSFTP  EXEC COZBATCH
+//CMD.SYSUT1 DD DISP=SHR,DSN=OPER.PBB.PARMLIB(DRR#SFTP)
+//           DD *
+lzopts servercp=$servercp,notrim,overflow=trunc,mode=text
+lzopts linerule=$lr
+cd "FD-BNM REPORTING/PBB/BNM RPTG"
+PUT //SAP.PBB.FISS.RDAL     "RDAL WEEK1.TXT"
+PUT //SAP.PBB.NSRS.RDAL     "NSRS WEEK1.TXT"
+EOB
+/*
 
 
-    # ============================================================================
-    # STEP 4: BUILD BNM.DEPT&REPTMON&NOWK  (branch-level summary; not a
-    # physical input - built from BNM_SAVG/BNM_CURN produced in Steps 2-3)
-    # PROC DATASETS ... DELETE DEPT&REPTMON&NOWK;   -- fresh rebuild every run
-    # PROC SUMMARY SAVG NWAY CLASS BRANCH STATECD PRODCD CUSTCD AMTIND -> DEPT
-    # PROC SUMMARY CURN NWAY MISSING CLASS BRANCH STATECD PRODCD CUSTCD SECTOR
-    #              AMTIND -> DEPT (FORCE append, differing class columns)
-    # ============================================================================
-    print("\nStep 4: Building BNM_DEPT (branch-level summary)...")
-
-    _dept_savg = (
-        BNM_SAVG.group_by(["BRANCH", "STATECD", "PRODCD", "CUSTCD", "AMTIND"])
-        .agg([pl.col("CURBAL").sum(), pl.col("INTPAYBL").sum()])
-    )
-
-    _dept_curn = (
-        BNM_CURN.group_by(["BRANCH", "STATECD", "PRODCD", "CUSTCD", "SECTOR", "AMTIND"])
-        .agg([pl.col("CURBAL").sum(), pl.col("INTPAYBL").sum()])
-    )
-
-    # PROC APPEND FORCE: differing columns (SECTOR only in CURN summary) are
-    # unioned; SAVG summary rows get SECTOR = null.
-    BNM_DEPT = pl.concat([_dept_savg, _dept_curn], how="diagonal_relaxed")
-
-    del _dept_savg, _dept_curn
-    gc.collect()
-    print(f"  BNM_DEPT rows: {len(BNM_DEPT):,}")
 
 
-    # ============================================================================
-    # STEP 5: WRITE PARQUET CACHE  (temporary artefacts for this program's own
-    # and downstream programs' use - see module docstring "NON-FILE / DERIVED /
-    # TEMPORARY OUTPUTS")
-    # ============================================================================
-    # BNM library is &&TEMP in the SAS job: nothing is persisted here.
-    print("  BNM_SAVG / BNM_CURN / BNM_DEPT built in memory.")
-    print("==================================================")
-    return BNM_SAVG, BNM_CURN, BNM_DEPT
+
+
+
+
+=============================================================================
+
+
+
+
+//EIIBWEEK JOB MISEIS,EIBWEEK1,MSGCLASS=A,CLASS=A,NOTIFY=&SYSUID,
+//         USER=OPCC
+/*JOBPARM S=S1M1
+//*
+//PRINT1    OUTPUT CLASS=X
+//PRINT10   OUTPUT CLASS=R, 
+//          NAME='THE MANAGER',
+//          ROOM='26TH FLOOR',
+//          BUILDING='MENARA PBB',
+//          DEPT='FINANCE DIV',
+//          ADDRESS='JALAN AMPANG',
+//          DEST=S1.RMT5
+//*
+//DELETE   EXEC PGM=IEFBR14
+//DD1      DD DISP=(MOD,DELETE,DELETE),
+//            SPACE=(TRK,(1,10)),
+//            DSN=SAP.PIBB.FISS.RDAL
+//DD2      DD DISP=(MOD,DELETE,DELETE),
+//            SPACE=(TRK,(1,10)),
+//            DSN=SAP.PIBB.ELIAB.TEXT
+//DD3      DD DISP=(MOD,DELETE,DELETE),
+//            SPACE=(TRK,(1,10)),
+//            DSN=SAP.PIBB.NSRS.RDAL
+//*
+//CREATE   EXEC PGM=IEFBR14
+//CRT01    DD DSN=SAP.PIBB.ELIAB.TEXT,
+//             DISP=(NEW,CATLG,DELETE),
+//             DCB=(RECFM=FB,LRECL=134,BLKSIZE=13400),
+//             SPACE=(CYL,(10,20),RLSE),UNIT=SYSDA
+//*
+//SAS609  EXEC SAS609,REGION=8M,WORK='120000,8000'
+//WALALW    DD DSN=SAP.PIBB.FISS.TXT(0),DISP=SHR
+//ALW       DD DSN=SAP.PIBB.RDAL1,DISP=OLD
+//ALWZ      DD DSN=&&RDALZ,DISP=(NEW,DELETE,DELETE),
+//             DCB=(RECFM=FS,LRECL=27648,BLKSIZE=27648),
+//             SPACE=(CYL,(1,1),RLSE),UNIT=SYSDA
+//RDAL      DD DSN=SAP.PIBB.FISS.RDAL,DISP=(NEW,CATLG,DELETE),
+//            DCB=(RECFM=FB,LRECL=80,BLKSIZE=6320),
+//            SPACE=(TRK,(10,5)),UNIT=SYSDA
+//NSRS      DD DSN=SAP.PIBB.NSRS.RDAL,DISP=(NEW,CATLG,DELETE),
+//            DCB=(RECFM=FB,LRECL=80,BLKSIZE=6320),
+//            SPACE=(TRK,(10,5)),UNIT=SYSDA
+//LOAN      DD DSN=SAP.PIBB.MNILN(0),DISP=SHR
+//NID       DD DSN=SAP.PIBB.RNID.SASDATA,DISP=SHR
+//BNMK      DD DSN=SAP.PIBB.KAPITI.SASDATA,DISP=SHR
+//DEPOSIT   DD DSN=SAP.PIBB.MNITB(0),DISP=SHR
+//FD        DD DSN=SAP.PIBB.MNIFD(0),DISP=SHR
+//CISDP     DD DSN=SAP.PBB.CISBEXT.DP,DISP=SHR
+//BNMTBL1   DD DSN=SAP.PIBB.KAPITI1(0),DISP=SHR
+//BNMTBL3   DD DSN=SAP.PIBB.KAPITI3(0),DISP=SHR
+//UMA       DD DSN=SAP.PIBB.UMA.DAILY(0),DISP=SHR
+//PGM       DD DSN=SAP.BNM.PROGRAM,DISP=SHR
+//ELIAB     DD DSN=SAP.PIBB.ELIAB.TEXT,DISP=MOD
+//SFTP01    DD DSN=&&FTPPUT,DISP=(NEW,PASS),
+//             SPACE=(TRK,(1)),UNIT=SYSDA,RECFM=FB,LRECL=80
+//SASLIST   DD SYSOUT=(,),OUTPUT=(*.PRINT1)
+//SYSIN     DD *
+
+OPTIONS SORTDEV=3390 YEARCUTOFF=1950 LS=132 PS=60 NOCENTER;
+
+%INC PGM(EIGWRD1W);
+
+DATA REPTDATE (KEEP=REPTDATE);
+  SET DEPOSIT.REPTDATE;
+  SELECT(DAY(REPTDATE));
+    WHEN (8)  DO; SDD = 1;  WK = '1'; WK1 = '4'; END;
+    WHEN(15)  DO; SDD = 9;  WK = '2'; WK1 = '1'; END;
+    WHEN(22)  DO; SDD = 16; WK = '3'; WK1 = '2'; END;
+    OTHERWISE DO; SDD = 23; WK = '4'; WK1 = '3'; END;
+  END;
+  MM = MONTH(REPTDATE);
+  IF WK = '1' THEN DO;
+     MM1 = MM - 1;
+     IF MM1 = 0 THEN MM1 = 12;
+  END;
+  ELSE MM1 = MM;
+  SDATE = MDY(MM,SDD,YEAR(REPTDATE));
+  SDESC = 'PUBLIC ISLAMIC BANK BERHAD';
+  CALL SYMPUT('NOWK',PUT(WK,$1.));
+  CALL SYMPUT('NOWK1',PUT(WK1,$1.));
+  CALL SYMPUT('REPTMON',PUT(MM,Z2.));
+  CALL SYMPUT('REPTMON1',PUT(MM1,Z2.));
+  CALL SYMPUT('REPTYEAR',PUT(REPTDATE,YEAR4.));
+  CALL SYMPUT('REPTDAY',PUT(DAY(REPTDATE),Z2.));
+  CALL SYMPUT('RDATE',PUT(REPTDATE,DDMMYY8.));
+  CALL SYMPUT('ELDATE',PUT(REPTDATE,Z5.));
+  CALL SYMPUT('SDATE',PUT(SDATE,DDMMYY8.));
+  CALL SYMPUT('SDESC',PUT(SDESC,$26.));
+RUN;
+
+LIBNAME BNM  "SAP.PIBB.D&REPTYEAR" DISP=OLD;
+LIBNAME BNM1 "SAP.PIBB.SASDATA" DISP=SHR;
+
+DATA _NULL_;
+  SET ALW.REPTDATE(OBS=1);
+  CALL SYMPUT('ALW', PUT(REPTDATE, DDMMYY8.));
+RUN;
+
+DATA _NULL_;
+  SET LOAN.REPTDATE(OBS=1);
+  CALL SYMPUT('LOAN', PUT(REPTDATE, DDMMYY8.));
+RUN;
+
+DATA _NULL_;
+  SET DEPOSIT.REPTDATE(OBS=1);
+  CALL SYMPUT('DEPOSIT', PUT(REPTDATE, DDMMYY8.));
+RUN;
+
+DATA _NULL_;
+  SET FD.REPTDATE(OBS=1);
+  CALL SYMPUT('FD', PUT(REPTDATE, DDMMYY8.));
+RUN;
+
+DATA _NULL_;
+  INFILE BNMTBL1 OBS=1;
+  INPUT @1 REPTDATE YYMMDD8.;
+  CALL SYMPUT('KAPITI1', PUT(REPTDATE, DDMMYY8.));
+RUN;
+
+DATA _NULL_;
+  INFILE BNMTBL3 OBS=1;
+  INPUT @1 REPTDATE YYMMDD8.;
+  CALL SYMPUT('KAPITI3', PUT(REPTDATE, DDMMYY8.));
+RUN;
+
+%MACRO PROCESS;
+  %IF "&ALW"="&RDATE" AND
+      "&LOAN"="&RDATE" AND
+      "&FD"="&RDATE" AND
+      "&DEPOSIT"="&RDATE" AND
+      "&KAPITI1"="&RDATE" AND
+      "&KAPITI3"="&RDATE" %THEN %DO;
+
+      /*** REPORT ON DOMESTIC ASSETS AND LIABILITIES ***/
+      %INC PGM(WALWPBBP);
+      PROC DATASETS LIB=WORK KILL NOLIST; RUN;
+      PROC DATASETS LIB=BNM NOLIST;
+        DELETE ALWGL&REPTMON&NOWK
+               ALWJE&REPTMON&NOWK;
+      RUN;
+      %INC PGM(DALWPBBD);
+      %INC PGM(DALWBP);
+      PROC DATASETS LIB=WORK KILL NOLIST; RUN;
+      PROC DATASETS LIB=BNM NOLIST;
+        DELETE SAVG&REPTMON&NOWK
+               CURN&REPTMON&NOWK
+               DEPT&REPTMON&NOWK;
+      RUN;
+      %INC PGM(FALWPBBD);
+      %INC PGM(FALWPBBP);
+      PROC DATASETS LIB=WORK KILL NOLIST; RUN;
+      PROC DATASETS LIB=BNM NOLIST;
+        DELETE FDWKLY;
+      RUN;
+      PROC COPY IN=BNM1 OUT=BNM;
+        SELECT LOAN&REPTMON&NOWK
+               ULOAN&REPTMON&NOWK;
+      RUN;
+      %INC PGM(LALWPBBP);
+      PROC DATASETS LIB=WORK KILL NOLIST; RUN;
+      PROC DATASETS LIB=BNM NOLIST;
+        DELETE LOAN&REPTMON&NOWK
+               ULOAN&REPTMON&NOWK;
+      RUN;
+      %INC PGM(KALWPIBP);
+      %INC PGM(PBBRDAL1);
+      %INC PGM(PBBELP);
+      %INC PGM(PIBBRELP);
+      %INC PGM(EIIWRDAL);
+      %END;
+  %ELSE %DO;
+        %IF "&ALW" NE "&RDATE" %THEN
+            %PUT THE RDAL1 EXTRACTION IS NOT DATED &RDATE;
+        %IF "&LOAN" NE "&RDATE" %THEN
+            %PUT THE LOAN EXTRACTION IS NOT DATED &RDATE;
+        %IF "&DEPOSIT" NE "&RDATE" %THEN
+            %PUT THE DEPOSIT EXTRACTION IS NOT DATED &RDATE;
+        %IF "&FD" NE "&RDATE" %THEN
+            %PUT THE FD EXTRACTION IS NOT DATED &RDATE;
+        %IF "&KAPITI1" NE "&RDATE" %THEN
+            %PUT THE KAPITI1 EXTRACTION IS NOT DATED &RDATE;
+        %PUT THE JOB IS NOT DONE !!;
+        %DO;
+           DATA A;
+              ABORT 77;
+        %END;
+  %END;
+%MEND;
+%PROCESS;
+DATA _NULL_;
+   FILE SFTP01;
+   PUT @1 "PUT //SAP.PIBB.FISS.RDAL   ""RDAL WEEK&NOWK..TXT"""
+       /  "PUT //SAP.PIBB.NSRS.RDAL   ""NSRS WEEK&NOWK..TXT"""
+       ;
+RUN;
+//******************************************************************
+//* FTP HOST DATASETS TO DATA REPORT REPOSITORY SYSTEM (DRR)
+//******************************************************************
+//RUNSFTP  EXEC COZBATCH
+//CMD.SYSUT1 DD DISP=SHR,DSN=OPER.PBB.PARMLIB(DRR#SFTP)
+//           DD *
+lzopts servercp=$servercp,notrim,overflow=trunc,mode=text
+lzopts linerule=$lr
+cd "FD-BNM REPORTING/PIBB/BNM RPTG"
+//           DD DISP=SHR,DSN=&&FTPPUT
+//           DD *
+EOB
+/*
+
+
+
+
+
+
+
+
+
+
+
+=================================================================================================
+
+
+
+
+
+//EIBWRPT1 JOB SAS,MISEIS,CLASS=A,MSGCLASS=X,NOTIFY=&SYSUID,
+//         USER=OPCC
+/*JOBPARM S=S1M1
+//*
+//* SMR 2006-1684 LS2.
+//*
+//PRINTX   OUTPUT CLASS=A
+//PRINT1   OUTPUT CLASS=R,
+//         NAME='MS KELLY CHOY',
+//         ROOM='26TH FLOOR',
+//         BUILDING='MENARA PBB',
+//         DEPT='FINANCE DIVISION',
+//         ADDRESS=('FINANCIAL ACCOUNTING','MENARA PUBLIC BANK',
+//         '146 JALAN AMPANG','50450 KUALA LUMPUR'),
+//         DEST=S1.RMT5
+//*
+//PRINT2   OUTPUT CLASS=K,
+//         NAME='EN. MOHD FADZLI',
+//         ROOM='13TH FLOOR',
+//         BUILDING='MENARA PUBLIC BANK',
+//         DEPT='ISLAMIC BANKING DIVISION',
+//         ADDRESS=('NO 146 JALAN AMPANG',
+//         '50450, KUALA LUMPUR'),
+//         DEST=LOCAL
+//*
+//DELETE  EXEC PGM=IEFBR14
+//DEL01    DD DSN=SAP.PBB.DIBMIS01.TEXT,
+//            DISP=(MOD,DELETE,DELETE),
+//            SPACE=(CYL,(0))
+//DEL02    DD DSN=SAP.PBB.DIBMIS02.TEXT,
+//            DISP=(MOD,DELETE,DELETE),
+//            SPACE=(CYL,(0))
+//DEL03    DD DSN=SAP.PBB.EIBWIS01.TEXT,
+//            DISP=(MOD,DELETE,DELETE),
+//            SPACE=(CYL,(0))
+//DEL04    DD DSN=SAP.PBB.DIBMISA2.TEXT,
+//            DISP=(MOD,DELETE,DELETE),
+//            SPACE=(CYL,(0))
+//DEL05    DD DSN=SAP.PBB.DIBMISA3.TEXT,
+//            DISP=(MOD,DELETE,DELETE),
+//            SPACE=(CYL,(0))
+//DEL06    DD DSN=SAP.PBB.DIBMISB2.TEXT,
+//            DISP=(MOD,DELETE,DELETE),
+//            SPACE=(CYL,(0))
+//DEL07    DD DSN=SAP.PBB.EIBMISWT.TEXT,
+//            DISP=(MOD,DELETE,DELETE),
+//            SPACE=(CYL,(0))
+//DEL08    DD DSN=SAP.PIBB.DIIMISA2.TEXT,
+//            DISP=(MOD,DELETE,DELETE),
+//            SPACE=(CYL,(0))
+//DEL09    DD DSN=SAP.PIBB.DIIMISA3.TEXT,
+//            DISP=(MOD,DELETE,DELETE),
+//            SPACE=(CYL,(0))
+//DEL10    DD DSN=SAP.PIBB.DIIMISB2.TEXT,
+//            DISP=(MOD,DELETE,DELETE),
+//            SPACE=(CYL,(0))
+//DEL12    DD DSN=SAP.PIBB.DIIMISA5.TEXT,
+//            DISP=(MOD,DELETE,DELETE),
+//            SPACE=(CYL,(0))
+//DEL13    DD DSN=SAP.PIBB.DIIMISA6.TEXT,
+//            DISP=(MOD,DELETE,DELETE),
+//            SPACE=(CYL,(0))
+//DEL14    DD DSN=SAP.PIBB.DIIMISC1.TEXT,
+//            DISP=(MOD,DELETE,DELETE),
+//            SPACE=(CYL,(0))
+//DEL15    DD DSN=SAP.PIBB.DIIMISC2.TEXT,
+//            DISP=(MOD,DELETE,DELETE),
+//            SPACE=(CYL,(0))
+//DEL16    DD DSN=SAP.PIBB.DIIMISC3.TEXT,
+//            DISP=(MOD,DELETE,DELETE),
+//            SPACE=(CYL,(0))
+//DEL17    DD DSN=SAP.PIBB.DIIMISC5.TEXT,
+//            DISP=(MOD,DELETE,DELETE),
+//            SPACE=(CYL,(0))
+//DEL18    DD DSN=SAP.PIBB.DIIMISC6.TEXT,
+//            DISP=(MOD,DELETE,DELETE),
+//            SPACE=(CYL,(0))
+//DEL19    DD DSN=SAP.PIBB.DIIMISC7.TEXT,
+//            DISP=(MOD,DELETE,DELETE),
+//            SPACE=(CYL,(0))
+//DEL20    DD DSN=SAP.PIBB.DIIMIS7Y.TEXT,
+//            DISP=(MOD,DELETE,DELETE),
+//            SPACE=(CYL,(0))
+//DEL21    DD DSN=SAP.PBB.DIBMISM1.TEXT,
+//            DISP=(MOD,DELETE,DELETE),
+//            SPACE=(CYL,(0))
+//*
+//*--------------------------------------------------------------
+//* AL-WADIAH SAVINGS/CURRENT ACCOUNT
+//*--------------------------------------------------------------
+//DIBMIS01 EXEC SAS609
+//DEPOSIT  DD DSN=SAP.PBB.MNITB(0),DISP=SHR
+//MNITB    DD DSN=SAP.PIBB.MNITB(0),DISP=SHR
+//MIS      DD DSN=SAP.PIBB.ISLM.SASDATA,DISP=SHR
+//PGM      DD DSN=SAP.BNM.PROGRAM,DISP=SHR
+//SASLIST  DD DSN=SAP.PBB.DIBMIS01.TEXT,
+//            DISP=(NEW,CATLG,DELETE),
+//            DCB=(RECFM=FB,LRECL=133,BLKSIZE=0),
+//            SPACE=(CYL,(2,1),RLSE),UNIT=SYSDA
+//SYSIN    DD DSN=SAP.BNM.PROGRAM(DIBMIS01),DISP=SHR
+//*--------------------------------------------------------------
+//* ADDITIONAL REPORT FOR MUDHARABAH CURRENT ACCOUNT
+//* ESMR2011-1214
+//* REPORT ID: DIBMISM1
+//*--------------------------------------------------------------
+//DIBMISM1 EXEC SAS609
+//DEPOSIT  DD DSN=SAP.PBB.MNITB(0),DISP=SHR
+//MNITB    DD DSN=SAP.PIBB.MNITB(0),DISP=SHR
+//MIS      DD DSN=SAP.PIBB.ISLM.SASDATA,DISP=SHR
+//PGM      DD DSN=SAP.BNM.PROGRAM,DISP=SHR
+//SASLIST  DD DSN=SAP.PBB.DIBMISM1.TEXT,
+//            DISP=(NEW,CATLG,DELETE),
+//            DCB=(RECFM=FB,LRECL=133,BLKSIZE=0),
+//            SPACE=(CYL,(2,1),RLSE),UNIT=SYSDA
+//SYSIN    DD DSN=SAP.BNM.PROGRAM(DIBMISM1),DISP=SHR
+//*--------------------------------------------------------------
+//* MUDHARABAH ACCOUNT
+//*--------------------------------------------------------------
+//*%OPC SCAN
+//SSS2  SET YEAR=%OYYYY
+//*%OPC BEGIN ACTION=NOSCAN
+//DIBMIS02 EXEC SAS609,YEA1=&YEAR
+//MIS      DD DSN=SAP.PBB.MIS.D&YEA1,DISP=SHR
+//DEPOSIT  DD DSN=SAP.PBB.MNITB(0),DISP=SHR
+//PGM      DD DSN=SAP.BNM.PROGRAM,DISP=SHR
+//SASLIST  DD DSN=SAP.PBB.DIBMIS02.TEXT,
+//            DISP=(NEW,CATLG,DELETE),
+//            DCB=(RECFM=FB,LRECL=133,BLKSIZE=0),
+//            SPACE=(CYL,(2,1),RLSE),UNIT=SYSDA
+//SYSIN    DD DSN=SAP.BNM.PROGRAM(DIBMIS02),DISP=SHR
+//*--------------------------------------------------------------
+//* PROFILE ON MBSA
+//*--------------------------------------------------------------
+//EIBWIS01 EXEC SAS609
+//DEPOSIT  DD DSN=SAP.PIBB.MNITB(0),DISP=SHR
+//PGM      DD DSN=SAP.BNM.PROGRAM,DISP=SHR
+//SASLIST  DD DSN=SAP.PBB.EIBWIS01.TEXT,
+//            DISP=(NEW,CATLG,DELETE),
+//            DCB=(RECFM=FB,LRECL=133,BLKSIZE=0),
+//            SPACE=(CYL,(2,1),RLSE),UNIT=SYSDA
+//SYSIN    DD DSN=SAP.BNM.PROGRAM(EIBWIS01),DISP=SHR
+//*--------------------------------------------------------------
+//* NEW PBB & PFB AL-MUDHARABAH FD ACCOUNT AFTER PRIVATISATION
+//* PERIOD OF 04-SEP-04 TO 15-APR-06
+//*--------------------------------------------------------------
+//DIBMISA2 EXEC SAS609,YEA1=&YEAR
+//MIS      DD DSN=SAP.PBB.MIS.D&YEA1,DISP=SHR
+//DEPOSIT  DD DSN=SAP.PBB.MNITB(0),DISP=SHR
+//PGM      DD DSN=SAP.BNM.PROGRAM,DISP=SHR
+//SASLIST  DD DSN=SAP.PBB.DIBMISA2.TEXT,
+//            DISP=(NEW,CATLG,DELETE),
+//            DCB=(RECFM=FB,LRECL=133,BLKSIZE=0),
+//            SPACE=(CYL,(2,1),RLSE),UNIT=SYSDA
+//SYSIN    DD DSN=SAP.BNM.PROGRAM(DIBMISA2),DISP=SHR
+//*--------------------------------------------------------------
+//* NEW PBB & PFB AL-MUDHARABAH FD ACCOUNT AFTER PRIVATISATION
+//* PERIOD OF 16-APR-06 ONWARDS.
+//*--------------------------------------------------------------
+//DIBMISA3 EXEC SAS609,YEA1=&YEAR
+//MIS      DD DSN=SAP.PBB.MIS.D&YEA1,DISP=OLD
+//DEPOSIT  DD DSN=SAP.PBB.MNITB(0),DISP=SHR
+//PGM      DD DSN=SAP.BNM.PROGRAM,DISP=SHR
+//SASLIST  DD DSN=SAP.PBB.DIBMISA3.TEXT,
+//            DISP=(NEW,CATLG,DELETE),
+//            DCB=(RECFM=FB,LRECL=133,BLKSIZE=0),
+//            SPACE=(CYL,(2,1),RLSE),UNIT=SYSDA
+//SYSIN    DD DSN=SAP.BNM.PROGRAM(DIBMISA3),DISP=SHR
+//*%OPC END ACTION=NOSCAN
+//*--------------------------------------------------------------
+//* PBB OLD AL-MUDHARABAH FD ACCOUNT PRIOR PRIVATISATION
+//* MOVE OUT - 28/7/07
+//*--------------------------------------------------------------
+//*--------------------------------------------------------------
+//* PBB ISLAMIC LOANS PRIOR TO PRIVATISATION
+//*--------------------------------------------------------------
+//EIBMISWT EXEC SAS609
+//CRM      DD DSN=SAP.PBB.CRMCUMLN,DISP=SHR
+//PGM      DD DSN=SAP.BNM.PROGRAM,DISP=SHR
+//LOAN     DD DSN=SAP.PBB.MNILN(0),DISP=SHR
+//SASDATA  DD DSN=SAP.PBB.SASDATA,DISP=SHR
+//NPL      DD DSN=SAP.PBB.NPL.SASDATA,DISP=SHR
+//SASLIST  DD DSN=SAP.PBB.EIBMISWT.TEXT,
+//            DISP=(NEW,CATLG,DELETE),
+//            DCB=(RECFM=FB,LRECL=133,BLKSIZE=0),
+//            SPACE=(CYL,(2,1),RLSE),UNIT=SYSDA
+//SYSIN    DD DSN=SAP.BNM.PROGRAM(EIBMISWT),DISP=SHR
+//*--------------------------------------------------------------
+//* NEW PBB & PFB AL-MUDHARABAH FD ACCOUNT AFTER PRIVATISATION
+//* PERIOD OF BEFORE 04-SEP-04 BY REMAINING MATURITY
+//*--------------------------------------------------------------
+//DIIMISB2 EXEC SAS609
+//MIS      DD DSN=SAP.PBB.MIS.ISLAMIC.FD,DISP=OLD
+//DEPOSIT  DD DSN=SAP.PIBB.MNITB(0),DISP=SHR
+//PGM      DD DSN=SAP.BNM.PROGRAM,DISP=SHR
+//SASLIST  DD DSN=SAP.PIBB.DIIMISB2.TEXT,
+//            DISP=(NEW,CATLG,DELETE),
+//            DCB=(RECFM=FB,LRECL=133,BLKSIZE=0),
+//            SPACE=(CYL,(2,1),RLSE),UNIT=SYSDA
+//SYSIN    DD DSN=SAP.BNM.PROGRAM(DIIMISB2),DISP=SHR
+//*--------------------------------------------------------------
+//* NEW PBB & PFB AL-MUDHARABAH FD ACCOUNT AFTER PRIVATISATION
+//* PERIOD OF 04-SEP-04 UNTIL 15-APR-06 BY REMAINING MATURITY
+//*--------------------------------------------------------------
+//DIIMISA2 EXEC SAS609
+//MIS      DD DSN=SAP.PBB.MIS.ISLAMIC.FD,DISP=OLD
+//DEPOSIT  DD DSN=SAP.PIBB.MNITB(0),DISP=SHR
+//PGM      DD DSN=SAP.BNM.PROGRAM,DISP=SHR
+//SASLIST  DD DSN=SAP.PIBB.DIIMISA2.TEXT,
+//            DISP=(NEW,CATLG,DELETE),
+//            DCB=(RECFM=FB,LRECL=133,BLKSIZE=0),
+//            SPACE=(CYL,(2,1),RLSE),UNIT=SYSDA
+//SYSIN    DD DSN=SAP.BNM.PROGRAM(DIIMISA2),DISP=SHR
+//*--------------------------------------------------------------
+//* NEW PBB & PFB AL-MUDHARABAH FD ACCOUNT AFTER PRIVATISATION
+//* PERIOD OF 16-APR-06 UNTIL 15-SEP-08 BY REMAINING MATURITY
+//*--------------------------------------------------------------
+//DIIMISA3 EXEC SAS609
+//MIS      DD DSN=SAP.PBB.MIS.ISLAMIC.FD,DISP=OLD
+//DEPOSIT  DD DSN=SAP.PIBB.MNITB(0),DISP=SHR
+//PGM      DD DSN=SAP.BNM.PROGRAM,DISP=SHR
+//SASLIST  DD DSN=SAP.PIBB.DIIMISA3.TEXT,
+//            DISP=(NEW,CATLG,DELETE),
+//            DCB=(RECFM=FB,LRECL=133,BLKSIZE=0),
+//            SPACE=(CYL,(2,1),RLSE),UNIT=SYSDA
+//SYSIN    DD DSN=SAP.BNM.PROGRAM(DIIMISA3),DISP=SHR
+//*--------------------------------------------------------------
+//* NEW PBB & PFB AL-MUDHARABAH FD ACCOUNT AFTER PRIVATISATION
+//* PERIOD OF 16-MAR-09 ONWARDS BY REMAINING MATURITY
+//*--------------------------------------------------------------
+//DIIMISA5 EXEC SAS609
+//MIS      DD DSN=SAP.PBB.MIS.ISLAMIC.FD,DISP=OLD
+//DEPOSIT  DD DSN=SAP.PIBB.MNITB(0),DISP=SHR
+//PGM      DD DSN=SAP.BNM.PROGRAM,DISP=SHR
+//SASLIST  DD DSN=SAP.PIBB.DIIMISA5.TEXT,
+//            DISP=(NEW,CATLG,DELETE),
+//            DCB=(RECFM=FB,LRECL=133,BLKSIZE=0),
+//            SPACE=(CYL,(2,1),RLSE),UNIT=SYSDA
+//SYSIN    DD DSN=SAP.BNM.PROGRAM(DIIMISA5),DISP=SHR
+//*--------------------------------------------------------------
+//* NEW PBB & PFB AL-MUDHARABAH FD ACCOUNT AFTER PRIVATISATION
+//* PERIOD OF 16-SEP-08 UNTIL 15-MAR-09 BY REMAINING MATURITY
+//*--------------------------------------------------------------
+//DIIMISA6 EXEC SAS609
+//MIS      DD DSN=SAP.PBB.MIS.ISLAMIC.FD,DISP=OLD
+//DEPOSIT  DD DSN=SAP.PIBB.MNITB(0),DISP=SHR
+//PGM      DD DSN=SAP.BNM.PROGRAM,DISP=SHR
+//SASLIST  DD DSN=SAP.PIBB.DIIMISA6.TEXT,
+//            DISP=(NEW,CATLG,DELETE),
+//            DCB=(RECFM=FB,LRECL=133,BLKSIZE=0),
+//            SPACE=(CYL,(2,1),RLSE),UNIT=SYSDA
+//SYSIN    DD DSN=SAP.BNM.PROGRAM(DIIMISA6),DISP=SHR
+//*--------------------------------------------------------------
+//* NEW PBB & PFB AL-MUDHARABAH FD ACCOUNT AFTER PRIVATISATION
+//* PERIOD OF BEFORE 04-SEP-04 BY LAST MATURITY
+//*--------------------------------------------------------------
+//DIIMISC1 EXEC SAS609
+//MIS      DD DSN=SAP.PBB.MIS.ISLAMIC.FD,DISP=OLD
+//DEPOSIT  DD DSN=SAP.PIBB.MNITB(0),DISP=SHR
+//PGM      DD DSN=SAP.BNM.PROGRAM,DISP=SHR
+//SASLIST  DD DSN=SAP.PIBB.DIIMISC1.TEXT,
+//            DISP=(NEW,CATLG,DELETE),
+//            DCB=(RECFM=FB,LRECL=133,BLKSIZE=0),
+//            SPACE=(CYL,(2,1),RLSE),UNIT=SYSDA
+//SYSIN    DD DSN=SAP.BNM.PROGRAM(DIIMISC1),DISP=SHR
+//*--------------------------------------------------------------
+//* NEW PBB & PFB AL-MUDHARABAH FD ACCOUNT AFTER PRIVATISATION
+//* PERIOD OF 04-SEP-04 UNTIL 15-APR-06 BY LAST MATURITY
+//*--------------------------------------------------------------
+//DIIMISC2 EXEC SAS609
+//MIS      DD DSN=SAP.PBB.MIS.ISLAMIC.FD,DISP=OLD
+//DEPOSIT  DD DSN=SAP.PIBB.MNITB(0),DISP=SHR
+//PGM      DD DSN=SAP.BNM.PROGRAM,DISP=SHR
+//SASLIST  DD DSN=SAP.PIBB.DIIMISC2.TEXT,
+//            DISP=(NEW,CATLG,DELETE),
+//            DCB=(RECFM=FB,LRECL=133,BLKSIZE=0),
+//            SPACE=(CYL,(2,1),RLSE),UNIT=SYSDA
+//SYSIN    DD DSN=SAP.BNM.PROGRAM(DIIMISC2),DISP=SHR
+//*--------------------------------------------------------------
+//* NEW PBB & PFB AL-MUDHARABAH FD ACCOUNT AFTER PRIVATISATION
+//* PERIOD OF 16-APR-06 UNTIL 15-SEP-08 BY LAST MATURITY
+//*--------------------------------------------------------------
+//DIIMISC3 EXEC SAS609
+//MIS      DD DSN=SAP.PBB.MIS.ISLAMIC.FD,DISP=OLD
+//DEPOSIT  DD DSN=SAP.PIBB.MNITB(0),DISP=SHR
+//PGM      DD DSN=SAP.BNM.PROGRAM,DISP=SHR
+//SASLIST  DD DSN=SAP.PIBB.DIIMISC3.TEXT,
+//            DISP=(NEW,CATLG,DELETE),
+//            DCB=(RECFM=FB,LRECL=133,BLKSIZE=0),
+//            SPACE=(CYL,(2,1),RLSE),UNIT=SYSDA
+//SYSIN    DD DSN=SAP.BNM.PROGRAM(DIIMISC3),DISP=SHR
+//*--------------------------------------------------------------
+//* NEW PBB & PFB AL-MUDHARABAH FD ACCOUNT AFTER PRIVATISATION
+//* PERIOD OF 16-MAR-09 UNTIL 18-MAR-10 BY LAST MATURITY
+//*--------------------------------------------------------------
+//DIIMISC5 EXEC SAS609
+//MIS      DD DSN=SAP.PBB.MIS.ISLAMIC.FD,DISP=OLD
+//DEPOSIT  DD DSN=SAP.PIBB.MNITB(0),DISP=SHR
+//PGM      DD DSN=SAP.BNM.PROGRAM,DISP=SHR
+//SASLIST  DD DSN=SAP.PIBB.DIIMISC5.TEXT,
+//            DISP=(NEW,CATLG,DELETE),
+//            DCB=(RECFM=FB,LRECL=133,BLKSIZE=0),
+//            SPACE=(CYL,(2,1),RLSE),UNIT=SYSDA
+//SYSIN    DD DSN=SAP.BNM.PROGRAM(DIIMISC5),DISP=SHR
+//*--------------------------------------------------------------
+//* NEW PBB & PFB AL-MUDHARABAH FD ACCOUNT AFTER PRIVATISATION
+//* PERIOD OF 16-SEP-08 UNTIL 15-MAR-09 BY LAST MATURITY
+//*--------------------------------------------------------------
+//DIIMISC6 EXEC SAS609
+//MIS      DD DSN=SAP.PBB.MIS.ISLAMIC.FD,DISP=OLD
+//DEPOSIT  DD DSN=SAP.PIBB.MNITB(0),DISP=SHR
+//PGM      DD DSN=SAP.BNM.PROGRAM,DISP=SHR
+//SASLIST  DD DSN=SAP.PIBB.DIIMISC6.TEXT,
+//            DISP=(NEW,CATLG,DELETE),
+//            DCB=(RECFM=FB,LRECL=133,BLKSIZE=0),
+//            SPACE=(CYL,(2,1),RLSE),UNIT=SYSDA
+//SYSIN    DD DSN=SAP.BNM.PROGRAM(DIIMISC6),DISP=SHR
+//*--------------------------------------------------------------
+//* NEW PBB & PFB AL-MUDHARABAH FD ACCOUNT AFTER PRIVATISATION
+//* PERIOD OF 19-MAR-10 UNTIL 15-JUN-10 BY LAST MATURITY
+//*--------------------------------------------------------------
+//DIIMISC7 EXEC SAS609
+//MIS      DD DSN=SAP.PBB.MIS.ISLAMIC.FD,DISP=OLD
+//DEPOSIT  DD DSN=SAP.PIBB.MNITB(0),DISP=SHR
+//PGM      DD DSN=SAP.BNM.PROGRAM,DISP=SHR
+//SASLIST  DD DSN=SAP.PIBB.DIIMISC7.TEXT,
+//            DISP=(NEW,CATLG,DELETE),
+//            DCB=(RECFM=FB,LRECL=133,BLKSIZE=0),
+//            SPACE=(CYL,(2,1),RLSE),UNIT=SYSDA
+//SYSIN    DD DSN=SAP.BNM.PROGRAM(DIIMISC7),DISP=SHR
+//*--------------------------------------------------------------
+//* NEW PBB & PFB AL-MUDHARABAH FD ACCOUNT AFTER PRIVATISATION
+//* PERIOD OF 16-JUN-10 ONWARDS
+//*--------------------------------------------------------------
+//DIIMIS7Y EXEC SAS609
+//MIS      DD DSN=SAP.PBB.MIS.ISLAMIC.FD,DISP=OLD
+//DEPOSIT  DD DSN=SAP.PIBB.MNITB(0),DISP=SHR
+//PGM      DD DSN=SAP.BNM.PROGRAM,DISP=SHR
+//SASLIST  DD DSN=SAP.PIBB.DIIMIS7Y.TEXT,
+//            DISP=(NEW,CATLG,DELETE),
+//            DCB=(RECFM=FB,LRECL=133,BLKSIZE=0),
+//            SPACE=(CYL,(2,1),RLSE),UNIT=SYSDA
+//SYSIN    DD DSN=SAP.BNM.PROGRAM(DIIMIS7Y),DISP=SHR
+//*-------------------------------------------------------------------
+//* PRINT HARDCOPIES
+//*-------------------------------------------------------------------
+//PRINT1   EXEC PGM=IEBGENER
+//SYSIN    DD DUMMY
+//SYSPRINT DD SYSOUT=X
+//SYSUT1   DD DISP=SHR,DSN=SAP.PBB.DIBMIS01.TEXT
+//SYSUT2   DD SYSOUT=(,),OUTPUT=(*.PRINTX)
+//SYSPRINT DD SYSOUT=X
+//SORTDIAG DD SYSOUT=X
+//SYSIN   DD DUMMY
+//*-------------------------------------------------------------------
+//PRINT21  EXEC PGM=IEBGENER
+//SYSIN    DD DUMMY
+//SYSPRINT DD SYSOUT=X
+//SYSUT1   DD DISP=SHR,DSN=SAP.PIBB.DIIMISC7.TEXT
+//SYSUT2   DD SYSOUT=(,),OUTPUT=(*.PRINTX)
+//SYSPRINT DD SYSOUT=X
+//SORTDIAG DD SYSOUT=X
+//SYSIN   DD DUMMY
+//*-------------------------------------------------------------------
+//PRINT2   EXEC PGM=IEBGENER
+//SYSIN    DD DUMMY
+//SYSPRINT DD SYSOUT=X
+//SYSUT1   DD DISP=SHR,DSN=SAP.PBB.DIBMIS02.TEXT
+//SYSUT2   DD SYSOUT=(,),OUTPUT=(*.PRINT2)
+//SYSPRINT DD SYSOUT=X
+//SORTDIAG DD SYSOUT=X
+//SYSIN   DD DUMMY
+//*-------------------------------------------------------------------
+//PRINT3   EXEC PGM=IEBGENER
+//SYSIN    DD DUMMY
+//SYSPRINT DD SYSOUT=X
+//SYSUT1   DD DISP=SHR,DSN=SAP.PIBB.DIIMIS7Y.TEXT
+//SYSUT2   DD SYSOUT=(,),OUTPUT=(*.PRINTX)
+//SYSPRINT DD SYSOUT=X
+//SORTDIAG DD SYSOUT=X
+//SYSIN   DD DUMMY
+//*-------------------------------------------------------------------
+//PRINT4   EXEC PGM=IEBGENER
+//SYSIN    DD DUMMY
+//SYSPRINT DD SYSOUT=X
+//SYSUT1   DD DISP=SHR,DSN=SAP.PBB.DIBMISA2.TEXT
+//SYSUT2   DD SYSOUT=(,),OUTPUT=(*.PRINTX)
+//SYSPRINT DD SYSOUT=X
+//SORTDIAG DD SYSOUT=X
+//SYSIN   DD DUMMY
+//*-------------------------------------------------------------------
+//PRINT5   EXEC PGM=IEBGENER
+//SYSIN    DD DUMMY
+//SYSPRINT DD SYSOUT=X
+//SYSUT1   DD DISP=SHR,DSN=SAP.PBB.DIBMISA3.TEXT
+//SYSUT2   DD SYSOUT=(,),OUTPUT=(*.PRINTX)
+//SYSPRINT DD SYSOUT=X
+//SORTDIAG DD SYSOUT=X
+//SYSIN   DD DUMMY
+//*-------------------------------------------------------------------
+//PRINT7   EXEC PGM=IEBGENER
+//SYSIN    DD DUMMY
+//SYSPRINT DD SYSOUT=X
+//SYSUT1   DD DISP=SHR,DSN=SAP.PBB.EIBMISWT.TEXT
+//SYSUT2   DD SYSOUT=(,),OUTPUT=(*.PRINTX)
+//SYSPRINT DD SYSOUT=X
+//SORTDIAG DD SYSOUT=X
+//SYSIN   DD DUMMY
+//*-------------------------------------------------------------------
+//PRINT8   EXEC PGM=IEBGENER
+//SYSIN    DD DUMMY
+//SYSPRINT DD SYSOUT=X
+//SYSUT1   DD DISP=SHR,DSN=SAP.PIBB.DIIMISB2.TEXT
+//SYSUT2   DD SYSOUT=(,),OUTPUT=(*.PRINTX)
+//SYSPRINT DD SYSOUT=X
+//SORTDIAG DD SYSOUT=X
+//SYSIN   DD DUMMY
+//*-------------------------------------------------------------------
+//PRINT9   EXEC PGM=IEBGENER
+//SYSIN    DD DUMMY
+//SYSPRINT DD SYSOUT=X
+//SYSUT1   DD DISP=SHR,DSN=SAP.PIBB.DIIMISA2.TEXT
+//SYSUT2   DD SYSOUT=(,),OUTPUT=(*.PRINTX)
+//SYSPRINT DD SYSOUT=X
+//SORTDIAG DD SYSOUT=X
+//SYSIN   DD DUMMY
+//*-------------------------------------------------------------------
+//PRINT10  EXEC PGM=IEBGENER
+//SYSIN    DD DUMMY
+//SYSPRINT DD SYSOUT=X
+//SYSUT1   DD DISP=SHR,DSN=SAP.PIBB.DIIMISA3.TEXT
+//SYSUT2   DD SYSOUT=(,),OUTPUT=(*.PRINTX)
+//SYSPRINT DD SYSOUT=X
+//SORTDIAG DD SYSOUT=X
+//SYSIN   DD DUMMY
+//*-------------------------------------------------------------------
+//PRINT12  EXEC PGM=IEBGENER
+//SYSIN    DD DUMMY
+//SYSPRINT DD SYSOUT=X
+//SYSUT1   DD DISP=SHR,DSN=SAP.PIBB.DIIMISA5.TEXT
+//SYSUT2   DD SYSOUT=(,),OUTPUT=(*.PRINTX)
+//SYSPRINT DD SYSOUT=X
+//SORTDIAG DD SYSOUT=X
+//SYSIN   DD DUMMY
+//*-------------------------------------------------------------------
+//PRINT13  EXEC PGM=IEBGENER
+//SYSIN    DD DUMMY
+//SYSPRINT DD SYSOUT=X
+//SYSUT1   DD DISP=SHR,DSN=SAP.PIBB.DIIMISA6.TEXT
+//SYSUT2   DD SYSOUT=(,),OUTPUT=(*.PRINTX)
+//SYSPRINT DD SYSOUT=X
+//SORTDIAG DD SYSOUT=X
+//SYSIN   DD DUMMY
+//*-------------------------------------------------------------------
+//PRINT14  EXEC PGM=IEBGENER
+//SYSIN    DD DUMMY
+//SYSPRINT DD SYSOUT=X
+//SYSUT1   DD DISP=SHR,DSN=SAP.PIBB.DIIMISC1.TEXT
+//SYSUT2   DD SYSOUT=(,),OUTPUT=(*.PRINTX)
+//SYSPRINT DD SYSOUT=X
+//SORTDIAG DD SYSOUT=X
+//SYSIN   DD DUMMY
+//*-------------------------------------------------------------------
+//PRINT15  EXEC PGM=IEBGENER
+//SYSIN    DD DUMMY
+//SYSPRINT DD SYSOUT=X
+//SYSUT1   DD DISP=SHR,DSN=SAP.PIBB.DIIMISC2.TEXT
+//SYSUT2   DD SYSOUT=(,),OUTPUT=(*.PRINTX)
+//SYSPRINT DD SYSOUT=X
+//SORTDIAG DD SYSOUT=X
+//SYSIN   DD DUMMY
+//*-------------------------------------------------------------------
+//PRINT16  EXEC PGM=IEBGENER
+//SYSIN    DD DUMMY
+//SYSPRINT DD SYSOUT=X
+//SYSUT1   DD DISP=SHR,DSN=SAP.PIBB.DIIMISC3.TEXT
+//SYSUT2   DD SYSOUT=(,),OUTPUT=(*.PRINTX)
+//SYSPRINT DD SYSOUT=X
+//SORTDIAG DD SYSOUT=X
+//SYSIN   DD DUMMY
+//*-------------------------------------------------------------------
+//PRINT17  EXEC PGM=IEBGENER
+//SYSIN    DD DUMMY
+//SYSPRINT DD SYSOUT=X
+//SYSUT1   DD DISP=SHR,DSN=SAP.PIBB.DIIMISC5.TEXT
+//SYSUT2   DD SYSOUT=(,),OUTPUT=(*.PRINTX)
+//SYSPRINT DD SYSOUT=X
+//SORTDIAG DD SYSOUT=X
+//SYSIN   DD DUMMY
+//*-------------------------------------------------------------------
+//PRINT18  EXEC PGM=IEBGENER
+//SYSIN    DD DUMMY
+//SYSPRINT DD SYSOUT=X
+//SYSUT1   DD DISP=SHR,DSN=SAP.PIBB.DIIMISC6.TEXT
+//SYSUT2   DD SYSOUT=(,),OUTPUT=(*.PRINTX)
+//SYSPRINT DD SYSOUT=X
+//SORTDIAG DD SYSOUT=X
+//SYSIN   DD DUMMY
+
+
