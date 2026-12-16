@@ -790,3 +790,53 @@ Program start : 2026/12/17 00:41:33
 288	    return {k: row.get(k) for k in columns.split()}
 289	    if ROW_LIMIT:
 290	        all_notes = c.read('LOAN','LNNOTE')
+291	    notes = sorted_rows([r for r in all_notes if num(r.get('LOANTYPE')) in types],('ACCTNO','NOTENO'),True)
+292	    loan = []
+293	    for r,flags in merge([npl,notes],('ACCTNO','NOTENO')):
+294	        if flags[0]:
+295	            r['POSTAMT'] = sas_sum(r.get('FEETOTAL'),r.get('NFEEAMT5'))
+296	    valid = [n for v in values if (n := num(v)) is not None]
+297	    return sum(valid, Decimal(0)) if valid else None
+298	            post = r['POSTAMT']
+299	            r['OTHERAMT'] = sas_sum(r.get('FEEAMT3'),None if post is None else -post)
+300	            fee = num(r.get('FEEAMTA'))
+301	            r['OIFEEAMT'] = sas_sum(r.get('FEETOT2'),None if fee is None else -fee,r.get('FEEAMT5'))
+302	            reserve = num(r.get('ECSRRSRV'))
+303	            r['ECSRRSRV'] = max(reserve or Decimal(0),Decimal(0))
+304	            mature = num(r.get('MATUREDT'))
+305	            if mature is not None:
+306	            loan.append(keep(r,'ACCTNO NOTENO FEEAMT3 FEEAMT4 CURBAL MATDATE LOANTYPE INTAMT POSTNTRN ECSRRSRV MATUREDT INTEARN4 POSTAMT OIFEEAMT OTHERAMT DAYS CUSTCODE BALANCE'))
+307	                raw = f'{int(mature):011d}'[:8]
+308	                try:
+309	                    mdate = date(int(raw[4:8]),int(raw[:2]),int(raw[2:4]))
+310	                except ValueError:
+311	                    r['MATDATE'],r['MATUREDT'] = None,None
+312	    member=f'LOAN{previous_month:02d}4'
+313	    previous = sample('SASLN',member,'ACCTNO NOTENO CURBAL') if ROW_LIMIT else c.read('SASLN',member)
+314	    previous = [keep(r,'ACCTNO NOTENO CURBAL') for r in previous]
+315	    prev = []
+316	    for r,flags in merge([previous,npl],('ACCTNO','NOTENO')):
+317	        if flags[1]:
+318	            r['PREVBAL'] = r.get('CURBAL')
+319	            prev.append(keep(r,'ACCTNO NOTENO PREVBAL'))
+320	    combined = []
+321	    for r,_ in merge([prev,loan,npl]):
+322	        r['PAYMENT'] = subtract(r.get('CURBAL'),r.get('PREVBAL'))
+323	    a, b = num(a), num(b)
+324	    return None if a is None or b is None else a - b
+325	        r['TOTIIS'] = rnd(sas_add(r.get('IIS'),r.get('OIFEEAMT')))
+326	    a, b = num(a), num(b)
+327	    return None if a is None or b is None else a + b
+328	        r['TOTAL'] = rnd(sas_add(r['TOTIIS'],r.get('SP')))
+329	        combined.append(r)
+330	    guarantees = _latest_notes(all_notes, zero_is_missing=True)
+331	    if not rows:
+332	    frame = _key_frame(rows, ('ACCTNO', 'NOTENO'))
+333	    if zero_is_missing:
+334	        frame = frame.with_columns(pl.when(pl.col('_k1') == 0).then(None).otherwise(pl.col('_k1')).alias('_k1'))
+335	    frame = frame.sort(['_k0', '_k1'], descending=[False, True],
+336	                       nulls_last=[False, zero_is_missing], maintain_order=True)
+337	    return [rows[i] for i in frame['_row']]
+338	    guarantees = sorted_rows(guarantees,unique=True)
+339	    guarantees = [keep(r,'ACCTNO NOTENO GUAREND') for r in guarantees]
+340	    rows = [r for r,flags in merge([combined,guarantees]) if flags[0]]
