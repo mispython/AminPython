@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # WOFPIBB - Full PIBB annual write-off from EIIWOF02 through EIIWOF14.
 # Keep PBBELF.py beside this file. No HD or SFTP steps.
-# Read initial datasets directly from the PIBB root. Job 14 publishes separate x tables in pythonpas/final.
+# EIIWOF00 prepares Parquet inputs automatically. Job 14 publishes separate x tables in pythonpas/final.
 import argparse
-from datetime import datetime
+from datetime import date, datetime
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -19,13 +20,100 @@ JOBS = tuple(f'EIIWOF{i:02}' for i in range(2, 15))
 
 NOTE_ROOT=Path('/stgsrcsys/host/holding/pythonpas/temp')
 
-def run(folder, log, dry_run, start=DEFAULT_START, stop=14, row_limit=DEFAULT_LIMIT):
-    if dry_run or not any(start<=job<=stop for job in (3,7,12)):
-        return run_jobs(folder,log,dry_run,start,stop,row_limit,None)
-    NOTE_ROOT.mkdir(parents=True,exist_ok=True)
-    return run_jobs(folder,log,dry_run,start,stop,row_limit,str(NOTE_ROOT))
+DATA_DATE = date(2026, 12, 26)
+BANK = Path('/exdwh/host/ln/npl_hp_sasdata/pibb')
+SAS_INPUTS = {k: BANK / (k+'.sas7bdat') for k in
+           'nplobal wiis waq wsp2 iis aq sp2 wofftot iis11 sp211'.split()}
+SAS_INPUTS['loan114'] = Path('/dwh/ln_ln/ln11426.sas7bdat')
+SAS_INPUTS['lnnote'] = Path(f'/sas/ln/dwh/enrichment/enrh_ln_note_d{DATA_DATE:%d}.sas7bdat')
+BATCH = 200000
+OUTPUT_COLUMNS = ['LOANTYPE', 'NTBRCH', 'ACCTNO', 'NOTENO', 'NAME', 'BORSTAT', 'LOANSTAT', 'NETPROC', 'ORGBAL', 'CURBAL', 'NOTETERM', 'ISSDTE', 'BLDATE', 'BILPAY', 'INTRATE', 'APPVALUE', 'MARKETVL', 'DAYS', 'TERMCHG', 'IISP', 'OIP', 'SPP1', 'SPP2', 'CURBALP', 'NETBALP', 'USER5', 'FEEAMT', 'FEEAMT3', 'FEEAMT4', 'EXIST', 'FEEYTD', 'FEEPDYTD', 'UHCP', 'CENSUS7', 'VINNO', 'FEETOT2', 'FEEAMT8', 'PENDBRH', 'COSTCTR', 'EARNTERM', 'FEEAMTA', 'FEEAMT5', 'OLDNOTEDAYARR', 'ACCRUAL']
+NOTE_KEEP = set(OUTPUT_COLUMNS) | set('REVERSED PAIDIND ISSUEDT CENSUS BILTOT INTAMT INTEARN2'.split())
+EXTRACT_FIELDS = set('ACCTNO NOTENO LOANTYPE FEETOTAL NFEEAMT5 FEEAMT3 FEEAMT4 CURBAL MATDATE INTAMT POSTNTRN ECSRRSRV MATUREDT INTEARN4 DAYS CUSTCODE BALANCE GUAREND FEEAMTA FEETOT2 FEEAMT5'.split())
 
-def run_jobs(folder,log,dry_run,start,stop,row_limit,cache_dir):
+
+def progress(report, fmt, *args):
+    report(fmt % args)
+
+def signature(path):
+    stat = path.stat()
+    return f'{path.resolve()}:{stat.st_size}:{stat.st_mtime_ns}:{stat.st_ino}'
+
+
+def convert(name, path, stamp, report):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    import pyreadstat as rs
+    import polars as pl
+    dest = NOTE_ROOT / f'{name}_{DATA_DATE:%Y%m}.parquet'
+    tags = {b'source': stamp.encode(), b'data_date': str(DATA_DATE).encode(),
+            b'member': name.encode(), b'version': b'1'}
+    if dest.exists():
+        old = pq.read_metadata(dest)
+        if all((old.metadata or {}).get(k) == v for k,v in tags.items()):
+            progress(report, 'Reuse %s (%d rows)', dest, old.num_rows)
+            return
+    opts = dict(disable_datetime_conversion=True, user_missing=True)
+    _, m = rs.read_sas7bdat(str(path), metadataonly=True, **opts)
+    cols = [k for k in m.column_names if name != 'lnnote' or k.upper() in NOTE_KEEP | EXTRACT_FIELDS]
+    if name == 'lnnote' and len({k.upper() for k in cols} & NOTE_KEEP) != 39:
+        raise ValueError('Expected 39 MNP fields in LNNOTE. Check source layout.')
+    info = {k.upper(): ['Char' if m.readstat_variable_types[k]=='string' else 'Num',
+                        m.variable_storage_width[k], m.original_variable_types.get(k),
+                        m.column_names_to_labels.get(k)] for k in m.column_names}
+    tags[b'sas_schema'] = json.dumps(info).encode()
+    schema = pa.schema([(k.upper(), pa.string() if info[k.upper()][0]=='Char' else pa.float64())
+                        for k in cols], metadata=tags)
+    with tempfile.NamedTemporaryFile(dir=NOTE_ROOT, suffix='.partial', delete=False) as f:
+        stage = Path(f.name)
+    total = 0
+    try:
+        with pq.ParquetWriter(stage, schema, compression='zstd') as writer:
+            while True:
+                df, meta = rs.read_sas7bdat(str(path), usecols=cols, row_offset=total,
+                                           row_limit=BATCH, **opts)
+                if not len(df): break
+                if any((meta.missing_user_values or {}).values()):
+                    raise ValueError(f'{name}: special SAS missing values require review')
+                df.columns = schema.names
+                table = pa.Table.from_pandas(df, schema=schema, preserve_index=False)
+                del df
+                frame = pl.from_arrow(table).with_columns(pl.col(pl.String).str.strip_chars_end())
+                writer.write_table(frame.to_arrow().cast(schema), row_group_size=100000)
+                total += frame.height
+                progress(report, '%s %d rows', name, total)
+                if frame.height < BATCH or total == m.number_rows: break
+                del frame, table
+        if signature(path) != stamp or pq.read_metadata(stage).num_rows != total or (
+                m.number_rows is not None and m.number_rows >= 0 and total != m.number_rows):
+            raise ValueError(f'{name}: source changed or row counts differ')
+        stage.replace(dest)
+    finally:
+        stage.unlink(missing_ok=True)
+
+
+
+def prepare_inputs(report):
+    NOTE_ROOT.mkdir(parents=True, exist_ok=True)
+    ready = NOTE_ROOT / f'inputs_{DATA_DATE:%Y%m}.ready'
+    ready.unlink(missing_ok=True)
+    paths = {}
+    for key, path in SAS_INPUTS.items():
+        if not path.is_file():
+            matches = [p for p in path.parent.iterdir() if p.name.lower()==path.name.lower()]
+            if len(matches)!=1: raise FileNotFoundError(path)
+            path = matches[0]
+        paths[key] = path
+    stamps = {k:signature(p) for k,p in paths.items()}
+    for key, path in paths.items():
+        progress(report, 'START %s', path)
+        convert(key, path, stamps[key], report)
+    if any(signature(p)!=stamps[k] for k,p in paths.items()):
+        raise RuntimeError('Source changed during conversion. Rerun WOFPIBB_PARQUET.')
+    ready.write_text(str(DATA_DATE))
+    progress(report, 'DONE %d inputs', len(paths))
+
+def run(folder, log, dry_run, start=DEFAULT_START, stop=14, row_limit=DEFAULT_LIMIT):
     jobs = JOBS[start-2:stop-1]
     def report(message):
         line = f'{datetime.now():%Y-%m-%d %H:%M:%S} {message}'
@@ -33,7 +121,6 @@ def run_jobs(folder,log,dry_run,start,stop,row_limit,cache_dir):
         print(line, file=log, flush=True)
 
     env = dict(os.environ, WOFPIBB_ROW_LIMIT=str(row_limit or 0))
-    if cache_dir:env["WOFPIBB_NOTE_DIR"]=cache_dir
     if row_limit:
         subdir = 'test_20k' if row_limit == 20000 else 'test_1m'
         report(f'TEST ONLY: first {row_limit:,} rows per input. Outputs under /stgsrcsys/host/holding/pythonpas/woff/{subdir}/')
@@ -52,9 +139,24 @@ def run_jobs(folder,log,dry_run,start,stop,row_limit,cache_dir):
         path.write_text(source, encoding='utf-8')
     if dry_run:
         report('DRY RUN: checked programs and PBBELF. No business data accessed.')
-        report(' -> '.join(jobs))
+        report('EIIWOF00 -> ' + ' -> '.join(jobs))
         return 0
 
+    import pyarrow.parquet as pq
+    report('START EIIWOF00')
+    prepare_inputs(report)
+    stamp = str(DATA_DATE)
+    month = stamp[:7].replace('-', '')
+    ready = NOTE_ROOT / f'inputs_{month}.ready'
+    if not ready.is_file() or ready.read_text().strip()!=stamp:
+        raise RuntimeError('EIIWOF00 incomplete')
+    for member in SAS_INPUTS:
+        file = NOTE_ROOT / f'{member}_{month}.parquet'
+        meta = pq.read_schema(file).metadata or {}
+        if meta.get(b'data_date')!=stamp.encode() or meta.get(b'member')!=member.encode() or b'sas_schema' not in meta:
+            raise ValueError(f'Wrong Parquet input: {file}')
+    env['WOFPIBB_NOTE_DIR'] = str(NOTE_ROOT)
+    report(f'DONE EIIWOF00 - checked 12 Parquet inputs for {stamp}')
     check = 'import polars, pyarrow, saspy; from pandas.io.sas.sas7bdat import SAS7BDATReader'
     if start <= 12 and stop >= 3:
         check += '; import pyreadstat'
@@ -87,7 +189,7 @@ def main():
         args.start = DEFAULT_START
     if args.start > args.stop:
         parser.error('--stop must be at least --start')
-    path = LOG_DIR / f'WOFPIBB_{datetime.now():%Y%m%d_%H%M%S_%f}.log'
+    path = LOG_DIR / f'WOFPIBB_PARQUET_{datetime.now():%Y%m%d_%H%M%S_%f}.log'
     print(f'Log: {path}', flush=True)
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     with path.open('x', encoding='utf-8') as log:
@@ -371,21 +473,14 @@ def output_schema(context, name, columns):
     cache = getattr(context, '_metadata_cache', None)
     if cache is None:
         cache = context._metadata_cache = {}
-    def metadata(path):
-        path = Path(path)
-        if path not in cache:
-            with context._sas_reader(path) as reader:
-                cache[path] = {
-                    str(col.name).upper(): ('Char' if col.ctype == b's' else 'Num', col.length)
-                    for col in reader.columns
-                }
-        return cache[path]
-    bank = Path(context.cfg['input_root'])
     def source(member):
-        matches = [p for p in bank.glob('*.sas7bdat') if p.stem.upper() == member]
-        if len(matches) != 1:
-            raise FileNotFoundError(f'Expected one {member}.sas7bdat in {bank}')
-        return metadata(matches[0])
+        import json
+        import pyarrow.parquet as pq
+        path = snapshot(context, member)
+        if path not in cache:
+            info = json.loads(pq.read_schema(path).metadata[b'sas_schema'])
+            cache[path] = {k:tuple(v[:2]) for k,v in info.items()}
+        return cache[path]
     key = name.upper()
     if key == 'HPWOFF':
         schema = {k: ('Char' if k == 'WOFFDT' else 'Num', 8)
@@ -397,9 +492,7 @@ def output_schema(context, name, columns):
     else:
         base = key
         if key in ('LOAN12', 'PLOAN12', 'WIIS', 'WAQ', 'WSP2'):
-            day = (context.run_date - timedelta(days=1)).strftime('%d')
-            note = Path(context.cfg.get('lnnote_root', '/sas/ln/dwh/enrichment')) / f'enrh_ln_note_d{day}.sas7bdat'
-            schema = dict(metadata(note))
+            schema = dict(source('LNNOTE'))
             if key in ('LOAN12', 'PLOAN12'):
                 opening = source('NPLOBAL')
                 for field in 'ACCTNO NOTENO NTBRCH NAME LOANTYPE LOANSTAT IISP OIP SPP1 SPP2 CURBALP NETBALP EXIST UHCP'.split():
@@ -516,24 +609,10 @@ class Context:
     def record_output(self, name):
         self._written_outputs.add(name.upper())
 
-    def original_table(self, lib, name):
-        directory = self.path('libraries', lib)
-        matches = [p for p in directory.iterdir() if p.is_file() and p.name.lower() == (name + '.sas7bdat').lower()]
-        if len(matches) != 1:
-            raise FileNotFoundError(f'Expected exactly one original {name}.sas7bdat in {directory}')
-        return matches[0]
-
     def input_table(self, lib, name):
-        if lib not in ('NPL', 'NPL6'):
-            return self.original_table(lib, name)
-        if name.upper() in self.cfg.get('seed_inputs', []) and name.upper() not in self._written_outputs:
-            # Read initial datasets from the bank root, never stale working copies.
-            directory = Path(self.cfg['input_root'])
-            extension = self.cfg.get('seed_extension', '.sas7bdat')
-            matches = [p for p in directory.iterdir() if p.is_file() and p.name.lower() == (name + extension).lower()]
-            if len(matches) != 1:
-                raise FileNotFoundError(f'Expected one {name}{extension} in {directory}')
-            return matches[0]
+        if lib not in ('NPL','NPL6') or (
+                name.upper() in self.cfg.get('seed_inputs', []) and name.upper() not in self._written_outputs):
+            return snapshot(self, name)
         path = self.table(lib, name)
         if not path.is_file():
             raise FileNotFoundError(f'Required prior-job output missing: {path}')
@@ -721,21 +800,14 @@ def output_schema(context, name, columns):
     cache = getattr(context, '_metadata_cache', None)
     if cache is None:
         cache = context._metadata_cache = {}
-    def metadata(path):
-        path = Path(path)
-        if path not in cache:
-            with context._sas_reader(path) as reader:
-                cache[path] = {
-                    str(col.name).upper(): ('Char' if col.ctype == b's' else 'Num', col.length)
-                    for col in reader.columns
-                }
-        return cache[path]
-    bank = Path(context.cfg['input_root'])
     def source(member):
-        matches = [p for p in bank.glob('*.sas7bdat') if p.stem.upper() == member]
-        if len(matches) != 1:
-            raise FileNotFoundError(f'Expected one {member}.sas7bdat in {bank}')
-        return metadata(matches[0])
+        import json
+        import pyarrow.parquet as pq
+        path = snapshot(context, member)
+        if path not in cache:
+            info = json.loads(pq.read_schema(path).metadata[b'sas_schema'])
+            cache[path] = {k:tuple(v[:2]) for k,v in info.items()}
+        return cache[path]
     key = name.upper()
     if key == 'HPWOFF':
         schema = {k: ('Char' if k == 'WOFFDT' else 'Num', 8)
@@ -747,9 +819,7 @@ def output_schema(context, name, columns):
     else:
         base = key
         if key in ('LOAN12', 'PLOAN12', 'WIIS', 'WAQ', 'WSP2'):
-            day = (context.run_date - timedelta(days=1)).strftime('%d')
-            note = Path(context.cfg['lnnote_root']) / f'enrh_ln_note_d{day}.sas7bdat'
-            schema = dict(metadata(note))
+            schema = dict(source('LNNOTE'))
             if key in ('LOAN12', 'PLOAN12'):
                 opening = source('NPLOBAL')
                 for field in 'ACCTNO NOTENO NTBRCH NAME LOANTYPE LOANSTAT IISP OIP SPP1 SPP2 CURBALP NETBALP EXIST UHCP'.split():
@@ -1294,6 +1364,10 @@ def iis_frame(c, name, fields=None):
     import pyreadstat
     path = c.input_table('NPL', name)
     print(f'Reading {name}', flush=True)
+    if path.suffix == '.parquet':
+        frame = pl.read_parquet(path, columns=fields, n_rows=ROW_LIMIT)
+        c._character_columns.update(k for k,t in frame.schema.items() if t==pl.String)
+        return frame
     encoding = c.cfg.get('sas_encoding','infer')
     opts = dict(encoding=None if encoding == 'infer' else encoding, disable_datetime_conversion=True)
     _, meta = pyreadstat.read_sas7bdat(str(path), metadataonly=True, **opts)
@@ -1345,64 +1419,16 @@ from pathlib import Path
 
 EXTRACT_FIELDS = set('ACCTNO NOTENO LOANTYPE FEETOTAL NFEEAMT5 FEEAMT3 FEEAMT4 CURBAL MATDATE INTAMT POSTNTRN ECSRRSRV MATUREDT INTEARN4 DAYS CUSTCODE BALANCE GUAREND FEEAMTA FEETOT2 FEEAMT5'.split())
 
-def cached_notes(c, folder, required, limit=None, refresh=False):
-    import pyreadstat
-    import pyarrow as pa
-    import pyarrow.parquet as pq
-    from time import monotonic
-    path=Path(c.input_table('LOAN','LNNOTE'))
-    def identity():
-        stat=path.stat()
-        return (str(path.resolve()),stat.st_size,stat.st_mtime_ns,stat.st_ino)
-    original=identity()
-    enc=c.cfg.get('sas_encoding','infer')
-    key=(original,str(c.reporting_date()),limit,enc,sorted(required) if required else 'wide')
-    digest=hashlib.sha256(repr(key).encode()).hexdigest()[:24]
-    folder.mkdir(parents=True,exist_ok=True)
-    scope={20000:'test_20k',1000000:'test_1m'}.get(limit,'full')
-    target=folder/f'lnnote_{scope}_{digest}_{c.reporting_date():%Y%m}.parquet'
-    if target.exists() and not refresh:
-        print(f'LNNOTE reuse {target}',flush=True)
-        return target
-    print(f'LNNOTE build {target}',flush=True)
-    opts=dict(disable_datetime_conversion=True,encoding=None if enc=='infer' else enc)
-    _,meta=pyreadstat.read_sas7bdat(str(path),metadataonly=True,**opts)
-    cols=[k for k in meta.column_names if required is None or k.upper() in required]
-    types={k.upper():pa.string() if meta.readstat_variable_types[k]=='string' else pa.float64() for k in cols}
-    if len(types)!=len(cols) or 'ACCTNO' not in types:raise ValueError('Invalid LNNOTE schema')
-    schema=pa.schema(list(types.items()))
-    total=0
-    size=500000 if len(cols)<100 else 50000
-    with tempfile.NamedTemporaryFile(dir=folder,delete=False,suffix='.partial') as out:
-        stage=Path(out.name)
-    try:
-        with pq.ParquetWriter(stage,schema,compression='zstd') as writer:
-            while limit is None or total<limit:
-                start=monotonic()
-                n=min(size,limit-total) if limit else size
-                df,_=pyreadstat.read_sas7bdat(str(path),usecols=cols,row_offset=total,row_limit=n,**opts)
-                count=len(df)
-                if not count:break
-                df.columns=[k.upper() for k in df.columns]
-                table=pa.Table.from_pandas(df,schema=schema,preserve_index=False)
-                writer.write_table(table,row_group_size=100000)
-                total+=count
-                del table,df
-                print(f'LNNOTE cached {total:,} rows, {len(cols)} fields, batch {monotonic()-start:.2f}s',flush=True)
-                if count<n:break
-        if identity()!=original or pq.read_metadata(stage).num_rows!=total:
-            raise RuntimeError('LNNOTE changed or cache row count mismatch')
-        stage.replace(target)
-    finally:
-        stage.unlink(missing_ok=True)
-    return target
-
 def note_batches(path, fields=None, batch_size=100000):
     import pyarrow.parquet as pq
     with pq.ParquetFile(path) as parquet:
         cols=[k for k in parquet.schema_arrow.names if fields is None or k in fields]
+        offset=0
         for batch in parquet.iter_batches(batch_size=batch_size,columns=cols):
+            if ROW_LIMIT: batch=batch.slice(0,ROW_LIMIT-offset)
+            offset+=len(batch)
             yield pl.from_arrow(batch).with_columns(pl.col(pl.String).str.strip_chars_end())
+            if ROW_LIMIT and offset>=ROW_LIMIT: break
 
 def extract_notes(path,accounts):
     if not accounts:return []
@@ -1417,7 +1443,7 @@ def extract_notes(path,accounts):
     return rows
 
 def note_cache(c):
-    return cached_notes(c,Path(os.environ['WOFPIBB_NOTE_DIR']),NOTE_KEEP|EXTRACT_FIELDS,ROW_LIMIT)
+    return c.input_table('LOAN','LNNOTE')
 '''
 
 _RUN_MODE = r'''
@@ -1426,6 +1452,13 @@ from itertools import islice
 from pathlib import Path
 ROW_LIMIT = int(os.environ.get('WOFPIBB_ROW_LIMIT','0')) or None
 TEST_ROOT = Path('/stgsrcsys/host/holding/pythonpas/woff') / ('test_20k' if ROW_LIMIT == 20000 else 'test_1m')
+
+def snapshot(context, member):
+    from pathlib import Path
+    month = context.reporting_date().strftime('%Y%m')
+    path = Path(os.environ['WOFPIBB_NOTE_DIR']) / f'{member.lower()}_{month}.parquet'
+    if not path.is_file(): raise FileNotFoundError(path)
+    return path
 
 def test_paths(cfg):
     if ROW_LIMIT is None:return
@@ -2149,40 +2182,10 @@ class Context:
     def record_output(self, name):
         self._written_outputs.add(name.upper())
 
-    def original_table(self, lib, name):
-        if lib == 'SASLN' and name.upper() == 'LOAN114':
-            path = Path(self.cfg.get('previous_loan_file', PREVIOUS_LOAN_FILE))
-            path = path if path.is_absolute() else self.base / path
-            if not path.is_file():
-                raise FileNotFoundError(path)
-            return path
-        directory = self.path('libraries', lib)
-        matches = [p for p in directory.iterdir() if p.is_file() and p.name.lower() == (name + '.sas7bdat').lower()]
-        if len(matches) != 1:
-            raise FileNotFoundError(f'Expected exactly one original {name}.sas7bdat in {directory}')
-        return matches[0]
-
     def input_table(self, lib, name):
-        if lib == 'LOAN' and name.upper() == 'LNNOTE':
-            data_date = self.run_date - timedelta(days=1)
-            directory = Path(self.cfg.get('lnnote_root', LNNOTE_ROOT))
-            directory = directory if directory.is_absolute() else self.base / directory
-            # Day-only suffix confirmed by the user; actual snapshot must be supplied.
-            extension = self.cfg.get('lnnote_extension', '.sas7bdat')
-            path = directory / ('enrh_ln_note_d' + data_date.strftime('%d') + extension)
-            if not path.is_file():
-                raise FileNotFoundError(f'Required LNNOTE snapshot for {data_date}: {path}')
-            return path
-        if lib not in ('NPL', 'NPL6'):
-            return self.original_table(lib, name)
-        if name.upper() in self.cfg.get('seed_inputs', []) and name.upper() not in self._written_outputs:
-            # Read initial datasets from the bank root, never stale working copies.
-            directory = Path(self.cfg['input_root'])
-            extension = self.cfg.get('seed_extension', '.sas7bdat')
-            matches = [p for p in directory.iterdir() if p.is_file() and p.name.lower() == (name + extension).lower()]
-            if len(matches) != 1:
-                raise FileNotFoundError(f'Expected one {name}{extension} in {directory}')
-            return matches[0]
+        if lib not in ('NPL','NPL6') or (
+                name.upper() in self.cfg.get('seed_inputs', []) and name.upper() not in self._written_outputs):
+            return snapshot(self, name)
         path = self.table(lib, name)
         if not path.is_file():
             raise FileNotFoundError(f'Required prior-job output missing: {path}')
@@ -2412,32 +2415,17 @@ def run(c):
     print(f'Job 07: {len(accounts):,} selected accounts',flush=True)
     def selected_rows(lib,member,fields):
         path=str(c.input_table(lib,member))
-        opts=dict(disable_datetime_conversion=True)
-        enc=c.cfg.get('sas_encoding','infer')
-        if enc!='infer':opts['encoding']=enc
-        _,meta=pyreadstat.read_sas7bdat(path,metadataonly=True,**opts)
-        selected=[k for k in meta.column_names if k.upper() in fields.split()]
-        print(f'{member}: reading {len(selected)} of {len(meta.column_names)} columns',flush=True)
-        if not accounts:return []
+        if not accounts: return []
         keys=pl.Series('accounts',[k for k in accounts if k is not None],dtype=pl.Float64)
         keep_accounts=pl.col('ACCTNO').is_in(keys.implode()).fill_null(None in accounts)
         rows=[]
         offset=0
-        size=500000
-        while ROW_LIMIT is None or offset<ROW_LIMIT:
-            start=monotonic()
-            limit=min(size,ROW_LIMIT-offset) if ROW_LIMIT else size
-            df,_=pyreadstat.read_sas7bdat(path,usecols=selected,row_offset=offset,row_limit=limit,**opts)
-            count=len(df)
-            if not count:break
-            df.columns=[k.upper() for k in df.columns]
-            frame=pl.from_pandas(df,include_index=False,nan_to_null=True)
-            subset=frame.filter(keep_accounts).with_columns(pl.col(pl.String).str.strip_chars_end())
-            rows.extend(subset.to_dicts())
-            offset+=count
-            print(f'{member}: {offset:,} read, {len(rows):,} kept, batch {monotonic()-start:.1f}s',flush=True)
-            del df,frame,subset
-            if count<limit:break
+        for frame in note_batches(path,set(fields.split()),200000):
+            if ROW_LIMIT: frame=frame.head(ROW_LIMIT-offset)
+            rows.extend(frame.filter(keep_accounts).to_dicts())
+            offset+=frame.height
+            print(f'{member}: {offset:,} read, {len(rows):,} kept',flush=True)
+            if ROW_LIMIT and offset>=ROW_LIMIT: break
         return rows
     all_notes=extract_notes(note_cache(c),accounts)
     notes = sorted_rows([r for r in all_notes if num(r.get('LOANTYPE')) in types],('ACCTNO','NOTENO'),True)
@@ -3738,24 +3726,10 @@ class Context:
     def record_output(self, name):
         self._written_outputs.add(name.upper())
 
-    def original_table(self, lib, name):
-        directory = self.path('libraries', lib)
-        matches = [p for p in directory.iterdir() if p.is_file() and p.name.lower() == (name + '.sas7bdat').lower()]
-        if len(matches) != 1:
-            raise FileNotFoundError(f'Expected exactly one original {name}.sas7bdat in {directory}')
-        return matches[0]
-
     def input_table(self, lib, name):
-        if lib not in ('NPL', 'NPL6'):
-            return self.original_table(lib, name)
-        if name.upper() in self.cfg.get('seed_inputs', []) and name.upper() not in self._written_outputs:
-            # Read initial datasets from the bank root, never stale working copies.
-            directory = Path(self.cfg['input_root'])
-            extension = self.cfg.get('seed_extension', '.sas7bdat')
-            matches = [p for p in directory.iterdir() if p.is_file() and p.name.lower() == (name + extension).lower()]
-            if len(matches) != 1:
-                raise FileNotFoundError(f'Expected one {name}{extension} in {directory}')
-            return matches[0]
+        if lib not in ('NPL','NPL6') or (
+                name.upper() in self.cfg.get('seed_inputs', []) and name.upper() not in self._written_outputs):
+            return snapshot(self, name)
         path = self.table(lib, name)
         if not path.is_file():
             raise FileNotFoundError(f'Required prior-job output missing: {path}')
@@ -4167,34 +4141,10 @@ class Context:
     def record_output(self, name):
         self._written_outputs.add(name.upper())
 
-    def original_table(self, lib, name):
-        directory = self.path('libraries', lib)
-        matches = [p for p in directory.iterdir() if p.is_file() and p.name.lower() == (name + '.sas7bdat').lower()]
-        if len(matches) != 1:
-            raise FileNotFoundError(f'Expected exactly one original {name}.sas7bdat in {directory}')
-        return matches[0]
-
     def input_table(self, lib, name):
-        if lib == 'LOAN' and name.upper() == 'LNNOTE':
-            data_date = self.run_date - timedelta(days=1)
-            directory = Path(self.cfg['lnnote_root'])
-            directory = directory if directory.is_absolute() else self.base / directory
-            # Day-only suffix confirmed by the user; actual snapshot must be supplied.
-            extension = self.cfg.get('lnnote_extension', '.sas7bdat')
-            path = directory / ('enrh_ln_note_d' + data_date.strftime('%d') + extension)
-            if not path.is_file():
-                raise FileNotFoundError(f'Required LNNOTE snapshot for {data_date}: {path}')
-            return path
-        if lib not in ('NPL', 'NPL6'):
-            return self.original_table(lib, name)
-        if name.upper() in self.cfg.get('seed_inputs', []) and name.upper() not in self._written_outputs:
-            # Read initial datasets from the bank root, never stale working copies.
-            directory = Path(self.cfg['input_root'])
-            extension = self.cfg.get('seed_extension', '.sas7bdat')
-            matches = [p for p in directory.iterdir() if p.is_file() and p.name.lower() == (name + extension).lower()]
-            if len(matches) != 1:
-                raise FileNotFoundError(f'Expected one {name}{extension} in {directory}')
-            return matches[0]
+        if lib not in ('NPL','NPL6') or (
+                name.upper() in self.cfg.get('seed_inputs', []) and name.upper() not in self._written_outputs):
+            return snapshot(self, name)
         path = self.table(lib, name)
         if not path.is_file():
             raise FileNotFoundError(f'Required prior-job output missing: {path}')
@@ -4854,24 +4804,10 @@ class Context:
     def record_output(self, name):
         self._written_outputs.add(name.upper())
 
-    def original_table(self, lib, name):
-        directory = self.path('libraries', lib)
-        matches = [p for p in directory.iterdir() if p.is_file() and p.name.lower() == (name + '.sas7bdat').lower()]
-        if len(matches) != 1:
-            raise FileNotFoundError(f'Expected exactly one original {name}.sas7bdat in {directory}')
-        return matches[0]
-
     def input_table(self, lib, name):
-        if lib not in ('NPL', 'NPL6'):
-            return self.original_table(lib, name)
-        if name.upper() in self.cfg.get('seed_inputs', []) and name.upper() not in self._written_outputs:
-            # Read initial datasets from the bank root, never stale working copies.
-            directory = Path(self.cfg['input_root'])
-            extension = self.cfg.get('seed_extension', '.sas7bdat')
-            matches = [p for p in directory.iterdir() if p.is_file() and p.name.lower() == (name + extension).lower()]
-            if len(matches) != 1:
-                raise FileNotFoundError(f'Expected one {name}{extension} in {directory}')
-            return matches[0]
+        if lib not in ('NPL','NPL6') or (
+                name.upper() in self.cfg.get('seed_inputs', []) and name.upper() not in self._written_outputs):
+            return snapshot(self, name)
         path = self.table(lib, name)
         if not path.is_file():
             raise FileNotFoundError(f'Required prior-job output missing: {path}')
