@@ -1,6 +1,7 @@
 """Main CCD job for PBB (EIFFCCD1) and PIBB (EIIFCCD1)."""
 
 import argparse
+import subprocess
 import csv
 import pickle
 import sqlite3
@@ -190,6 +191,83 @@ def run_entity(args, entity, report_date, branches, log):
 
 
 
+CONTROL_FILE = Path("/sasdata/dwh/control/ctl_dwh_sftp_info.sas7bdat")
+DRR_HOST_DESC = "Data Report Repository (DRR)"
+
+
+def connection_details(control_file, host_desc):
+    import pandas as pd
+
+    control = pd.read_sas(control_file, format="sas7bdat", encoding="utf-8")
+    control.columns = control.columns.str.strip().str.upper()
+    fields = ("HOST_IP", "SFTP_ID", "SFTP_PW")
+    missing = sorted({"HOST_DESC", *fields}.difference(control.columns))
+    if missing:
+        raise ValueError(f"Missing SFTP control columns: {', '.join(missing)}")
+
+    descriptions = control["HOST_DESC"].fillna("").str.strip()
+    matches = control.loc[descriptions.eq(host_desc)]
+    if matches.empty and host_desc == DRR_HOST_DESC:
+        matches = control.loc[descriptions.str.contains(host_desc, regex=False)]
+    if len(matches) != 1:
+        raise ValueError(f"Expected one HOST_DESC row for {host_desc!r}; found {len(matches)}")
+    row = matches.iloc[0]
+    details = []
+    for field in fields:
+        if pd.isna(row[field]) or not str(row[field]).strip():
+            raise ValueError(f"SFTP control field {field} is blank for {host_desc!r}")
+        details.append(str(row[field]).rstrip())
+    key = row.get("HOST_KEY")
+    return (*details, None if pd.isna(key) else str(key).strip())
+
+
+def upload_drr(root, report_date, host_key, log):
+    commands = ['cd "HPCC/LOANS IN ARREARS"']
+    for entity, remote in (("pbb", "CCDTEXT1.TXT"), ("pibb", "ICCDTXT1.TXT")):
+        path = (root / entity / f"ccdtxt1_{report_date:%Y%m%d}.txt").absolute()
+        if not path.is_file() or not path.stat().st_size:
+            raise ValueError(f"Missing or empty CCD report: {path}")
+        if any(c in str(path) for c in '"\r\n'):
+            raise ValueError("Invalid PSFTP report path")
+        commands.append(f'put "{path}" "{remote}"')
+
+    host, user, password, key = connection_details(CONTROL_FILE, DRR_HOST_DESC)
+    if any(c in password for c in "\r\n\x00"):
+        raise ValueError("Invalid DRR password format")
+    log("Uploading both CCD text reports to DRR/HPCC/LOANS IN ARREARS")
+    with TemporaryDirectory() as temp:
+        batch = Path(temp) / "ccd.sftp"
+        batch.write_text("\n".join(commands + ["quit", ""]), encoding="utf-8")
+        pw = Path(temp) / "password"
+        pw.write_text(password + "\n", encoding="utf-8")
+        pw.chmod(0o600)
+        cmd = ["psftp", "-batch", "-b", str(batch)]
+        if host_key or key:
+            cmd.extend(["-hostkey", host_key or key])
+        for method, value in (("-pwfile", str(pw)), ("-pw", password)):
+            try:
+                result = subprocess.run([*cmd, method, value, f"{user}@{host}"],
+                                        cwd=temp, capture_output=True, text=True,
+                                        errors="replace", timeout=300)
+            except subprocess.TimeoutExpired:
+                raise OSError("DRR transfer timed out. Check both remote files.") from None
+            except (OSError, ValueError):
+                raise OSError("Cannot launch PSFTP. Check installation and SSH settings.") from None
+            if result.returncode == 0:
+                break
+            diagnostic = (result.stdout + "\n" + result.stderr).lower()
+            if method == "-pwfile" and any(
+                "-pwfile" in line and any(msg in line for msg in
+                    ("unknown option", "unrecognized option", "unrecognised option", "unsupported option"))
+                for line in diagnostic.splitlines()
+            ):
+                log("PSFTP does not support -pwfile. Retrying with legacy option.")
+                continue
+            # Never log command arguments or raw authentication diagnostics.
+            raise OSError(f"DRR upload failed (PSFTP exit {result.returncode}). Check host key, access and both remote files.")
+    log("DRR upload complete: CCDTEXT1.TXT and ICCDTXT1.TXT")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--entity", choices=("pbb", "pibb", "both"), default="both")
@@ -209,8 +287,11 @@ def main():
     row_limit.add_argument("--row-limit", type=int, metavar="ROWS",
                            help="Set a custom test limit per input before filtering")
     parser.add_argument("--scratch", type=Path, help="Existing scratch directory for sort and working files")
-    parser.add_argument("--log-dir", type=Path, default=Path("/stgsrcsys/host/holding/pas"),
+    parser.add_argument("--log-dir", type=Path, default=Path("/host_pq/logs"),
                         help="Directory for a new checkpoint log for each invocation")
+    parser.add_argument("--upload-drr", action="store_true",
+                        help="Send both complete CCD text reports to DRR after generation")
+    parser.add_argument("--host-key", help="Verified PuTTY fingerprint for DRR")
     args = parser.parse_args()
     if "BRANCH :".encode(args.encoding) != b"BRANCH :":
         parser.error("--encoding must be ASCII-compatible")
@@ -234,14 +315,18 @@ def main():
             log(f"START entity={args.entity} run_date={args.run_date} data_date={report_date}")
             if args.row_limit is not None:
                 log(f"TEST row_limit_per_input={args.row_limit} output={args.output}")
-            if args.run_date.day not in {11, 16, 26}:
+            if args.run_date.day not in {11, 16, 21}:
                 message = "CCD jobs run only on the 11th, 16th and 21st"
                 log(f"FAILED {message}")
                 parser.error(message)
             try:
+                if args.upload_drr and (args.row_limit is not None or args.entity != "both"):
+                    raise ValueError("DRR upload requires both banks and a full run without row limits")
                 branches = read_branches(args.branch_file, args.encoding)
                 for entity in ("pbb", "pibb") if args.entity == "both" else (args.entity,):
                     run_entity(args, entity, report_date, branches, log)
+                if args.upload_drr:
+                    upload_drr(args.output, report_date, args.host_key, log)
             except Exception as error:
                 log(f"FAILED {type(error).__name__}: {error}")
                 raise
@@ -253,37 +338,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-
-
-//FTPEICCD JOB (0216,0000,90,OPER),'FTP WAREHOURE',
-//         CLASS=A,REGION=64M,NOTIFY=&SYSUID,
-//         MSGCLASS=X,USER=OPCC
-/*JOBPARM S=S1M2
-//****************************************************************
-//**  FTP CCD NPL TO CCD DEPARTMENT, PUBLIC FINANCE
-//**  THIS JOB WILL RUN AFTER EIFMRPTS & PFBCCD SUCCESFULLY COMPLETED,
-//****************************************************************
-//*RUNSFTP  EXEC COZBATCH
-//*CMD.SYSUT1 DD DISP=SHR,DSN=OPER.PBB.PARMLIB(CSASSFTP)
-//*           DD *
-//*lzopts servercp=$servercp,notrim,overflow=trunc,mode=text
-//*lzopts linerule=$lr
-//*cd TEXTFILE
-//*cd CCD
-//*PUT //SAP.PBB.CCDTXTW CCDTEXT1.TXT
-//*PUT //SAP.PIBB.CCDTXTW ICCDTXT1.TXT
-//*EOB
-//****************************************************************
-//*  FTP HOST DATASETS TO DATA REPORT REPOSITORY SYSTEM (DRR)
-//****************************************************************
-//RUNSFTP  EXEC COZBATCH
-//CMD.SYSUT1 DD DISP=SHR,DSN=OPER.PBB.PARMLIB(DRR#SFTP)
-//           DD *
-lzopts servercp=$servercp,notrim,overflow=trunc,mode=text
-lzopts linerule=$lr
-cd "HPCC/LOANS IN ARREARS"
-PUT //SAP.PBB.CCDTXTW   CCDTEXT1.TXT
-PUT //SAP.PIBB.CCDTXTW  ICCDTXT1.TXT
-EOB
-
