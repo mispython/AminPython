@@ -1,842 +1,289 @@
-2026-12-16 23:53:49 START EIIWOF05
-**************************************************************************************
-* Job:      EIIWOF05                                                                 *
-* Location: /sas/python/virt_edw/Data_Warehouse/Tableau/outputs/tmp/wofpibb_l1l55jj2 *
-*                                                                                    *
-* Modified: Wednesday, December 16, 2026, 11:53:47 PM                                *
-**************************************************************************************
-Program start : 2026/12/16 23:53:54
+"""Main CCD job for PBB (EIFFCCD1) and PIBB (EIIFCCD1)."""
 
-1	import os
-2	from itertools import islice
-3	from pathlib import Path
-4	ROW_LIMIT = 1_000_000 if os.environ.get('WOFPIBB_TEST_1M') == '1' else None
-5	TEST_ROOT = Path('/exdwh/host/ln/npl_hp_sasdata/pibb/woff/test_1m')
-6	def test_paths(cfg):
-7	INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pibb'
-8	OUTPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pibb/woff'
-9	    'SAP.PBB.NPL.HP.SASDATA': '/exdwh/host/ln/npl_hp_sasdata/pbb',
-10	    'SAP.PIBB.NPL.HP.SASDATA': '/exdwh/host/ln/npl_hp_sasdata/pibb',
-11	SASDATA_PATHS = {
-12	SEED_INPUTS = ['NPLOBAL', 'IIS11', 'SP211']
-13	def job_settings():
-14	import argparse
-15	import logging
-16	from pathlib import Path
-17	import EIIMNP06
-18	from EIIMNP06 import Context
-19	def run(context):
-20	INPUT_DATASETS = [('NPL', 'LOAN12'), ('NPL', 'WSP2'), ('NPL', 'IIS12'), ('NPL', 'SP211'), ('NPL', 'PLOAN12')]
-21	INPUT_FILES = []
-22	def initialize(settings=None, run_date=None, context_type=Context):
-23	def main():
-24	if __name__ == '__main__':
-25	    main()
-26	    parser = argparse.ArgumentParser(description='EIIWOF05: initialize inputs and run')
-27	    parser.add_argument('--run-date', help='Scheduled date YYYY-12-27; defaults to configured run_date')
-28	    args = parser.parse_args()
-29	    logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
-30	    context = initialize(run_date=args.run_date)
-31	    from copy import deepcopy
-32	    cfg = job_settings()
-33	        '_job_name': 'EIIWOF05', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
-34	        'output_format': 'sas7bdat', 'output_suffix': 'x', 'batch_rows': 65536,
-35	        'encoding': 'utf-8', 'output_encoding': 'utf-8', 'sas_encoding': 'infer',
-36	        'run_date': '2026-12-27', 'sas_export': False, 'seed_inputs': list(SEED_INPUTS),
-37	            'NPLA': SASDATA_PATHS['SAP.PIBB.NPL.HP.SASDATA'],
-38	            'PBB': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
-39	            'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
-40	            'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
-41	        'libraries': {
-42	        'reports': '/dwh/ftp/drr',
-43	            'WOFF': '/host_pq/loan/input/WRI2OFF_MIS.txt',
-44	            'WOFFC': '/host_pq/loan/input/woff02.txt',
-45	            'PATCH': '/host_pq/loan/input/woff03.txt',
-46	            'WOFFACCT': '/dwh/ftp/drr/HPTXT1x.txt',
-47	            'WOFFACC2': '/dwh/ftp/drr/HPTXT2x.txt',
-48	        'files': {
-49	    return {
-50	    if settings is not None: cfg.update(deepcopy(settings))
-51	    cfg['_job_name'] = 'EIIWOF05'
-52	    cfg['seed_inputs'] = list(SEED_INPUTS)
-53	    test_paths(cfg)
-54	    if ROW_LIMIT is None:return
-55	    context = context_type(cfg, run_date=run_date)
-56	    def local_path(value):
-57	    try:
-58	        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-59	        path = Path(value)
-60	        return (path if path.is_absolute() else context.base / path).resolve()
-61	        output_root = local_path(context.cfg.get('output_root', '/exdwh/host/ln/npl_hp_sasdata/pibb/woff'))
-62	        context.cfg['input_root'] = str(input_root)
-63	        context.cfg['output_root'] = str(output_root)
-64	        libraries = context.cfg.setdefault('libraries', {})
-65	        libraries['NPL'] = str(output_root)  # Working x datasets
-66	        context.cfg.setdefault('reports', '/dwh/ftp/drr')
-67	        context.cfg.setdefault('output_format', 'sas7bdat')
-68	        context.cfg.setdefault('output_suffix', 'x')
-69	        context.reporting_date()  # 27 December run; 26 December data.
-70	        context.input_paths = {
-71	            for library, member in INPUT_DATASETS
-72	            f'{library}.{member}': context.input_table(library, member)
-73	        for name in INPUT_FILES:
-74	        return context
-75	    try:
-76	        run(context)
-77	    EIIMNP06.run(context)
-EIIMNP06 START EIIMNP06 total
-EIIMNP06 START read LOAN12
-Reading LOAN12
-LOAN12: 154,034 rows, 44 columns
-EIIMNP06 DONE read LOAN12 2.850s
-EIIMNP06 START branch lookup
-EIIMNP06 DONE branch lookup 1.221s
-EIIMNP06 START convert selected rows
-EIIMNP06 DONE convert selected rows 347.144s
-EIIMNP06 START read WSP2
-EIIMNP06 DONE read WSP2 27.933s
-EIIMNP06 START calculate / merge stage_1_loanwoff
-Polars merge index 154,988 rows, 154,034 groups 14.396s
-EIIMNP06 DONE calculate / merge stage_1_loanwoff 98.323s
-EIIMNP06 START read IIS12
-Reading IIS12
-IIS12: 139,379 rows, 2 columns
-EIIMNP06 DONE read IIS12 0.265s
-EIIMNP06 START convert selected rows
-EIIMNP06 DONE convert selected rows 19.678s
-EIIMNP06 START merge next 10000
-Polars merge index 293,413 rows, 154,578 groups 29.447s
-EIIMNP06 DONE merge next 10000 37.176s
-EIIMNP06 START calculate / merge stage_2_loanwoff
-EIIMNP06 DONE calculate / merge stage_2_loanwoff 1.944s
-EIIMNP06 START Polars split existing/new
-EIIMNP06 DONE Polars split existing/new 0.216s
-EIIMNP06 START calculate / merge stage_3_loan1
-EIIMNP06 DONE calculate / merge stage_3_loan1 0.010s
-EIIMNP06 START calculate / merge stage_4_loan2
-EIIMNP06 DONE calculate / merge stage_4_loan2 36.755s
-SP2: calculated 10,000 merged rows
-EIIMNP06 START merge next 10000
-EIIMNP06 DONE merge next 10000 2.479s
-EIIMNP06 START calculate / merge stage_2_loanwoff
-EIIMNP06 DONE calculate / merge stage_2_loanwoff 1.761s
-EIIMNP06 START Polars split existing/new
-EIIMNP06 DONE Polars split existing/new 0.214s
-EIIMNP06 START calculate / merge stage_3_loan1
-EIIMNP06 DONE calculate / merge stage_3_loan1 11.072s
-EIIMNP06 START calculate / merge stage_4_loan2
-EIIMNP06 DONE calculate / merge stage_4_loan2 19.197s
-SP2: calculated 20,000 merged rows
-EIIMNP06 START merge next 10000
-EIIMNP06 DONE merge next 10000 2.488s
-EIIMNP06 START calculate / merge stage_2_loanwoff
-EIIMNP06 DONE calculate / merge stage_2_loanwoff 1.764s
-EIIMNP06 START Polars split existing/new
-EIIMNP06 DONE Polars split existing/new 0.206s
-EIIMNP06 START calculate / merge stage_3_loan1
-EIIMNP06 DONE calculate / merge stage_3_loan1 22.672s
-EIIMNP06 START calculate / merge stage_4_loan2
-EIIMNP06 DONE calculate / merge stage_4_loan2 0.057s
-SP2: calculated 30,000 merged rows
-EIIMNP06 START merge next 10000
-EIIMNP06 DONE merge next 10000 2.487s
-EIIMNP06 START calculate / merge stage_2_loanwoff
-EIIMNP06 DONE calculate / merge stage_2_loanwoff 1.753s
-EIIMNP06 START Polars split existing/new
-EIIMNP06 DONE Polars split existing/new 0.208s
-EIIMNP06 START calculate / merge stage_3_loan1
-EIIMNP06 DONE calculate / merge stage_3_loan1 22.722s
-EIIMNP06 START calculate / merge stage_4_loan2
-EIIMNP06 DONE calculate / merge stage_4_loan2 0.234s
-SP2: calculated 40,000 merged rows
-EIIMNP06 START merge next 10000
-EIIMNP06 DONE merge next 10000 2.457s
-EIIMNP06 START calculate / merge stage_2_loanwoff
-EIIMNP06 DONE calculate / merge stage_2_loanwoff 1.782s
-EIIMNP06 START Polars split existing/new
-EIIMNP06 DONE Polars split existing/new 0.207s
-EIIMNP06 START calculate / merge stage_3_loan1
-EIIMNP06 DONE calculate / merge stage_3_loan1 23.038s
-EIIMNP06 START calculate / merge stage_4_loan2
-EIIMNP06 DONE calculate / merge stage_4_loan2 0.997s
-SP2: calculated 50,000 merged rows
-EIIMNP06 START merge next 10000
-EIIMNP06 DONE merge next 10000 2.533s
-EIIMNP06 START calculate / merge stage_2_loanwoff
-EIIMNP06 DONE calculate / merge stage_2_loanwoff 1.786s
-EIIMNP06 START Polars split existing/new
-EIIMNP06 DONE Polars split existing/new 0.203s
-EIIMNP06 START calculate / merge stage_3_loan1
-EIIMNP06 DONE calculate / merge stage_3_loan1 18.969s
-EIIMNP06 START calculate / merge stage_4_loan2
-EIIMNP06 DONE calculate / merge stage_4_loan2 8.340s
-SP2: calculated 60,000 merged rows
-EIIMNP06 START merge next 10000
-EIIMNP06 DONE merge next 10000 2.551s
-EIIMNP06 START calculate / merge stage_2_loanwoff
-EIIMNP06 DONE calculate / merge stage_2_loanwoff 1.792s
-EIIMNP06 START Polars split existing/new
-EIIMNP06 DONE Polars split existing/new 0.207s
-EIIMNP06 START calculate / merge stage_3_loan1
-EIIMNP06 DONE calculate / merge stage_3_loan1 21.705s
-EIIMNP06 START calculate / merge stage_4_loan2
-EIIMNP06 DONE calculate / merge stage_4_loan2 1.171s
-SP2: calculated 70,000 merged rows
-EIIMNP06 START merge next 10000
-EIIMNP06 DONE merge next 10000 2.541s
-EIIMNP06 START calculate / merge stage_2_loanwoff
-EIIMNP06 DONE calculate / merge stage_2_loanwoff 1.797s
-EIIMNP06 START Polars split existing/new
-EIIMNP06 DONE Polars split existing/new 0.214s
-EIIMNP06 START calculate / merge stage_3_loan1
-EIIMNP06 DONE calculate / merge stage_3_loan1 22.518s
-EIIMNP06 START calculate / merge stage_4_loan2
-EIIMNP06 DONE calculate / merge stage_4_loan2 0.000s
-SP2: calculated 80,000 merged rows
-EIIMNP06 START merge next 10000
-EIIMNP06 DONE merge next 10000 2.502s
-EIIMNP06 START calculate / merge stage_2_loanwoff
-EIIMNP06 DONE calculate / merge stage_2_loanwoff 1.808s
-EIIMNP06 START Polars split existing/new
-EIIMNP06 DONE Polars split existing/new 0.207s
-EIIMNP06 START calculate / merge stage_3_loan1
-EIIMNP06 DONE calculate / merge stage_3_loan1 22.469s
-EIIMNP06 START calculate / merge stage_4_loan2
-EIIMNP06 DONE calculate / merge stage_4_loan2 0.000s
-SP2: calculated 90,000 merged rows
-EIIMNP06 START merge next 10000
-EIIMNP06 DONE merge next 10000 2.512s
-EIIMNP06 START calculate / merge stage_2_loanwoff
-EIIMNP06 DONE calculate / merge stage_2_loanwoff 1.780s
-EIIMNP06 START Polars split existing/new
-EIIMNP06 DONE Polars split existing/new 0.207s
-EIIMNP06 START calculate / merge stage_3_loan1
-EIIMNP06 DONE calculate / merge stage_3_loan1 22.361s
-EIIMNP06 START calculate / merge stage_4_loan2
-EIIMNP06 DONE calculate / merge stage_4_loan2 0.009s
-SP2: calculated 100,000 merged rows
-EIIMNP06 START merge next 10000
-EIIMNP06 DONE merge next 10000 2.520s
-EIIMNP06 START calculate / merge stage_2_loanwoff
-EIIMNP06 DONE calculate / merge stage_2_loanwoff 1.787s
-EIIMNP06 START Polars split existing/new
-EIIMNP06 DONE Polars split existing/new 0.208s
-EIIMNP06 START calculate / merge stage_3_loan1
-EIIMNP06 DONE calculate / merge stage_3_loan1 22.238s
-EIIMNP06 START calculate / merge stage_4_loan2
-EIIMNP06 DONE calculate / merge stage_4_loan2 0.005s
-SP2: calculated 110,000 merged rows
-EIIMNP06 START merge next 10000
-EIIMNP06 DONE merge next 10000 2.535s
-EIIMNP06 START calculate / merge stage_2_loanwoff
-EIIMNP06 DONE calculate / merge stage_2_loanwoff 1.797s
-EIIMNP06 START Polars split existing/new
-EIIMNP06 DONE Polars split existing/new 0.207s
-EIIMNP06 START calculate / merge stage_3_loan1
-EIIMNP06 DONE calculate / merge stage_3_loan1 22.227s
-EIIMNP06 START calculate / merge stage_4_loan2
-EIIMNP06 DONE calculate / merge stage_4_loan2 0.021s
-SP2: calculated 120,000 merged rows
-EIIMNP06 START merge next 10000
-EIIMNP06 DONE merge next 10000 2.477s
-EIIMNP06 START calculate / merge stage_2_loanwoff
-EIIMNP06 DONE calculate / merge stage_2_loanwoff 1.781s
-EIIMNP06 START Polars split existing/new
-EIIMNP06 DONE Polars split existing/new 0.205s
-EIIMNP06 START calculate / merge stage_3_loan1
-EIIMNP06 DONE calculate / merge stage_3_loan1 19.806s
-EIIMNP06 START calculate / merge stage_4_loan2
-EIIMNP06 DONE calculate / merge stage_4_loan2 4.150s
-SP2: calculated 130,000 merged rows
-EIIMNP06 START merge next 10000
-EIIMNP06 DONE merge next 10000 2.464s
-EIIMNP06 START calculate / merge stage_2_loanwoff
-EIIMNP06 DONE calculate / merge stage_2_loanwoff 1.793s
-EIIMNP06 START Polars split existing/new
-EIIMNP06 DONE Polars split existing/new 0.206s
-EIIMNP06 START calculate / merge stage_3_loan1
-EIIMNP06 DONE calculate / merge stage_3_loan1 21.065s
-EIIMNP06 START calculate / merge stage_4_loan2
-EIIMNP06 DONE calculate / merge stage_4_loan2 2.174s
-SP2: calculated 140,000 merged rows
-EIIMNP06 START merge next 10000
-EIIMNP06 DONE merge next 10000 2.516s
-EIIMNP06 START calculate / merge stage_2_loanwoff
-EIIMNP06 DONE calculate / merge stage_2_loanwoff 1.785s
-EIIMNP06 START Polars split existing/new
-EIIMNP06 DONE Polars split existing/new 0.206s
-EIIMNP06 START calculate / merge stage_3_loan1
-EIIMNP06 DONE calculate / merge stage_3_loan1 22.535s
-EIIMNP06 START calculate / merge stage_4_loan2
-EIIMNP06 DONE calculate / merge stage_4_loan2 0.000s
-SP2: calculated 150,000 merged rows
-EIIMNP06 START merge next 10000
-EIIMNP06 DONE merge next 10000 1.154s
-EIIMNP06 START calculate / merge stage_2_loanwoff
-EIIMNP06 DONE calculate / merge stage_2_loanwoff 0.828s
-EIIMNP06 START Polars split existing/new
-EIIMNP06 DONE Polars split existing/new 0.097s
-EIIMNP06 START calculate / merge stage_3_loan1
-EIIMNP06 DONE calculate / merge stage_3_loan1 10.323s
-EIIMNP06 START calculate / merge stage_4_loan2
-EIIMNP06 DONE calculate / merge stage_4_loan2 0.000s
-SP2: calculated 154,578 merged rows
-EIIMNP06 START merge next 10000
-EIIMNP06 DONE merge next 10000 0.000s
-EIIMNP06 START read SP211
-Reading SP211
-SP211: 136,583 rows, 34 columns
-EIIMNP06 DONE read SP211 2.416s
-EIIMNP06 START SP2 prior sort and deduplicate
-EIIMNP06 DONE SP2 prior sort and deduplicate 0.073s
-EIIMNP06 START branch lookup
-EIIMNP06 DONE branch lookup 0.000s
-EIIMNP06 START convert selected rows
-EIIMNP06 DONE convert selected rows 210.066s
-EIIMNP06 START calculate / merge stage_7_sp2prev
-EIIMNP06 DONE calculate / merge stage_7_sp2prev 112.020s
-EIIMNP06 START calculate / merge stage_8_loan1_drop_pdays
-Polars merge index 271,114 rows, 136,583 groups 25.050s
-EIIMNP06 DONE calculate / merge stage_8_loan1_drop_pdays 202.792s
-EIIMNP06 START PLOAN read and filter
-EIIMNP06 START read PLOAN12
-Reading PLOAN12
-PLOAN12: 1,659,837 rows, 7 columns
-EIIMNP06 DONE read PLOAN12 6.936s
-EIIMNP06 START Polars filter PLOAN
-EIIMNP06 DONE Polars filter PLOAN 0.041s
-PLOAN12: 401 rows for prior accounts
-EIIMNP06 START branch lookup
-EIIMNP06 DONE branch lookup 0.000s
-EIIMNP06 START convert selected rows
-EIIMNP06 DONE convert selected rows 0.171s
-EIIMNP06 DONE PLOAN read and filter 8.562s
-EIIMNP06 START calculate / merge stage_9_sp2prev
-Polars merge index 136,984 rows, 136,583 groups 12.353s
-EIIMNP06 DONE calculate / merge stage_9_sp2prev 45.785s
-EIIMNP06 START sort
-EIIMNP06 DONE sort 4.223s
-EIIMNP06 START calculate / merge stage_10_loan2_drop_pdays
-Polars merge index 21,555 rows, 20,047 groups 2.019s
-EIIMNP06 DONE calculate / merge stage_10_loan2_drop_pdays 10.926s
-EIIMNP06 START Islamic selection and risk
-EIIMNP06 DONE Islamic selection and risk 34.104s
-Output: 139,379 rows
-EIIMNP06 START export SP212
-sp212x: preparing SAS row 100,000/139,379
-Using SAS Config named: default
-SAS Connection established. Subprocess id is 240884
+import argparse
+import csv
+import pickle
+import sqlite3
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from itertools import groupby, islice
+from uuid import uuid4
 
-INFO: No encoding value provided. Will try to determine the correct encoding.
-Setting encoding to latin_1 based upon the SAS session encoding value of latin1.
+from ccd_programs import (
+    eifmnpp5, lnccd001, lnccd002, lnccd004, lnccdi02, lnccdi04, lnccdi10, lnccdq10,
+    disk_sort, key_value, write_records,
+)
 
-SAS export: sp212x.sas7bdat (139,379 rows)
-EIIMNP06 DONE export SP212 50.867s
-EIIMNP06 START export SP2
-sp2x: preparing SAS row 100,000/139,379
-SAS export: sp2x.sas7bdat (139,379 rows)
-EIIMNP06 DONE export SP2 47.061s
-EIIMNP06 START sort
-EIIMNP06 DONE sort 31.150s
-EIIMNP06 START reports EIIMNP06
-EIIMNP06 START sort report detail
-EIIMNP06 DONE sort report detail 29.788s
-EIIMNP06 START report detail
-EIIMNP06 DONE report detail 29.323s
-Report summaries 22.288s
-Report detail totals 8.344s
-EIIMNP06 DONE reports EIIMNP06 95.783s
-EIIMNP06 DONE EIIMNP06 total 1901.045s
-78	        context.close()
-SAS Connection terminated. Subprocess id was 240884
 
-Total time elapsed : 00:31:43
-Memory used: 4102.11 MB
-Program end : 2026/12/17 00:25:38
-2026-12-17 00:25:38 DONE EIIWOF05 elapsed=1909.05s
-2026-12-17 00:25:38 START EIIWOF06
-**************************************************************************************
-* Job:      EIIWOF06                                                                 *
-* Location: /sas/python/virt_edw/Data_Warehouse/Tableau/outputs/tmp/wofpibb_l1l55jj2 *
-*                                                                                    *
-* Modified: Wednesday, December 16, 2026, 11:53:47 PM                                *
-**************************************************************************************
-Program start : 2026/12/17 00:25:43
+# These calls follow the order of the active %INCLUDE members in each JCL.
+JOB_PROGRAMS = {
+    "pbb": (lnccd001, lnccd002, lnccd004, lnccdq10, eifmnpp5),
+    "pibb": (lnccd001, lnccdi02, lnccdi04, lnccdi10, eifmnpp5),
+}
 
-1	import os
-2	from itertools import islice
-3	from pathlib import Path
-4	ROW_LIMIT = 1_000_000 if os.environ.get('WOFPIBB_TEST_1M') == '1' else None
-5	TEST_ROOT = Path('/exdwh/host/ln/npl_hp_sasdata/pibb/woff/test_1m')
-6	def test_paths(cfg):
-7	INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pibb'
-8	OUTPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pibb/woff'
-9	    'SAP.PBB.NPL.HP.SASDATA': '/exdwh/host/ln/npl_hp_sasdata/pbb',
-10	    'SAP.PIBB.NPL.HP.SASDATA': '/exdwh/host/ln/npl_hp_sasdata/pibb',
-11	SASDATA_PATHS = {
-12	SEED_INPUTS = ['NPLOBAL', 'IIS11', 'SP211']
-13	def job_settings():
-14	import argparse
-15	import logging
-16	from pathlib import Path
-17	import EIIMNP07
-18	from EIIMNP07 import Context
-19	def run(context):
-20	INPUT_DATASETS = [('NPL', 'LOAN12'), ('NPL', 'WAQ')]
-21	INPUT_FILES = []
-22	def initialize(settings=None, run_date=None, context_type=Context):
-23	def main():
-24	if __name__ == '__main__':
-25	    main()
-26	    parser = argparse.ArgumentParser(description='EIIWOF06: initialize inputs and run')
-27	    parser.add_argument('--run-date', help='Scheduled date YYYY-12-27; defaults to configured run_date')
-28	    args = parser.parse_args()
-29	    logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
-30	    context = initialize(run_date=args.run_date)
-31	    from copy import deepcopy
-32	    cfg = job_settings()
-33	        '_job_name': 'EIIWOF06', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
-34	        'output_format': 'sas7bdat', 'output_suffix': 'x', 'batch_rows': 65536,
-35	        'encoding': 'utf-8', 'output_encoding': 'utf-8', 'sas_encoding': 'infer',
-36	        'run_date': '2026-12-27', 'sas_export': False, 'seed_inputs': list(SEED_INPUTS),
-37	            'NPLA': SASDATA_PATHS['SAP.PIBB.NPL.HP.SASDATA'],
-38	            'PBB': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
-39	            'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
-40	            'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
-41	        'libraries': {
-42	        'reports': '/dwh/ftp/drr',
-43	            'WOFF': '/host_pq/loan/input/WRI2OFF_MIS.txt',
-44	            'WOFFC': '/host_pq/loan/input/woff02.txt',
-45	            'PATCH': '/host_pq/loan/input/woff03.txt',
-46	            'WOFFACCT': '/dwh/ftp/drr/HPTXT1x.txt',
-47	            'WOFFACC2': '/dwh/ftp/drr/HPTXT2x.txt',
-48	        'files': {
-49	    return {
-50	    if settings is not None: cfg.update(deepcopy(settings))
-51	    cfg['_job_name'] = 'EIIWOF06'
-52	    cfg['seed_inputs'] = list(SEED_INPUTS)
-53	    test_paths(cfg)
-54	    if ROW_LIMIT is None:return
-55	    context = context_type(cfg, run_date=run_date)
-56	    def local_path(value):
-57	    try:
-58	        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-59	        path = Path(value)
-60	        return (path if path.is_absolute() else context.base / path).resolve()
-61	        output_root = local_path(context.cfg.get('output_root', '/exdwh/host/ln/npl_hp_sasdata/pibb/woff'))
-62	        context.cfg['input_root'] = str(input_root)
-63	        context.cfg['output_root'] = str(output_root)
-64	        libraries = context.cfg.setdefault('libraries', {})
-65	        libraries['NPL'] = str(output_root)  # Working x datasets
-66	        context.cfg.setdefault('reports', '/dwh/ftp/drr')
-67	        context.cfg.setdefault('output_format', 'sas7bdat')
-68	        context.cfg.setdefault('output_suffix', 'x')
-69	        context.reporting_date()  # 27 December run; 26 December data.
-70	        context.input_paths = {
-71	            for library, member in INPUT_DATASETS
-72	            f'{library}.{member}': context.input_table(library, member)
-73	        for name in INPUT_FILES:
-74	        return context
-75	    try:
-76	        run(context)
-77	    EIIMNP07.run(context)
-EIIMNP07 START EIIMNP07 total
-EIIMNP07 START read LOAN12
-Reading LOAN12
-LOAN12: 154,034 rows, 44 columns
-EIIMNP07 DONE read LOAN12 2.782s
-EIIMNP07 START branch lookup
-EIIMNP07 DONE branch lookup 1.226s
-EIIMNP07 START convert selected rows
-EIIMNP07 DONE convert selected rows 345.122s
-EIIMNP07 START read WAQ
-EIIMNP07 DONE read WAQ 28.047s
-EIIMNP07 START calculate / merge stage_1_loanwoff
-Polars merge index 154,988 rows, 154,034 groups 14.463s
-EIIMNP07 DONE calculate / merge stage_1_loanwoff 96.707s
-AQ: processing 154,034 merged rows
-EIIMNP07 START calculate / merge stage_2_loan1
-EIIMNP07 DONE calculate / merge stage_2_loan1 159.521s
-EIIMNP07 START Polars split existing/new
-EIIMNP07 DONE Polars split existing/new 3.644s
-EIIMNP07 START calculate / merge stage_3_loan2
-EIIMNP07 DONE calculate / merge stage_3_loan2 36.649s
-EIIMNP07 START Islamic selection and risk
-EIIMNP07 DONE Islamic selection and risk 33.808s
-Output: 138,967 rows
-AQ CHKNPL 92.493s
-EIIMNP07 START export AQ
-aqx: preparing SAS row 100,000/138,967
-Using SAS Config named: default
-SAS Connection established. Subprocess id is 247689
+# Several fields can occur in more than one input. Keep them wherever present
+# so that the original merge order still determines the final value.
+LOAN_FIELDS = frozenset("""
+    ACCTNO COMMNO NOTENO PAIDIND REVERSED BRANCH NTBRCH PRODUCT BALANCE
+    ORGBAL CURBAL PAYAMT BORSTAT LASTTRAN MATUREDT BLDATE OLDNOTEDAYARR
+    ISSDTE USER5 NAME DELQCD LSTTRNAM COLLDESC
+""".split())
 
-INFO: No encoding value provided. Will try to determine the correct encoding.
-Setting encoding to latin_1 based upon the SAS session encoding value of latin1.
+OUTPUT_ROOT = Path("/exdwh/host/mis/ccd")
 
-SAS export: aqx.sas7bdat (138,967 rows)
-EIIMNP07 DONE export AQ 45.944s
-EIIMNP07 START reports EIIMNP07
-EIIMNP07 START sort report detail
-EIIMNP07 DONE sort report detail 33.929s
-EIIMNP07 START report detail
-EIIMNP07 DONE report detail 26.692s
-Report summaries 19.810s
-Report detail totals 6.539s
-EIIMNP07 DONE reports EIIMNP07 92.152s
-EIIMNP07 DONE EIIMNP07 total 941.772s
-78	        context.close()
-SAS Connection terminated. Subprocess id was 247689
 
-Total time elapsed : 00:15:44
-Memory used: 3263.98 MB
-Program end : 2026/12/17 00:41:27
-2026-12-17 00:41:28 DONE EIIWOF06 elapsed=949.77s
-2026-12-17 00:41:28 START EIIWOF07
-**************************************************************************************
-* Job:      EIIWOF07                                                                 *
-* Location: /sas/python/virt_edw/Data_Warehouse/Tableau/outputs/tmp/wofpibb_l1l55jj2 *
-*                                                                                    *
-* Modified: Wednesday, December 16, 2026, 11:53:47 PM                                *
-**************************************************************************************
-Program start : 2026/12/17 00:41:33
+def read_table(folder, stem, required, batch_size, row_limit=None, entity=None):
+    import polars as pl
 
-1	import os
-2	from itertools import islice
-3	from pathlib import Path
-4	ROW_LIMIT = 1_000_000 if os.environ.get('WOFPIBB_TEST_1M') == '1' else None
-5	TEST_ROOT = Path('/exdwh/host/ln/npl_hp_sasdata/pibb/woff/test_1m')
-6	def test_paths(cfg):
-7	INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pibb'
-8	OUTPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pibb/woff'
-9	    'SAP.PBB.NPL.HP.SASDATA': '/exdwh/host/ln/npl_hp_sasdata/pbb',
-10	    'SAP.PIBB.NPL.HP.SASDATA': '/exdwh/host/ln/npl_hp_sasdata/pibb',
-11	SASDATA_PATHS = {
-12	LNNOTE_ROOT = '/sas/ln/dwh/enrichment'
-13	PREVIOUS_LOAN_FILE = '/dwh/ln_ln/ln11426.sas7bdat'
-14	SEED_INPUTS = ['NPLOBAL', 'IIS11', 'SP211']
-15	def job_settings():
-16	import csv
-17	import re
-18	import math
-19	from decimal import Decimal
-20	from pathlib import Path
-21	def sas_number(value):
-22	from pathlib import Path
-23	from decimal import Decimal
-24	import math
-25	import ntpath
-26	import posixpath
-27	import re
-28	import uuid
-29	class SASOutput:
-30	    """Shared-folder TXT export: SAS reads locally, without DataFrame transfer."""
-31	    def __init__(self, config):
-32	    def connect(self):
-33	    def write(self, path, rows, columns, character_columns, validate, schema):
-34	    def close(self):
-35	import argparse
-36	import csv
-37	import importlib.util
-38	import logging
-39	import re
-40	import shutil
-41	import sys
-42	from collections import defaultdict
-43	from itertools import groupby
-44	from datetime import date, datetime, timedelta, timezone
-45	from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
-46	from pathlib import Path
-47	LOG = logging.getLogger(__name__)
-48	EPOCH = date(1960, 1, 1)
-49	def num(value):
-50	def account(value):
-51	def rnd(value):
-52	def sas_sum(*values):
-53	def subtract(a, b):
-54	def sas_add(a, b):
-55	def sort_key(row, keys):
-56	import polars as pl
-57	def _numeric_series(name, values):
-58	def _key_frame(rows, keys):
-59	def _bank_selection(rows, islamic=True, include_missing=False):
-60	def _latest_notes(rows, zero_is_missing=False):
-61	def sorted_rows(rows, keys=('ACCTNO',), unique=False):
-62	def merge(tables, keys=('ACCTNO',)):
-63	def _report_groups(rows, keys):
-64	def _report_order(rows):
-65	def keep(row, columns):
-66	def output_schema(context, name, columns):
-67	class Context:
-68	    def __init__(self, settings=None, run_date=None):
-69	    def reporting_date(self):
-70	    def path(self, group, name):
-71	    def table(self, lib, name):
-72	    def holding(self):
-73	    def assert_output_path(self, path):
-74	    def record_output(self, name):
-75	    def original_table(self, lib, name):
-76	    def input_table(self, lib, name):
-77	    def _sas_reader(self, path):
-78	    def schema_path(self, path):
-79	    def schema(self, lib, name):
-80	    def read(self, lib, name):
-81	    def read_path(self, path):
-82	    def input_rows(self, name, required, optional=()):
-83	    def write(self, lib, name, rows, columns=None):
-84	    def close(self):
-85	    def write_csv(self, path, rows, columns=None, delimiter=','):
-86	    def report(self, job, rows, columns=None):
-87	    def fixed(self, name, fields, firstobs=1):
-88	def hp(row):
-89	def report_date(rows):
-90	from pathlib import Path
-91	from decimal import Decimal
-92	from datetime import date
-93	import csv
-94	import shutil
-95	import PBBLNFMT
-96	def run(c):
-97	INPUT_DATASETS = [('NPL', 'SP2'), ('NPL', 'IIS'), ('NPL', 'WOFFHP'), ('LOAN', 'LNNOTE'), ('SASLN', 'LOAN114')]
-98	INPUT_FILES = []
-99	def initialize(settings=None, run_date=None, context_type=Context):
-100	def main():
-101	if __name__ == '__main__':
-102	    main()
-103	    parser = argparse.ArgumentParser(description='EIIWOF07: initialize inputs and run')
-104	    parser.add_argument('--run-date', help='Scheduled date YYYY-12-27; defaults to configured run_date')
-105	    args = parser.parse_args()
-106	    logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
-107	    context = initialize(run_date=args.run_date)
-108	    from copy import deepcopy
-109	    cfg = job_settings()
-110	        '_job_name': 'EIIWOF07', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
-111	        'lnnote_root': LNNOTE_ROOT,
-112	        'previous_loan_file': PREVIOUS_LOAN_FILE,
-113	        'output_format': 'sas7bdat', 'output_suffix': 'x', 'batch_rows': 65536,
-114	        'encoding': 'utf-8', 'output_encoding': 'utf-8', 'sas_encoding': 'infer',
-115	        'run_date': '2026-12-27', 'sas_export': False, 'seed_inputs': list(SEED_INPUTS),
-116	            'NPLA': SASDATA_PATHS['SAP.PIBB.NPL.HP.SASDATA'],
-117	            'PBB': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
-118	            'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
-119	            'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
-120	        'libraries': {
-121	        'reports': '/dwh/ftp/drr',
-122	            'WOFF': '/host_pq/loan/input/WRI2OFF_MIS.txt',
-123	            'WOFFC': '/host_pq/loan/input/woff02.txt',
-124	            'PATCH': '/host_pq/loan/input/woff03.txt',
-125	            'WOFFACCT': '/dwh/ftp/drr/HPTXT1x.txt',
-126	            'WOFFACC2': '/dwh/ftp/drr/HPTXT2x.txt',
-127	        'files': {
-128	    return {
-129	    if settings is not None: cfg.update(deepcopy(settings))
-130	    cfg['_job_name'] = 'EIIWOF07'
-131	    cfg['seed_inputs'] = list(SEED_INPUTS)
-132	    test_paths(cfg)
-133	    if ROW_LIMIT is None:return
-134	    context = context_type(cfg, run_date=run_date)
-135	        from copy import deepcopy
-136	        self.base = Path(__file__).resolve().parent
-137	        self.cfg = job_settings()
-138	        if settings is not None: self.cfg.update(deepcopy(settings))
-139	        self._written_outputs = set()
-140	        self._exported_members = set()
-141	        self.encoding = self.cfg.get('encoding', 'utf-8')
-142	        self._output_writer = None
-143	        self._character_columns = set('NAME BORSTAT EXIST USER5 VINNO CENSUS7 PAIDIND REVERSED WDOWNIND RESCHEIND HARDCODE WRITEOFF BRANCH BRNO BRABBR LOANTYP RISK POSTNTRN GUAREND WNAME MATDATE WOFFDT'.split())
-144	        self._character_columns.update(k.upper() for k in self.cfg.get('character_columns', []))
-145	        self.run_date = (date.fromisoformat(run_date) if isinstance(run_date, str)
-146	                         else run_date or date.fromisoformat(self.cfg.get('run_date', '2026-12-27')))
-147	    def local_path(value):
-148	    try:
-149	        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-150	        path = Path(value)
-151	        return (path if path.is_absolute() else context.base / path).resolve()
-152	        output_root = local_path(context.cfg.get('output_root', '/exdwh/host/ln/npl_hp_sasdata/pibb/woff'))
-153	        context.cfg['input_root'] = str(input_root)
-154	        context.cfg['output_root'] = str(output_root)
-155	        libraries = context.cfg.setdefault('libraries', {})
-156	        libraries['NPL'] = str(output_root)  # Working x datasets
-157	        libraries['LOAN'] = str(local_path(context.cfg['lnnote_root']))
-158	        libraries['SASLN'] = str(local_path(libraries.get('SASLN', str(input_root))))
-159	        context.cfg.setdefault('reports', '/dwh/ftp/drr')
-160	        context.cfg.setdefault('output_format', 'sas7bdat')
-161	        context.cfg.setdefault('output_suffix', 'x')
-162	        context.reporting_date()  # 27 December run; 26 December data.
-163	        if (self.run_date.month, self.run_date.day) != (12, 27):
-164	        return date(self.run_date.year, 12, 26)
-165	        context.input_paths = {
-166	            for library, member in INPUT_DATASETS
-167	            f'{library}.{member}': context.input_table(library, member)
-168	        if lib == 'LOAN' and name.upper() == 'LNNOTE':
-169	        if lib not in ('NPL', 'NPL6'):
-170	        if name.upper() in self.cfg.get('seed_inputs', []) and name.upper() not in self._written_outputs:
-171	        path = self.table(lib, name)
-172	        if self.cfg.get('output_root'):
-173	            suffix = self.cfg.get('output_suffix', 'x')
-174	            extension = self.cfg.get('output_format', 'sas7bdat')
-175	            if not re.fullmatch(r'[A-Za-z_][A-Za-z_0-9]{0,31}', name + suffix):
-176	            if extension not in ('sas7bdat', 'csv', 'parquet'):
-177	            return self.holding() / (name.lower() + suffix + '.' + extension)
-178	        p = Path(self.cfg['output_root'])
-179	        return p if p.is_absolute() else self.base / p
-180	        if not path.is_file():
-181	        return path
-182	            data_date = self.run_date - timedelta(days=1)
-183	            directory = Path(self.cfg.get('lnnote_root', LNNOTE_ROOT))
-184	            directory = directory if directory.is_absolute() else self.base / directory
-185	            extension = self.cfg.get('lnnote_extension', '.sas7bdat')
-186	            path = directory / ('enrh_ln_note_d' + data_date.strftime('%d') + extension)
-187	            if not path.is_file():
-188	            return path
-189	            return self.original_table(lib, name)
-190	        if lib == 'SASLN' and name.upper() == 'LOAN114':
-191	            path = Path(self.cfg.get('previous_loan_file', PREVIOUS_LOAN_FILE))
-192	            path = path if path.is_absolute() else self.base / path
-193	            if not path.is_file():
-194	            return path
-195	        for name in INPUT_FILES:
-196	        return context
-197	    try:
-198	        run(context)
-199	    types = {num(x) for x in c.cfg.get('hp_loan_types', PBBLNFMT.HPD)}
-200	    if value is None or isinstance(value, Decimal): return value
-201	    text = str(value).strip()
-202	    if text in ('', '.') or (len(text)==2 and text[0]=='.' and (text[1].isalpha() or text[1]=='_')):
-203	    try:
-204	        return Decimal(str(value).strip().replace(',', ''))
-205	    if not types:
-206	    dt = c.reporting_date()
-207	    previous_month = 12 if dt.month==1 else dt.month-1
-208	    sp = sorted_rows(c.read('NPL','SP2'),unique=True)
-209	        return self.read_path(self.input_table(lib, name))
-210	        path = Path(path)
-211	        if path.suffix.lower() == '.parquet':
-212	        if path.suffix.lower() == '.sas7bdat':
-213	            with self._sas_reader(path) as reader:
-214	        try:
-215	            from pandas.io.sas.sas7bdat import SAS7BDATReader
-216	        return SAS7BDATReader(path, convert_dates=False,
-217	                             encoding=self.cfg.get('sas_encoding', 'latin-1'))
-218	                columns = [str(k).upper() for k in reader.column_names]
-219	                self._character_columns.update(k for k, t in zip(columns, reader._column_types) if t == b's')
-220	                if len(set(columns)) != len(columns):
-221	                rows = []
-222	                while ROW_LIMIT is None or len(rows) < ROW_LIMIT:
-223	                    size = self.cfg.get('batch_rows', 65536)
-224	                    batch = reader.read(min(size, ROW_LIMIT-len(rows)) if ROW_LIMIT else size)
-225	                    if batch is None or batch.empty:
-226	                    frame = pl.from_pandas(batch, include_index=False, nan_to_null=True)
-227	                    frame.columns = columns
-228	                    expressions = []
-229	                    for key, dtype in frame.schema.items():
-230	                        if dtype == pl.String:
-231	                            expressions.append(pl.col(key).str.strip_chars_end())
-232	                        elif dtype == pl.Binary:
-233	                    if expressions:
-234	                        frame = frame.with_columns(expressions)
-235	                    rows.extend(frame.to_dicts())
-236	                        break
-237	                return rows
-238	    rows = list(rows)
-239	    if not rows:
-240	    by = ['_k' + str(i) for i in range(len(keys))]
-241	    frame = _key_frame(rows, keys).sort(by, nulls_last=False, maintain_order=True)
-242	    return pl.DataFrame([_numeric_series('_k' + str(i), (r.get(k) for r in rows))
-243	                         for i, k in enumerate(keys)]).with_row_index('_row')
-244	    values = [num(v) for v in values]
-245	    scale = max((max(0, -v.as_tuple().exponent) for v in values if v is not None), default=0)
-246	    integers = max((max(0, v.adjusted() + 1) for v in values if v is not None and v), default=1)
-247	    if scale + integers > 38:
-248	    return pl.Series(name, values, dtype=pl.Decimal(38, scale))
-249	    if unique:
-250	        frame = frame.unique(subset=by, keep='first', maintain_order=True)
-251	    return [rows[i] for i in frame['_row']]
-252	    iis = sorted_rows(c.read('NPL','IIS'),unique=True)
-253	    woff = c.read('NPL','WOFFHP')
-254	    npl = []
-255	    for r, flags in merge([sp,iis,woff]):
-256	    tables = [list(table) for table in tables]
-257	    rows = [r for table in tables for r in table]
-258	    if not rows:
-259	    sources = [i for i, table in enumerate(tables) for _ in table]
-260	    by = ['_k' + str(i) for i in range(len(keys))]
-261	    frame = _key_frame(rows, keys).with_columns(pl.Series('_source', sources))
-262	    groups = frame.group_by(by).agg(pl.col('_row'), pl.col('_source')).sort(by, nulls_last=False)
-263	    schemas = []
-264	    for table in tables:
-265	        schema = set()
-266	        for row in table: schema.update(row)
-267	        schemas.append(schema)
-268	    columns = set().union(*schemas)
-269	    for indexes, origins in groups.select('_row', '_source').iter_rows():
-270	        buckets = [[] for _ in tables]
-271	        for index, source in zip(indexes, origins):
-272	            buckets[source].append(rows[index])
-273	        flags = [bool(bucket) for bucket in buckets]
-274	        state = dict.fromkeys(columns)
-275	        for offset in range(max(map(len, buckets))):
-276	            for bucket in buckets:
-277	                if offset < len(bucket):
-278	                    state.update(bucket[offset])
-279	            yield dict(state), flags
-280	        if flags[2]:
-281	            for k in ('IIS','OI','SP','MARKETVL'):
-282	                r[k] = rnd(r.get(k))
-283	    v = num(value)
-284	    return None if v is None else v.quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
-285	            branch = r.get('BRANCH') or ''
-286	            r['BRNO'], r['BRABBR'] = branch[3:7], branch[:3]
-287	            npl.append(keep(r,'BRNO BRABBR NAME ACCTNO NOTENO IIS OI TOTIIS BORSTAT SP MARKETVL DAYS BRANCH'))
-288	    return {k: row.get(k) for k in columns.split()}
-289	    if ROW_LIMIT:
-290	        all_notes = c.read('LOAN','LNNOTE')
-291	    notes = sorted_rows([r for r in all_notes if num(r.get('LOANTYPE')) in types],('ACCTNO','NOTENO'),True)
-292	    loan = []
-293	    for r,flags in merge([npl,notes],('ACCTNO','NOTENO')):
-294	        if flags[0]:
-295	            r['POSTAMT'] = sas_sum(r.get('FEETOTAL'),r.get('NFEEAMT5'))
-296	    valid = [n for v in values if (n := num(v)) is not None]
-297	    return sum(valid, Decimal(0)) if valid else None
-298	            post = r['POSTAMT']
-299	            r['OTHERAMT'] = sas_sum(r.get('FEEAMT3'),None if post is None else -post)
-300	            fee = num(r.get('FEEAMTA'))
-301	            r['OIFEEAMT'] = sas_sum(r.get('FEETOT2'),None if fee is None else -fee,r.get('FEEAMT5'))
-302	            reserve = num(r.get('ECSRRSRV'))
-303	            r['ECSRRSRV'] = max(reserve or Decimal(0),Decimal(0))
-304	            mature = num(r.get('MATUREDT'))
-305	            if mature is not None:
-306	            loan.append(keep(r,'ACCTNO NOTENO FEEAMT3 FEEAMT4 CURBAL MATDATE LOANTYPE INTAMT POSTNTRN ECSRRSRV MATUREDT INTEARN4 POSTAMT OIFEEAMT OTHERAMT DAYS CUSTCODE BALANCE'))
-307	                raw = f'{int(mature):011d}'[:8]
-308	                try:
-309	                    mdate = date(int(raw[4:8]),int(raw[:2]),int(raw[2:4]))
-310	                except ValueError:
-311	                    r['MATDATE'],r['MATUREDT'] = None,None
-312	    member=f'LOAN{previous_month:02d}4'
-313	    previous = sample('SASLN',member,'ACCTNO NOTENO CURBAL') if ROW_LIMIT else c.read('SASLN',member)
-314	    previous = [keep(r,'ACCTNO NOTENO CURBAL') for r in previous]
-315	    prev = []
-316	    for r,flags in merge([previous,npl],('ACCTNO','NOTENO')):
-317	        if flags[1]:
-318	            r['PREVBAL'] = r.get('CURBAL')
-319	            prev.append(keep(r,'ACCTNO NOTENO PREVBAL'))
-320	    combined = []
-321	    for r,_ in merge([prev,loan,npl]):
-322	        r['PAYMENT'] = subtract(r.get('CURBAL'),r.get('PREVBAL'))
-323	    a, b = num(a), num(b)
-324	    return None if a is None or b is None else a - b
-325	        r['TOTIIS'] = rnd(sas_add(r.get('IIS'),r.get('OIFEEAMT')))
-326	    a, b = num(a), num(b)
-327	    return None if a is None or b is None else a + b
-328	        r['TOTAL'] = rnd(sas_add(r['TOTIIS'],r.get('SP')))
-329	        combined.append(r)
-330	    guarantees = _latest_notes(all_notes, zero_is_missing=True)
-331	    if not rows:
-332	    frame = _key_frame(rows, ('ACCTNO', 'NOTENO'))
-333	    if zero_is_missing:
-334	        frame = frame.with_columns(pl.when(pl.col('_k1') == 0).then(None).otherwise(pl.col('_k1')).alias('_k1'))
-335	    frame = frame.sort(['_k0', '_k1'], descending=[False, True],
-336	                       nulls_last=[False, zero_is_missing], maintain_order=True)
-337	    return [rows[i] for i in frame['_row']]
-338	    guarantees = sorted_rows(guarantees,unique=True)
-339	    guarantees = [keep(r,'ACCTNO NOTENO GUAREND') for r in guarantees]
-340	    rows = [r for r,flags in merge([combined,guarantees]) if flags[0]]
+    names = {f"{stem}.sas7bdat".casefold(), f"{stem}.csv".casefold()}
+    matches = sorted(path for path in folder.iterdir() if path.is_file() and path.name.casefold() in names)
+    if len(matches) != 1:
+        raise ValueError(f"Expected one SAS7BDAT or CSV member {stem} in {folder}, got {len(matches)}")
+    path = matches[0]
+    wanted = LOAN_FIELDS | {"ENTITY_CD"} if stem.startswith("ENRH_") else LOAN_FIELDS
+
+    def select_columns(columns):
+        missing = set(required) - {column.upper() for column in columns}
+        if missing:
+            raise ValueError(f"{path} is missing columns: {', '.join(sorted(missing))}")
+        return [column for column in columns if column.upper() in wanted]
+
+    def selected_rows(frame):
+        if entity is not None and "ENTITY_CD" in frame.columns:
+            is_pibb = pl.col("ENTITY_CD").cast(pl.String).str.strip_chars_end().eq("PIBB").fill_null(False)
+            frame = frame.filter(is_pibb if entity == "pibb" else ~is_pibb)
+        yield from frame.iter_rows(named=True)
+
+    if path.suffix.lower() == ".csv":
+        with path.open(encoding="utf-8-sig", newline="") as handle:
+            reader = csv.reader(handle)
+            header = next(reader, [])
+            selected = select_columns(header)
+            fields = [(header.index(column), column.upper()) for column in selected]
+            records = islice(filter(None, reader), row_limit)
+            while batch := list(islice(records, batch_size)):
+                frame = pl.DataFrame(
+                    {name: [row[index] if index < len(row) else None for row in batch]
+                     for index, name in fields},
+                    schema={name: pl.String for _, name in fields},
+                )
+                yield from selected_rows(frame)
+        return
+    try:
+        import pyreadstat
+    except ImportError as exc:
+        raise ValueError("Install pyreadstat to read SAS7BDAT inputs") from exc
+    reader = pyreadstat.read_sas7bdat
+    _, meta = reader(str(path), metadataonly=True, output_format="dict")
+    columns = select_columns(meta.column_names)
+    keys = [column.upper() for column in columns]
+    offset = 0
+    while (meta.number_rows is None or offset < meta.number_rows) and (row_limit is None or offset < row_limit):
+        size = batch_size if row_limit is None else min(batch_size, row_limit - offset)
+        raw, _ = reader(str(path), usecols=columns, row_offset=offset, row_limit=size, output_format="dict")
+        count = len(raw[columns[0]])
+        if not count:
+            break
+        frame = pl.DataFrame({key: raw[column] for key, column in zip(keys, columns)}, nan_to_null=True)
+        del raw
+        yield from selected_rows(frame)
+        offset += count
+        del frame
+        if count < size:
+            break
+
+
+class LoanWorkTable:
+    """Disk-backed equivalent of BNM.LOANTEMP, read afresh for each report."""
+
+    def __init__(self, directory, batch_size):
+        self.directory = directory
+        self.batch_size = batch_size
+        self.path = directory / "loantemp.bin"
+
+    def build(self, prepare, inputs, report_date):
+        def tagged_rows():
+            for source, rows in enumerate(inputs):
+                for row in rows:
+                    yield (key_value(row.get("ACCTNO")), source, row)
+
+        ordered = self.sort(tagged_rows(), lambda item: (item[0], item[1]), 2)
+        with self.path.open("wb") as handle:
+            for _, account in groupby(ordered, key=lambda item: item[0]):
+                sources = [[], [], []]
+                for _, source, row in account:
+                    sources[source].append(row)
+                for loan in prepare(*sources, report_date):
+                    pickle.dump(loan, handle, protocol=pickle.HIGHEST_PROTOCOL)
+
+    def __iter__(self):
+        with self.path.open("rb") as handle:
+            while handle.peek(1):
+                yield pickle.load(handle)
+
+    def sort(self, rows, key, key_count):
+        return disk_sort(rows, key, key_count, self.directory, self.batch_size)
+
+
+
+def read_branches(path, encoding):
+    branches = {}
+    with path.open("rb") as handle:
+        for record in handle:
+            if record[1:4].strip().isdigit():
+                branches[int(record[1:4])] = record[5:8].decode(encoding)
+    return branches
+
+
+
+def run_entity(args, entity, report_date, branches, log):
+    def checkpoint(percent, message):
+        log(f"{entity.upper()} {percent}% {message}")
+
+    checkpoint(0, "Started")
+    note_fields = ("ENTITY_CD", "ACCTNO", "COMMNO", "NOTENO")
+    suffix = report_date.strftime("%d")
+    limits = (args.batch_size, args.row_limit)
+    notes = read_table(args.enrichment, f"ENRH_LN_NOTE_D{suffix}", note_fields, *limits, entity=entity)
+    commitments = read_table(
+        args.enrichment, f"ENRH_LN_COMM_D{suffix}", ("ACCTNO", "COMMNO"), *limits, entity=entity
+    )
+    ln_folder, ln_prefix = (args.pbb_ln, "ln") if entity == "pbb" else (args.pibb_ln, "iln")
+    snapshots = read_table(ln_folder, f"{ln_prefix}{report_date:%y%m%d}",
+                           ("ACCTNO", "NOTENO", "BALANCE", "PRODUCT"), *limits)
+    prepare, arrears, npl, rps, cac = JOB_PROGRAMS[entity]
+    target = args.output / entity
+    target.mkdir(parents=True, exist_ok=True)
+    stamp = report_date.strftime("%Y%m%d")
+    text_name = f"ccdtxt1_{stamp}.txt"
+    rps_name = f"npl_arrears{stamp}.rps"
+    cac_name = f"npl_arrears{stamp}.cac"
+
+    names = [text_name]
+    with TemporaryDirectory(dir=target) as directory, TemporaryDirectory(dir=args.scratch) as scratch:
+        staging = Path(directory)
+        loans = LoanWorkTable(Path(scratch), args.batch_size)
+        loans.build(prepare, (notes, commitments, snapshots), report_date)
+        checkpoint(20, "Inputs merged and LOANTEMP ready")
+        report_arguments = (loans, report_date, branches, args.encoding)
+
+        def summary_records():
+            yield from arrears(*report_arguments)
+            checkpoint(40, "Loan arrears report generated")
+            yield from npl(*report_arguments)
+
+        write_records(staging / text_name, summary_records())
+        checkpoint(60, "NPL report generated and CCDTXT1 staged")
+        if report_date.day == 15:
+            write_records(staging / rps_name, rps(*report_arguments))
+            write_records(staging / cac_name, cac(staging / rps_name, loans.directory))
+            names.extend((rps_name, cac_name))
+            checkpoint(80, "RPS and CAC staged")
+        else:
+            checkpoint(80, "RPS and CAC skipped for this reporting date")
+        for name in names:
+            destination = target / name
+            (staging / name).replace(destination)
+            print(destination)
+        checkpoint(100, f"Published {len(names)} file(s)")
+
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--entity", choices=("pbb", "pibb", "both"), default="both")
+    parser.add_argument("--run-date", type=date.fromisoformat, default=date.today(), metavar="YYYY-MM-DD")
+    parser.add_argument("--enrichment", type=Path, default=Path("/sas/ln/dwh/enrichment"))
+    parser.add_argument("--pbb-ln", type=Path, default=Path("/dwh/lnd_ln"))
+    parser.add_argument("--pibb-ln", type=Path, default=Path("/dwh/ilnd_ln"))
+    parser.add_argument("--branch-file", type=Path, default=Path("/stgsrcsys/host/ftpfiles/DBRANCH.TXT"))
+    parser.add_argument("--output", type=Path,
+                        help="Output directory (defaults to ccd/testing when --row-limit is set)")
+    parser.add_argument("--encoding", default="utf-8", help="ASCII-compatible branch and output text encoding")
+    parser.add_argument("--batch-size", type=int, default=100_000, metavar="ROWS",
+                        help="Input and disk staging batch size (default: 100000)")
+    row_limit = parser.add_mutually_exclusive_group()
+    row_limit.add_argument("--test", dest="row_limit", action="store_const", const=100_000,
+                           help="Test with up to 100000 source records per input")
+    row_limit.add_argument("--row-limit", type=int, metavar="ROWS",
+                           help="Set a custom test limit per input before filtering")
+    parser.add_argument("--scratch", type=Path, help="Existing scratch directory for sort and working files")
+    parser.add_argument("--log-dir", type=Path, default=Path("/stgsrcsys/host/holding/pas"),
+                        help="Directory for a new checkpoint log for each invocation")
+    args = parser.parse_args()
+    if "BRANCH :".encode(args.encoding) != b"BRANCH :":
+        parser.error("--encoding must be ASCII-compatible")
+    if args.batch_size < 1:
+        parser.error("--batch-size must be at least 1")
+    if args.row_limit is not None and args.row_limit < 1:
+        parser.error("--row-limit must be at least 1")
+    if args.output is None:
+        args.output = OUTPUT_ROOT if args.row_limit is None else OUTPUT_ROOT / "testing"
+    report_date = args.run_date - timedelta(days=1)
+    try:
+        args.log_dir.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%dT%H%M%S")
+        log_path = args.log_dir / f"eiffccd1_{args.run_date:%Y%m%d}_{stamp}_{uuid4().hex[:8]}.log"
+        with log_path.open("x", encoding="utf-8", buffering=1) as handle:
+            def log(message):
+                timestamp = datetime.now().astimezone().isoformat(timespec="seconds")
+                handle.write(f"{timestamp} {message}\n")
+
+            print(f"Checkpoint log: {log_path}", flush=True)
+            log(f"START entity={args.entity} run_date={args.run_date} data_date={report_date}")
+            if args.row_limit is not None:
+                log(f"TEST row_limit_per_input={args.row_limit} output={args.output}")
+            if args.run_date.day not in {11, 16, 26}:
+                message = "CCD jobs run only on the 11th, 16th and 21st"
+                log(f"FAILED {message}")
+                parser.error(message)
+            try:
+                branches = read_branches(args.branch_file, args.encoding)
+                for entity in ("pbb", "pibb") if args.entity == "both" else (args.entity,):
+                    run_entity(args, entity, report_date, branches, log)
+            except Exception as error:
+                log(f"FAILED {type(error).__name__}: {error}")
+                raise
+            log("COMPLETE")
+    except (ImportError, ValueError, OSError, sqlite3.Error) as error:
+        parser.exit(1, f"ccd_reports: {error}\n")
+
+
+
+if __name__ == "__main__":
+    main()
+
+
+
+//FTPEICCD JOB (0216,0000,90,OPER),'FTP WAREHOURE',
+//         CLASS=A,REGION=64M,NOTIFY=&SYSUID,
+//         MSGCLASS=X,USER=OPCC
+/*JOBPARM S=S1M2
+//****************************************************************
+//**  FTP CCD NPL TO CCD DEPARTMENT, PUBLIC FINANCE
+//**  THIS JOB WILL RUN AFTER EIFMRPTS & PFBCCD SUCCESFULLY COMPLETED,
+//****************************************************************
+//*RUNSFTP  EXEC COZBATCH
+//*CMD.SYSUT1 DD DISP=SHR,DSN=OPER.PBB.PARMLIB(CSASSFTP)
+//*           DD *
+//*lzopts servercp=$servercp,notrim,overflow=trunc,mode=text
+//*lzopts linerule=$lr
+//*cd TEXTFILE
+//*cd CCD
+//*PUT //SAP.PBB.CCDTXTW CCDTEXT1.TXT
+//*PUT //SAP.PIBB.CCDTXTW ICCDTXT1.TXT
+//*EOB
+//****************************************************************
+//*  FTP HOST DATASETS TO DATA REPORT REPOSITORY SYSTEM (DRR)
+//****************************************************************
+//RUNSFTP  EXEC COZBATCH
+//CMD.SYSUT1 DD DISP=SHR,DSN=OPER.PBB.PARMLIB(DRR#SFTP)
+//           DD *
+lzopts servercp=$servercp,notrim,overflow=trunc,mode=text
+lzopts linerule=$lr
+cd "HPCC/LOANS IN ARREARS"
+PUT //SAP.PBB.CCDTXTW   CCDTEXT1.TXT
+PUT //SAP.PIBB.CCDTXTW  ICCDTXT1.TXT
+EOB
+
