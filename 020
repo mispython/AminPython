@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # WOFPIBB - Full PIBB annual write-off from EIIWOF02 through EIIWOF14.
 # Keep PBBELF.py beside this file. No HD or SFTP steps.
-# Read initial datasets directly from the PIBB root. Job 14 publishes separate x tables beside the originals.
+# Read initial datasets directly from the PIBB root. Job 14 publishes separate x tables in pythonpas/final.
 import argparse
 from datetime import datetime
 from pathlib import Path
@@ -17,7 +17,7 @@ DEFAULT_LIMIT = 0  # All input rows
 JOBS = tuple(f'EIIWOF{i:02}' for i in range(2, 15))
 
 
-NOTE_ROOT=Path('/exdwh/host/ln/npl_hp_sasdata/pibb/temp')
+NOTE_ROOT=Path('/stgsrcsys/host/holding/pythonpas/temp')
 
 def run(folder, log, dry_run, start=DEFAULT_START, stop=14, row_limit=DEFAULT_LIMIT):
     if dry_run or not any(start<=job<=stop for job in (3,7,12)):
@@ -36,7 +36,7 @@ def run_jobs(folder,log,dry_run,start,stop,row_limit,cache_dir):
     if cache_dir:env["WOFPIBB_NOTE_DIR"]=cache_dir
     if row_limit:
         subdir = 'test_20k' if row_limit == 20000 else 'test_1m'
-        report(f'TEST ONLY: first {row_limit:,} rows per input. Outputs under /exdwh/host/ln/npl_hp_sasdata/pibb/woff/{subdir}/')
+        report(f'TEST ONLY: first {row_limit:,} rows per input. Outputs under /stgsrcsys/host/holding/pythonpas/woff/{subdir}/')
     else:
         report('FULL RUN: no input limit')
     catalog = Path(__file__).resolve().with_name('PBBELF.py')
@@ -102,7 +102,7 @@ def main():
 
 # Shared source blocks are stored once. Each job still runs independently.
 _SHARED_SETUP_1 = r'''
-OUTPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pibb/woff'
+OUTPUT_ROOT = '/stgsrcsys/host/holding/pythonpas/woff'
 SASDATA_PATHS = {
     'SAP.PBB.NPL.HP.SASDATA': '/exdwh/host/ln/npl_hp_sasdata/pbb',
     'SAP.PIBB.NPL.HP.SASDATA': '/exdwh/host/ln/npl_hp_sasdata/pibb',
@@ -497,7 +497,7 @@ class Context:
     def assert_output_path(self, path):
         if ROW_LIMIT and TEST_ROOT.resolve() not in Path(path).resolve().parents:
             raise ValueError(f'Test output outside {TEST_ROOT}: {path}')
-        report_root = Path(self.cfg.get('reports', '/dwh/ftp/drr')).resolve()
+        report_root = Path(self.cfg.get('reports', '/stgsrcsys/host/holding/pythonpas/reports')).resolve()
         report_target = Path(path).resolve()
         if report_root in report_target.parents:
             return
@@ -1425,7 +1425,7 @@ import os
 from itertools import islice
 from pathlib import Path
 ROW_LIMIT = int(os.environ.get('WOFPIBB_ROW_LIMIT','0')) or None
-TEST_ROOT = Path('/exdwh/host/ln/npl_hp_sasdata/pibb/woff') / ('test_20k' if ROW_LIMIT == 20000 else 'test_1m')
+TEST_ROOT = Path('/stgsrcsys/host/holding/pythonpas/woff') / ('test_20k' if ROW_LIMIT == 20000 else 'test_1m')
 
 def test_paths(cfg):
     if ROW_LIMIT is None:return
@@ -1462,8 +1462,8 @@ import uuid
         r'''
 import saspy
 INPUT_FILE = Path("/host_pq/loan/input/WRI2OFF_MIS.txt")
-TEXT_FILE = Path("/dwh/ftp/drr/woffhpx.txt")
-SAS_FOLDER = Path("/exdwh/host/ln/npl_hp_sasdata/pibb/woff")
+TEXT_FILE = Path("/stgsrcsys/host/holding/pythonpas/reports/woffhpx.txt")
+SAS_FOLDER = Path("/stgsrcsys/host/holding/pythonpas/woff")
 if ROW_LIMIT:
     SAS_FOLDER = TEST_ROOT
     TEXT_FILE = TEST_ROOT/'reports'/TEXT_FILE.name
@@ -1581,7 +1581,7 @@ def job_settings():
             'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
             'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
         },
-        'reports': '/dwh/ftp/drr',
+        'reports': '/stgsrcsys/host/holding/pythonpas/reports',
         'files': {},  # This job reads SAS datasets only.
     }
 """EIIWOF03: initialize this job, then call the original MNP program sequence."""
@@ -1614,13 +1614,13 @@ def initialize(settings=None, run_date=None, context_type=Context):
         return (path if path.is_absolute() else context.base / path).resolve()
     try:
         input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-        output_root = local_path(context.cfg.get('output_root', '/exdwh/host/ln/npl_hp_sasdata/pibb/woff'))
+        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/woff'))
         context.cfg['input_root'] = str(input_root)
         context.cfg['output_root'] = str(output_root)
         libraries = context.cfg.setdefault('libraries', {})
         libraries['LOAN'] = str(local_path(context.cfg['lnnote_root']))
         libraries['NPL6'] = str(output_root)  # Working x datasets
-        context.cfg.setdefault('reports', '/dwh/ftp/drr')
+        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/reports')
         context.cfg.setdefault('output_format', 'sas7bdat')
         context.cfg.setdefault('output_suffix', 'x')
         context.reporting_date()  # 27 December run; 26 December data.
@@ -1676,7 +1676,7 @@ def job_settings():
             'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
             'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
         },
-        'reports': '/dwh/ftp/drr',
+        'reports': '/stgsrcsys/host/holding/pythonpas/reports',
         'files': {},  # IIS processing reads SAS datasets only.
     }
 """EIIWOF04: initialize this job, then call the original MNP program sequence."""
@@ -1720,12 +1720,12 @@ def initialize(settings=None, run_date=None, context_type=Context):
         return (path if path.is_absolute() else context.base / path).resolve()
     try:
         input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-        output_root = local_path(context.cfg.get('output_root', '/exdwh/host/ln/npl_hp_sasdata/pibb/woff'))
+        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/woff'))
         context.cfg['input_root'] = str(input_root)
         context.cfg['output_root'] = str(output_root)
         libraries = context.cfg.setdefault('libraries', {})
         libraries['NPL'] = str(output_root)  # Working x datasets
-        context.cfg.setdefault('reports', '/dwh/ftp/drr')
+        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/reports')
         context.cfg.setdefault('output_format', 'sas7bdat')
         context.cfg.setdefault('output_suffix', 'x')
         context.reporting_date()  # Data date comes from this main job's scheduled date.
@@ -1781,13 +1781,13 @@ def job_settings():
             'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
             'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
         },
-        'reports': '/dwh/ftp/drr',
+        'reports': '/stgsrcsys/host/holding/pythonpas/reports',
         'files': {
             'WOFF': '/host_pq/loan/input/WRI2OFF_MIS.txt',
             'WOFFC': '/host_pq/loan/input/woff02.txt',
             'PATCH': '/host_pq/loan/input/woff03.txt',
-            'WOFFACCT': '/dwh/ftp/drr/HPTXT1x.txt',
-            'WOFFACC2': '/dwh/ftp/drr/HPTXT2x.txt',
+            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/reports/HPTXT1x.txt',
+            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/reports/HPTXT2x.txt',
         },
     }
 """EIIWOF05: initialize this job, then call the original MNP program sequence."""
@@ -1831,12 +1831,12 @@ def initialize(settings=None, run_date=None, context_type=Context):
         return (path if path.is_absolute() else context.base / path).resolve()
     try:
         input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-        output_root = local_path(context.cfg.get('output_root', '/exdwh/host/ln/npl_hp_sasdata/pibb/woff'))
+        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/woff'))
         context.cfg['input_root'] = str(input_root)
         context.cfg['output_root'] = str(output_root)
         libraries = context.cfg.setdefault('libraries', {})
         libraries['NPL'] = str(output_root)  # Working x datasets
-        context.cfg.setdefault('reports', '/dwh/ftp/drr')
+        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/reports')
         context.cfg.setdefault('output_format', 'sas7bdat')
         context.cfg.setdefault('output_suffix', 'x')
         context.reporting_date()  # 27 December run; 26 December data.
@@ -1892,13 +1892,13 @@ def job_settings():
             'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
             'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
         },
-        'reports': '/dwh/ftp/drr',
+        'reports': '/stgsrcsys/host/holding/pythonpas/reports',
         'files': {
             'WOFF': '/host_pq/loan/input/WRI2OFF_MIS.txt',
             'WOFFC': '/host_pq/loan/input/woff02.txt',
             'PATCH': '/host_pq/loan/input/woff03.txt',
-            'WOFFACCT': '/dwh/ftp/drr/HPTXT1x.txt',
-            'WOFFACC2': '/dwh/ftp/drr/HPTXT2x.txt',
+            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/reports/HPTXT1x.txt',
+            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/reports/HPTXT2x.txt',
         },
     }
 """EIIWOF06: initialize this job, then call the original MNP program sequence."""
@@ -1942,12 +1942,12 @@ def initialize(settings=None, run_date=None, context_type=Context):
         return (path if path.is_absolute() else context.base / path).resolve()
     try:
         input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-        output_root = local_path(context.cfg.get('output_root', '/exdwh/host/ln/npl_hp_sasdata/pibb/woff'))
+        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/woff'))
         context.cfg['input_root'] = str(input_root)
         context.cfg['output_root'] = str(output_root)
         libraries = context.cfg.setdefault('libraries', {})
         libraries['NPL'] = str(output_root)  # Working x datasets
-        context.cfg.setdefault('reports', '/dwh/ftp/drr')
+        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/reports')
         context.cfg.setdefault('output_format', 'sas7bdat')
         context.cfg.setdefault('output_suffix', 'x')
         context.reporting_date()  # 27 December run; 26 December data.
@@ -2012,13 +2012,13 @@ def job_settings():
             'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
             'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
         },
-        'reports': '/dwh/ftp/drr',
+        'reports': '/stgsrcsys/host/holding/pythonpas/reports',
         'files': {
             'WOFF': '/host_pq/loan/input/WRI2OFF_MIS.txt',
             'WOFFC': '/host_pq/loan/input/woff02.txt',
             'PATCH': '/host_pq/loan/input/woff03.txt',
-            'WOFFACCT': '/dwh/ftp/drr/HPTXT1x.txt',
-            'WOFFACC2': '/dwh/ftp/drr/HPTXT2x.txt',
+            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/reports/HPTXT1x.txt',
+            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/reports/HPTXT2x.txt',
         },
     }
 
@@ -2130,7 +2130,7 @@ class Context:
     def assert_output_path(self, path):
         if ROW_LIMIT and TEST_ROOT.resolve() not in Path(path).resolve().parents:
             raise ValueError(f'Test output outside {TEST_ROOT}: {path}')
-        report_root = Path(self.cfg.get('reports', '/dwh/ftp/drr')).resolve()
+        report_root = Path(self.cfg.get('reports', '/stgsrcsys/host/holding/pythonpas/reports')).resolve()
         report_target = Path(path).resolve()
         if report_root in report_target.parents:
             return
@@ -2545,14 +2545,14 @@ def initialize(settings=None, run_date=None, context_type=Context):
         return (path if path.is_absolute() else context.base / path).resolve()
     try:
         input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-        output_root = local_path(context.cfg.get('output_root', '/exdwh/host/ln/npl_hp_sasdata/pibb/woff'))
+        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/woff'))
         context.cfg['input_root'] = str(input_root)
         context.cfg['output_root'] = str(output_root)
         libraries = context.cfg.setdefault('libraries', {})
         libraries['NPL'] = str(output_root)  # Working x datasets
         libraries['LOAN'] = str(local_path(context.cfg['lnnote_root']))
         libraries['SASLN'] = str(local_path(libraries.get('SASLN', str(input_root))))
-        context.cfg.setdefault('reports', '/dwh/ftp/drr')
+        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/reports')
         context.cfg.setdefault('output_format', 'sas7bdat')
         context.cfg.setdefault('output_suffix', 'x')
         context.reporting_date()  # 27 December run; 26 December data.
@@ -2608,13 +2608,13 @@ def job_settings():
             'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
             'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
         },
-        'reports': '/dwh/ftp/drr',
+        'reports': '/stgsrcsys/host/holding/pythonpas/reports',
         'files': {
             'WOFF': '/host_pq/loan/input/WRI2OFF_MIS.txt',
             'WOFFC': '/host_pq/loan/input/woff02.txt',
             'PATCH': '/host_pq/loan/input/woff03.txt',
-            'WOFFACCT': '/dwh/ftp/drr/HPTXT1x.txt',
-            'WOFFACC2': '/dwh/ftp/drr/HPTXT2x.txt',
+            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/reports/HPTXT1x.txt',
+            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/reports/HPTXT2x.txt',
         },
     }
 
@@ -2730,12 +2730,12 @@ def initialize(settings=None, run_date=None, context_type=Context):
         return (path if path.is_absolute() else context.base / path).resolve()
     try:
         input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-        output_root = local_path(context.cfg.get('output_root', '/exdwh/host/ln/npl_hp_sasdata/pibb/woff'))
+        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/woff'))
         context.cfg['input_root'] = str(input_root)
         context.cfg['output_root'] = str(output_root)
         libraries = context.cfg.setdefault('libraries', {})
         libraries['NPL'] = str(output_root)  # Working x datasets
-        context.cfg.setdefault('reports', '/dwh/ftp/drr')
+        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/reports')
         context.cfg.setdefault('output_format', 'sas7bdat')
         context.cfg.setdefault('output_suffix', 'x')
         context.reporting_date()  # 27 December run; 26 December data.
@@ -2791,13 +2791,13 @@ def job_settings():
             'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
             'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
         },
-        'reports': '/dwh/ftp/drr',
+        'reports': '/stgsrcsys/host/holding/pythonpas/reports',
         'files': {
             'WOFF': '/host_pq/loan/input/WRI2OFF_MIS.txt',
             'WOFFC': '/host_pq/loan/input/woff02.txt',
             'PATCH': '/host_pq/loan/input/woff03.txt',
-            'WOFFACCT': '/dwh/ftp/drr/HPTXT1x.txt',
-            'WOFFACC2': '/dwh/ftp/drr/HPTXT2x.txt',
+            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/reports/HPTXT1x.txt',
+            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/reports/HPTXT2x.txt',
         },
     }
 
@@ -2929,13 +2929,13 @@ def initialize(settings=None, run_date=None, context_type=Context):
         return (path if path.is_absolute() else context.base / path).resolve()
     try:
         input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-        output_root = local_path(context.cfg.get('output_root', '/exdwh/host/ln/npl_hp_sasdata/pibb/woff'))
+        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/woff'))
         context.cfg['input_root'] = str(input_root)
         context.cfg['output_root'] = str(output_root)
         libraries = context.cfg.setdefault('libraries', {})
         libraries['NPLA'] = str(local_path(libraries.get('NPLA', str(input_root))))
         libraries['NPL'] = str(output_root)  # Working x datasets
-        context.cfg.setdefault('reports', '/dwh/ftp/drr')
+        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/reports')
         context.cfg.setdefault('output_format', 'sas7bdat')
         context.cfg.setdefault('output_suffix', 'x')
         context.reporting_date()  # 27 December run; 26 December data.
@@ -2991,13 +2991,13 @@ def job_settings():
             'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
             'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
         },
-        'reports': '/dwh/ftp/drr',
+        'reports': '/stgsrcsys/host/holding/pythonpas/reports',
         'files': {
             'WOFF': '/host_pq/loan/input/WRI2OFF_MIS.txt',
             'WOFFC': '/host_pq/loan/input/woff02.txt',
             'PATCH': '/host_pq/loan/input/woff03.txt',
-            'WOFFACCT': '/dwh/ftp/drr/HPTXT1x.txt',
-            'WOFFACC2': '/dwh/ftp/drr/HPTXT2x.txt',
+            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/reports/HPTXT1x.txt',
+            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/reports/HPTXT2x.txt',
         },
     }
 
@@ -3116,13 +3116,13 @@ def initialize(settings=None, run_date=None, context_type=Context):
         return (path if path.is_absolute() else context.base / path).resolve()
     try:
         input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-        output_root = local_path(context.cfg.get('output_root', '/exdwh/host/ln/npl_hp_sasdata/pibb/woff'))
+        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/woff'))
         context.cfg['input_root'] = str(input_root)
         context.cfg['output_root'] = str(output_root)
         libraries = context.cfg.setdefault('libraries', {})
         libraries['NPLA'] = str(local_path(libraries.get('NPLA', str(input_root))))
         libraries['NPL'] = str(output_root)  # Working x datasets
-        context.cfg.setdefault('reports', '/dwh/ftp/drr')
+        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/reports')
         context.cfg.setdefault('output_format', 'sas7bdat')
         context.cfg.setdefault('output_suffix', 'x')
         context.reporting_date()  # 27 December run; 26 December data.
@@ -3178,13 +3178,13 @@ def job_settings():
             'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
             'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
         },
-        'reports': '/dwh/ftp/drr',
+        'reports': '/stgsrcsys/host/holding/pythonpas/reports',
         'files': {
             'WOFF': '/host_pq/loan/input/WRI2OFF_MIS.txt',
             'WOFFC': '/host_pq/loan/input/woff02.txt',
             'PATCH': '/host_pq/loan/input/woff03.txt',
-            'WOFFACCT': '/dwh/ftp/drr/HPTXT1x.txt',
-            'WOFFACC2': '/dwh/ftp/drr/HPTXT2x.txt',
+            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/reports/HPTXT1x.txt',
+            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/reports/HPTXT2x.txt',
         },
     }
 
@@ -3300,12 +3300,12 @@ def initialize(settings=None, run_date=None, context_type=Context):
         return (path if path.is_absolute() else context.base / path).resolve()
     try:
         input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-        output_root = local_path(context.cfg.get('output_root', '/exdwh/host/ln/npl_hp_sasdata/pibb/woff'))
+        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/woff'))
         context.cfg['input_root'] = str(input_root)
         context.cfg['output_root'] = str(output_root)
         libraries = context.cfg.setdefault('libraries', {})
         libraries['NPL'] = str(output_root)  # Working x datasets
-        context.cfg.setdefault('reports', '/dwh/ftp/drr')
+        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/reports')
         context.cfg.setdefault('output_format', 'sas7bdat')
         context.cfg.setdefault('output_suffix', 'x')
         context.reporting_date()  # 27 December run; 26 December data.
@@ -3365,13 +3365,13 @@ def job_settings():
             'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
             'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
         },
-        'reports': '/dwh/ftp/drr',
+        'reports': '/stgsrcsys/host/holding/pythonpas/reports',
         'files': {
             'WOFF': '/host_pq/loan/input/WRI2OFF_MIS.txt',
             'WOFFC': '/host_pq/loan/input/woff02.txt',
             'PATCH': '/host_pq/loan/input/woff03.txt',
-            'WOFFACCT': '/dwh/ftp/drr/HPTXT1x.txt',
-            'WOFFACC2': '/dwh/ftp/drr/HPTXT2x.txt',
+            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/reports/HPTXT1x.txt',
+            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/reports/HPTXT2x.txt',
         },
     }
 """EIIWOF12: initialize this job, then call the original MNP program sequence."""
@@ -3404,13 +3404,13 @@ def initialize(settings=None, run_date=None, context_type=Context):
         return (path if path.is_absolute() else context.base / path).resolve()
     try:
         input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-        output_root = local_path(context.cfg.get('output_root', '/exdwh/host/ln/npl_hp_sasdata/pibb/woff'))
+        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/woff'))
         context.cfg['input_root'] = str(input_root)
         context.cfg['output_root'] = str(output_root)
         libraries = context.cfg.setdefault('libraries', {})
         libraries['LOAN'] = str(local_path(context.cfg['lnnote_root']))
         libraries['NPL6'] = str(output_root)  # Working x datasets
-        context.cfg.setdefault('reports', '/dwh/ftp/drr')
+        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/reports')
         context.cfg.setdefault('output_format', 'sas7bdat')
         context.cfg.setdefault('output_suffix', 'x')
         context.reporting_date()  # 27 December run; 26 December data.
@@ -3466,13 +3466,13 @@ def job_settings():
             'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
             'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
         },
-        'reports': '/dwh/ftp/drr',
+        'reports': '/stgsrcsys/host/holding/pythonpas/reports',
         'files': {
             'WOFF': '/host_pq/loan/input/WRI2OFF_MIS.txt',
             'WOFFC': '/host_pq/loan/input/woff02.txt',
             'PATCH': '/host_pq/loan/input/woff03.txt',
-            'WOFFACCT': '/dwh/ftp/drr/HPTXT1x.txt',
-            'WOFFACC2': '/dwh/ftp/drr/HPTXT2x.txt',
+            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/reports/HPTXT1x.txt',
+            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/reports/HPTXT2x.txt',
         },
     }
 """EIIWOF13: initialize this job, then call the original MNP program sequence."""
@@ -3526,12 +3526,12 @@ def initialize(settings=None, run_date=None, context_type=Context):
         return (path if path.is_absolute() else context.base / path).resolve()
     try:
         input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-        output_root = local_path(context.cfg.get('output_root', '/exdwh/host/ln/npl_hp_sasdata/pibb/woff'))
+        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/woff'))
         context.cfg['input_root'] = str(input_root)
         context.cfg['output_root'] = str(output_root)
         libraries = context.cfg.setdefault('libraries', {})
         libraries['NPL'] = str(output_root)  # Working x datasets
-        context.cfg.setdefault('reports', '/dwh/ftp/drr')
+        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/reports')
         context.cfg.setdefault('output_format', 'sas7bdat')
         context.cfg.setdefault('output_suffix', 'x')
         context.reporting_date()  # 27 December run; 26 December data.
@@ -3587,13 +3587,13 @@ def job_settings():
             'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
             'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
         },
-        'reports': '/dwh/ftp/drr',
+        'reports': '/stgsrcsys/host/holding/pythonpas/reports',
         'files': {
             'WOFF': '/host_pq/loan/input/WRI2OFF_MIS.txt',
             'WOFFC': '/host_pq/loan/input/woff02.txt',
             'PATCH': '/host_pq/loan/input/woff03.txt',
-            'WOFFACCT': '/dwh/ftp/drr/HPTXT1x.txt',
-            'WOFFACC2': '/dwh/ftp/drr/HPTXT2x.txt',
+            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/reports/HPTXT1x.txt',
+            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/reports/HPTXT2x.txt',
         },
     }
 
@@ -3694,7 +3694,7 @@ class Context:
             extension = self.cfg.get('output_format', 'parquet')
             if extension not in ('parquet', 'sas7bdat'):
                 raise ValueError('Final source updates require Parquet or SAS7BDAT')
-            destination = TEST_ROOT/'final' if ROW_LIMIT else self.path('libraries','NPLA')
+            destination = TEST_ROOT/'final' if ROW_LIMIT else self.holding().parent/'final'
             return destination / (name.lower() + 'x.' + extension)
         if self.cfg.get('output_root'):
             suffix = self.cfg.get('output_suffix', 'x')
@@ -3713,11 +3713,11 @@ class Context:
     def assert_output_path(self, path):
         if ROW_LIMIT and TEST_ROOT.resolve() not in Path(path).resolve().parents:
             raise ValueError(f'Test output outside {TEST_ROOT}: {path}')
-        report_root = Path(self.cfg.get('reports', '/dwh/ftp/drr')).resolve()
+        report_root = Path(self.cfg.get('reports', '/stgsrcsys/host/holding/pythonpas/reports')).resolve()
         report_target = Path(path).resolve()
         if report_root in report_target.parents:
             return
-        final_root = (TEST_ROOT/'final' if ROW_LIMIT else self.path('libraries','NPLA')).resolve()
+        final_root = (TEST_ROOT/'final' if ROW_LIMIT else self.holding().parent/'final').resolve()
         final_target = Path(path).resolve()
         if (final_target.parent == final_root
                 and final_target.stem.upper() in {'WIISX', 'WSP2X', 'WAQX', 'WOFFTOTX'}
@@ -3995,13 +3995,13 @@ def initialize(settings=None, run_date=None, context_type=Context):
         return (path if path.is_absolute() else context.base / path).resolve()
     try:
         input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-        output_root = local_path(context.cfg.get('output_root', '/exdwh/host/ln/npl_hp_sasdata/pibb/woff'))
+        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/woff'))
         context.cfg['input_root'] = str(input_root)
         context.cfg['output_root'] = str(output_root)
         libraries = context.cfg.setdefault('libraries', {})
         libraries['NPL'] = str(output_root)  # Working x datasets
         libraries['NPLA'] = str(local_path(libraries.get('NPLA', str(input_root))))
-        context.cfg.setdefault('reports', '/dwh/ftp/drr')
+        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/reports')
         context.cfg.setdefault('output_format', 'sas7bdat')
         context.cfg.setdefault('output_suffix', 'x')
         context.reporting_date()  # 27 December run; 26 December data.
@@ -5723,13 +5723,13 @@ def job_settings():
             'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
             'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
         },
-        'reports': '/dwh/ftp/drr',
+        'reports': '/stgsrcsys/host/holding/pythonpas/reports',
         'files': {
             'WOFF': '/host_pq/loan/input/WRI2OFF_MIS.txt',
             'WOFFC': '/host_pq/loan/input/woff02.txt',
             'PATCH': '/host_pq/loan/input/woff03.txt',
-            'WOFFACCT': '/dwh/ftp/drr/HPTXT1x.txt',
-            'WOFFACC2': '/dwh/ftp/drr/HPTXT2x.txt',
+            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/reports/HPTXT1x.txt',
+            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/reports/HPTXT2x.txt',
         },
     }
 
@@ -6301,12 +6301,12 @@ def initialize(settings=None, run_date=None, context_type=Context):
         return (path if path.is_absolute() else context.base / path).resolve()
     try:
         input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-        output_root = local_path(context.cfg.get('output_root', '/exdwh/host/ln/npl_hp_sasdata/pibb/woff'))
+        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/woff'))
         context.cfg['input_root'] = str(input_root)
         context.cfg['output_root'] = str(output_root)
         libraries = context.cfg.setdefault('libraries', {})
         libraries['NPL'] = str(output_root)  # Working x datasets
-        context.cfg.setdefault('reports', '/dwh/ftp/drr')
+        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/reports')
         context.cfg.setdefault('output_format', 'sas7bdat')
         context.cfg.setdefault('output_suffix', 'x')
         context.reporting_date()  # 27 December run; 26 December data.
@@ -6362,13 +6362,13 @@ def job_settings():
             'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
             'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
         },
-        'reports': '/dwh/ftp/drr',
+        'reports': '/stgsrcsys/host/holding/pythonpas/reports',
         'files': {
             'WOFF': '/host_pq/loan/input/WRI2OFF_MIS.txt',
             'WOFFC': '/host_pq/loan/input/woff02.txt',
             'PATCH': '/host_pq/loan/input/woff03.txt',
-            'WOFFACCT': '/dwh/ftp/drr/HPTXT1x.txt',
-            'WOFFACC2': '/dwh/ftp/drr/HPTXT2x.txt',
+            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/reports/HPTXT1x.txt',
+            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/reports/HPTXT2x.txt',
         },
     }
 
@@ -6645,12 +6645,12 @@ def initialize(settings=None, run_date=None, context_type=Context):
         return (path if path.is_absolute() else context.base / path).resolve()
     try:
         input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-        output_root = local_path(context.cfg.get('output_root', '/exdwh/host/ln/npl_hp_sasdata/pibb/woff'))
+        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/woff'))
         context.cfg['input_root'] = str(input_root)
         context.cfg['output_root'] = str(output_root)
         libraries = context.cfg.setdefault('libraries', {})
         libraries['NPL'] = str(output_root)  # Working x datasets
-        context.cfg.setdefault('reports', '/dwh/ftp/drr')
+        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/reports')
         context.cfg.setdefault('output_format', 'sas7bdat')
         context.cfg.setdefault('output_suffix', 'x')
         context.reporting_date()  # 27 December run; 26 December data.
