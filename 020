@@ -1,3 +1,7 @@
+%LET date = '01DEC26'D;
+%include '/stgsrcsys/host/uat/DM_PL_RECON.sas';
+
+
 /**************************************************************************** 
  * Job:             DM_PL_RECON                           A57ZX8YI.BF0002E2 * 
  * Description:                                                             * 
