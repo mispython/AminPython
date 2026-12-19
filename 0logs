@@ -1,9 +1,7 @@
 Job / input SAS	Original libname / DSN	Path Linux	Yang masih belum jumpa
 Kedua-dua weekly — WALALW	PBB SAP.PBB.FISS.TXT(0) · PIBB SAP.PIBB.FISS.TXT(0)	—	Fail teks Walker bagi kedua-dua bank.
-EIIBWEEK — ALW.REPTDATE	SAP.PIBB.RDAL1	—	Dataset yang membekalkan tarikh ALW.
 Kedua-dua weekly — BNM.MELW&REPTMON&NOWK	PBB SAP.PBB.D&REPTYEAR · PIBB SAP.PIBB.D&REPTYEAR	—	Folder dan member MELW, contohnya MELW111 atau MELW112.
 Kedua-dua weekly — CISDP.DEPOSIT	SAP.PBB.CISBEXT.DP	—	Dataset Linux yang membekalkan ACCTNO dan CUSTNO.
-Kedua-dua weekly / EIBWRPT1 — LOAN.REPTDATE, DEPOSIT.REPTDATE, FD.REPTDATE mengikut step	PBB/PIBB MNILN(0), MNITB(0), MNIFD(0)	—	Path dataset tarikh. EIBWRPT1 guna tarikh DEPOSIT dalam step deposit dan tarikh LOAN dalam EIBMISWT.
 EIBWRPT1 — CRM.ISLM12 dalam EIBMISWT	SAP.PBB.CRMCUMLN	—	Path sebenar islm12.sas7bdat. Calon crmcum_2026.sas7bdat belum dipadankan dengan member ini.
 EIBWRPT1 — MIS.DYIBU12 dalam DIBMIS01, DIBMISM1	SAP.PIBB.ISLM.SASDATA	—	Path dyibu12.sas7bdat.
 EIBWRPT1 — MIS.DYIBU12 dalam EIBWIS01	Source rujuk libref MIS. Assignment MIS belum ditemui dalam step JCL.	—	Library asal dan path fail.
