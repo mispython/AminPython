@@ -1,5 +1,28 @@
 Weekly input 
 
+May refer job FTPYTCSM
+
+//FTPYFISS JOB MSGCLASS=X,MSGLEVEL=(1,1),REGION=8M                     
+//******************************************************************   
+//* A2026-49201 WEF20102026                                            
+//* SFTP PROFIT ON EXCHANGE TO EDW SERVER                              
+//******************************************************************   
+//*%OPC SCAN                                                           
+//RUNSFTP  EXEC COZBATCH                                               
+//CMD.SYSUT1 DD DISP=SHR,DSN=OPER.PBB.PARMLIB(EDW#SFTP)                
+//           DD *                                                      
+lzopts servercp=$servercp,notrim,overflow=trunc,mode=text              
+lzopts linerule=$lr                                                    
+cd /host_pq/mis/input/textfile                                         
+put //SAP.PBB.FISS.TXT(0)    FISSPBB.txt                             
+put //SAP.PIBB.FISS.TXT(0)   FISSPIBB.txt                            
+cd /sasdata/dwh/trigger_file                                           
+put //SAP.DAY.CONTROL            TRIGGER_PY_WEEK_FISS.txt                   
+EOB                                                                    
+
+
+
+
 VIEW       CHGMAN.XOPR.FTP(FTPOPBL1) - 01.01               Columns 00001 00072 
 Command ===>                                                  Scroll ===> CSR  
 ==MSG> -Warning- The UNDO command is not available until you change            
