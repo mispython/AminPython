@@ -1,3 +1,41 @@
+Weekly input 
+
+VIEW       CHGMAN.XOPR.FTP(FTPOPBL1) - 01.01               Columns 00001 00072 
+Command ===>                                                  Scroll ===> CSR  
+==MSG> -Warning- The UNDO command is not available until you change            
+==MSG>           your edit profile using the command RECOVERY ON.              
+000001 //FTPOPBL1 JOB MSGCLASS=X,MSGLEVEL=(1,1),REGION=8M                      
+000002 //******************************************************************    
+000003 //* A2026-49201 WEF20102026                                             
+000004 //* SFTP PROFIT ON EXCHANGE TO EDW SERVER                               
+000005 //******************************************************************    
+000006 //*%OPC SCAN                                                            
+000007 //RUNSFTP  EXEC COZBATCH                                                
+000008 //CMD.SYSUT1 DD DISP=SHR,DSN=OPER.PBB.PARMLIB(EDW#SFTP)                 
+000009 //           DD *                                                       
+000010 lzopts servercp=$servercp,notrim,overflow=trunc,mode=text               
+000011 lzopts linerule=$lr                                                     
+000012 cd /host_pq/mis/input/textfile                                          
+000013 put //SAP.PBB.FISS.TEXT.DAILY    FISSD.txt                              
+000014 put //SAP.PIBB.FISS.TEXT.DAILY   FISSID.txt                             
+000015 cd /sasdata/dwh/trigger_file                                            
+000016 put //SAP.DAY.CONTROL            TRIGGER_DLY_FCY.txt                    
+000017 EOB                                                                     
+
+
+
+
+
+
+
+
+==================================================================================
+
+
+
+
+
+
 /host_pq/mis/input/WRI2OFF.txt
 
 //FTPKAPBM EXEC COZBATCH
