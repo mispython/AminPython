@@ -1,658 +1,129 @@
-
-
-The CONTENTS Procedure
-
-
-
-
-
-
-
-
-
-
-Data Set Name
-EQ.CRA261215 
-Observations
-11 
-
-Member Type
-DATA 
-Variables
-55 
-
-Engine
-V9 
-Indexes
-0 
-
-Created
-12/16/2026 03:32:33 
-Observation Length
-481 
-
-Last Modified
-12/16/2026 03:32:33 
-Deleted Observations
-0 
-
-Protection
-  
-Compressed
-CHAR 
-
-Data Set Type
-  
-Reuse Space
-NO 
-
-Label
-  
-Point to Observations
-YES 
-
-Data Representation
-SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
-Sorted
-NO 
-
-Encoding
-latin1 Western (ISO) 
- 
-  
-
-
-
-
-
-
-
-Engine/Host Dependent Information
-
-
-
-Data Set Page Size
-65536 
-
-Number of Data Set Pages
-2 
-
-Number of Data Set Repairs
-0 
-
-Filename
-/dwh/eq_d/cra261215.sas7bdat 
-
-Release Created
-9.0401M9 
-
-Host Created
-Linux 
-
-Inode Number
-6445899023 
-
-Access Permission
-rw-r----- 
-
-Owner Name
-sasdemo_edw 
-
-File Size
-192KB 
-
-File Size (bytes)
-196608 
-
-
-
-
-
-
-
-
-
-
-Variables in Creation Order
-
-
-#
-
-Variable
-
-Type
-
-Len
-
-
-
-1
-DEALTYPE Char 5 
-
-2
-DEALREF Char 13 
-
-3
-CURRENCY Char 3 
-
-4
-FACE_VALUE_ORI_STRUC Num 8 
-
-5
-FACE_VALUE_ORI_FUND Num 8 
-
-6
-FACE_VALUE_REDEEM_STRUC Num 8 
-
-7
-FACE_VALUE_REDEEM_FUND Num 8 
-
-8
-FACE_VALUE_FINAL_STRUC Num 8 
-
-9
-FACE_VALUE_FINAL_FUND Num 8 
-
-10
-SPOTRATE Num 8 
-
-11
-FACE_VALUE_FINAL_STRUC_MYR Num 8 
-
-12
-FACE_VALUE_FINAL_FUND_MYR Num 8 
-
-13
-REC_PAY_TYPE_STRUC Char 3 
-
-14
-REC_PAY_TYPE_FUND Char 3 
-
-15
-INDEX_RATE_TYPE_STRUC Char 5 
-
-16
-BENCHMARK_RATE_TYPE_STRUC Char 13 
-
-17
-INDEX_RATE_TYPE_FUND Char 13 
-
-18
-REC_RATE_STRUC Num 8 
-
-19
-PAY_RATE_STRUC Num 8 
-
-20
-REC_RATE_FUND Num 8 
-
-21
-PAY_RATE_FUND Num 8 
-
-22
-INT_PAY_STRUC Num 8 
-
-23
-INT_REC_STRUC Num 8 
-
-24
-INT_PAY_FUND Num 8 
-
-25
-INT_REC_FUND Num 8 
-
-26
-MTM_GAIN_AMT Num 8 
-
-27
-MTM_LOSS_AMT Num 8 
-
-28
-UPFRONT_FEE_STRUC Num 8 
-
-29
-UPFRONT_FEE_FUND Num 8 
-
-30
-TRANSFER_PRICE_AMT Num 8 
-
-31
-PENALTY_FEE Num 8 
-
-32
-TRADE_DT Num 8 
-
-33
-VALUE_DT Num 8 
-
-34
-BUSDATE Num 8 
-
-35
-NXT_COUPON_DT_STRUC Num 8 
-
-36
-NXT_COUPON_DT_FUND Num 8 
-
-37
-MATURE_DT Num 8 
-
-38
-ORI_TENURE_DAY Num 5 
-
-39
-REMAIN_MAT_TENURE_DAY Num 5 
-
-40
-REMAIN_MAT_TENURE_MTH Num 8 
-
-41
-REMAIN_MAT_TENURE_GRP Char 22 
-
-42
-PRICE_TENURE_DAY Num 8 
-
-43
-PRICE_TENURE_MTH Num 8 
-
-44
-PRICE_TENURE_GRP Char 22 
-
-45
-ENTITY Char 4 
-
-46
-PCC Char 8 
-
-47
-CUSTNO Char 10 
-
-48
-CUSTNAME Char 32 
-
-49
-CUSTID Char 20 
-
-50
-CUSTFISS Char 2 
-
-51
-CUSTGRP Char 20 
-
-52
-CUSTLOC Char 3 
-
-53
-CUSTRESC Char 2 
-
-54
-CUSTPRTC Char 2 
-
-55
-DEAL_FOLDER Char 10 
-
-
-
-
-The CONTENTS Procedure
-
-
-
-
-
-
-
-
-
-
-Data Set Name
-EQ.UTRP261215 
-Observations
-102 
-
-Member Type
-DATA 
-Variables
-79 
-
-Engine
-V9 
-Indexes
-0 
-
-Created
-12/16/2026 03:32:33 
-Observation Length
-632 
-
-Last Modified
-12/16/2026 03:32:33 
-Deleted Observations
-0 
-
-Protection
-  
-Compressed
-CHAR 
-
-Data Set Type
-  
-Reuse Space
-NO 
-
-Label
-  
-Point to Observations
-YES 
-
-Data Representation
-SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
-Sorted
-NO 
-
-Encoding
-latin1 Western (ISO) 
- 
-  
-
-
-
-
-
-
-
-Engine/Host Dependent Information
-
-
-
-Data Set Page Size
-65536 
-
-Number of Data Set Pages
-2 
-
-Number of Data Set Repairs
-0 
-
-Filename
-/dwh/eq_d/utrp261215.sas7bdat 
-
-Release Created
-9.0401M9 
-
-Host Created
-Linux 
-
-Inode Number
-6445899025 
-
-Access Permission
-rw-r----- 
-
-Owner Name
-sasdemo_edw 
-
-File Size
-192KB 
-
-File Size (bytes)
-196608 
-
-
-
-
-
-
-
-
-
-
-Variables in Creation Order
-
-
-#
-
-Variable
-
-Type
-
-Len
-
-
-
-1
-BRANCH Char 4 
-
-2
-DEALTYPE Char 3 
-
-3
-DEALREF Char 13 
-
-4
-PORTREF Char 16 
-
-5
-DEPOTID Char 3 
-
-6
-CUSTNO Char 6 
-
-7
-CUSTLOC Char 3 
-
-8
-CUSTNAME Char 35 
-
-9
-CUSTEQNO Num 8 
-
-10
-CUSTEQTP Char 2 
-
-11
-CUSTACC Char 15 
-
-12
-CUSTID Char 15 
-
-13
-CUSTFISS Char 2 
-
-14
-SECNO Char 16 
-
-15
-CURRENCY Char 3 
-
-16
-SECTYPE Char 3 
-
-17
-SECDESC Char 35 
-
-18
-SECISSR Char 6 
-
-19
-ISSRLOC Char 3 
-
-20
-ISSRNAME Char 35 
-
-21
-ISSRACPN Char 19 
-
-22
-ISSREQTP Char 2 
-
-23
-ISSRACC Num 8 
-
-24
-ISSRID Char 15 
-
-25
-ISSRTP2 Char 2 
-
-26
-PCHPRIC Num 8 
-
-27
-SALEPRIC Num 8 
-
-28
-CERNVALU Num 8 
-
-29
-CERTPCHP Num 8 
-
-30
-CERSALEP Num 8 
-
-31
-TRANTYPE Char 1 
-
-32
-FACEVALU Num 8 
-
-33
-TPCHPROC Num 8 
-
-34
-TSALPROC Num 8 
-
-35
-RPINTRAT Num 8 
-
-36
-CUSTANAL Char 2 
-
-37
-CUSTSANA Char 2 
-
-38
-CUSTRESC Char 2 
-
-39
-CUSTPRTC Char 2 
-
-40
-CUSTRSKC Char 2 
-
-41
-BROKRCD Char 2 
-
-42
-BROKAMT Num 8 
-
-43
-PORTTYPE Char 3 
-
-44
-ORIGPORT Char 16 
-
-45
-BASERATE Num 8 
-
-46
-CAPFLAT Char 1 
-
-47
-COUPFREQ Char 3 
-
-48
-COUPRATE Num 8 
-
-49
-COUPSPRE Num 8 
-
-50
-ISSRANAL Char 2 
-
-51
-ISSRSUND Char 2 
-
-52
-ISSRRESC Char 2 
-
-53
-ISSRPRTC Char 2 
-
-54
-ISSRACPT Char 35 
-
-55
-ISSPRICE Num 8 
-
-56
-SECLEGCD Char 3 
-
-57
-SECORGCD Char 3 
-
-58
-STDPOORS Char 7 
-
-59
-MRKTMKR1 Char 3 
-
-60
-RREPREF Char 13 
-
-61
-RRBRPAMT Num 8 
-
-62
-RRSOSAMT Num 8 
-
-63
-CUROWAMT Num 8 
-
-64
-CURBOAMT Num 8 
-
-65
-INTACRDT Num 8 
-
-66
-CUSTPART Char 2 
-
-67
-CUSTFUTU Char 2 
-
-68
-INDPRC Num 8 
-
-69
-INDYLD Num 8 
-
-70
-BUSDATE Num 8 
-
-71
-REPOSRTD Num 8 
-
-72
-REPOMATD Num 8 
-
-73
-DEALDATE Num 8 
-
-74
-ISSDATE Num 8 
-
-75
-MATDATE Num 8 
-
-76
-NXTCPNDT Num 8 
-
-77
-LSTCPNDT Num 8 
-
-78
-TPCHPROC_FCY Num 8 
-
-79
-TSALPROC_FCY Num 8 
+/* Set these to the report period and the corresponding runtime date. */
+%let report_date=15DEC2026;
+%let run_date=16DEC2026;
+%let week=2;
+%let stamp=%sysfunc(datetime(),b8601dt15.);
+%let log=/host_pq/logs/RDAL_WEEKLY_CONTENTS.&stamp..log;
+%let listing=/host_pq/logs/RDAL_WEEKLY_CONTENTS.&stamp..lst;
+%put NOTE: Log file &log;
+%put NOTE: Listing file &listing;
+ods listing;
+proc printto log="&log" print="&listing" new;
+run;
+
+%let rept=%sysfunc(inputn(&report_date,date9.));
+%let yyyy=%sysfunc(putn(&rept,year4.));
+%let yy=%sysfunc(putn(&rept,year2.));
+%let mm=%sysfunc(month(&rept),z2.);
+%let dd=%sysfunc(day(&rept),z2.);
+%let ymd=%sysfunc(putn(&rept,yymmddn8.));
+%let short=%sysfunc(putn(&rept,yymmddn6.));
+%let mmw=&mm.&week;
+%let pibbalw=%sysfunc(intnx(day,%sysfunc(inputn(&run_date,date9.)),-1));
+
+libname lnenh '/sas/ln/dwh/enrichment' access=readonly;
+libname dpint '/sas/deposit/dwh/integration' access=readonly;
+libname dpenh '/sas/deposit/dwh/enrichment' access=readonly;
+libname bnm1 '/dwh/dwh_m/tempsource/ln' access=readonly;
+libname bnmk '/exdwh/host/kapiti' access=readonly;
+libname ibnmk '/exdwh/host/kapiti/pibb' access=readonly;
+libname pbb "/host_pq/mis/input/year/&yyyy/mis/pbb" access=readonly;
+libname pibb "/host_pq/mis/input/year/&yyyy/mis/pibb" access=readonly;
+libname cis '/dwh/rsd_cis' access=readonly;
+libname rates '/exdwh/host/forate' access=readonly;
+libname dciwh '/dwh/dci' access=readonly;
+libname eq '/dwh/eq_d' access=readonly;
+libname rnid '/dwh/rnid' access=readonly;
+libname irnid '/dwh/irnid' access=readonly;
+libname uma '/dwh/uma_hoe' access=readonly;
+libname iuma '/dwh/iuma_hoe' access=readonly;
+
+%macro contents(member);
+    %if %sysfunc(exist(&member)) or %sysfunc(exist(&member,VIEW)) %then %do;
+        proc contents data=&member varnum;
+        run;
+    %end;
+    %else %put WARNING: &member missing or unreadable.;
+%mend;
+
+/* Shared dataset snapshots and both banks' distinct members. */
+%contents(lnenh.enrh_ln_note_d&dd)
+%contents(dpint.intg_dp_acct_current_d&dd)
+%contents(dpint.intg_dp_acct_saving_d&dd)
+%contents(dpint.intg_dp_acct_uma_d&dd)
+%contents(dpenh.enrh_dp_fd_cert_d&dd)
+%contents(bnm1.loan&mmw)
+%contents(bnm1.uloan&mmw)
+%macro check_uloan_entities;
+    %if %sysfunc(exist(bnm1.uloan&mmw)) %then %do;
+        title "ULOAN&mmw records by ENTITY_CD";
+        proc freq data=bnm1.uloan&mmw(keep=entity_cd);
+            tables entity_cd / missing;
+        run;
+        proc sql;
+            select count(case when entity_cd ne 'PIBB' then 1 end) as PBB,
+                   count(case when entity_cd = 'PIBB' then 1 end) as PIBB
+            from bnm1.uloan&mmw;
+        quit;
+        title;
+    %end;
+%mend;
+%check_uloan_entities
+%contents(pbb.melw&mmw)
+
+/* PIBBRELP can read earlier MELW weeks in the same month. */
+%macro pibb_melw;
+    %local w;
+    %do w=1 %to &week;
+        %contents(pibb.melw&mm.&w)
+    %end;
+%mend;
+%pibb_melw
+
+%contents(cis.cisr1ca&short)
+%contents(cis.cisr1sa&short)
+%contents(cis.cisr1fd&short)
+%contents(bnmk.k1tbl&mmw)
+%contents(bnmk.k3tbl&mmw)
+%contents(bnmk.dciwtb&mmw)
+%contents(ibnmk.k1tbl&mmw)
+%contents(ibnmk.k3tbl&mmw)
+%contents(rates.forate)
+%contents(rates.foratebkp)
+%contents(dciwh.dci&mmw.&yy)
+%contents(eq.cra&mmw.&yy)
+%contents(eq.utrp&mmw.&yy)
+%contents(rnid.rnid&short)
+%contents(irnid.irnid&short)
+%contents(uma.uma_hoe&short)
+%contents(iuma.iuma_hoe&short)
+
+%macro header(path, start, width, informat, expected);
+    filename hdr "&path" recfm=v;
+    %put NOTE: Checking &path;
+    %if %sysfunc(fexist(hdr)) %then %do;
+        data _null_;
+            infile hdr obs=1 truncover lrecl=32767;
+            input @&start raw $char&width..;
+            actual=input(raw, ?? &informat);
+            expected=&expected;
+            format actual expected date9.;
+            if missing(actual) or actual ne expected then
+                putlog 'WARNING: Header date mismatch ' actual= expected=;
+            else putlog 'NOTE: Header date matches ' actual=;
+        run;
+    %end;
+    %else %put WARNING: Text file missing or unreadable.;
+    filename hdr clear;
+%mend;
+
+%header(/host_pq/mis/input/textfile/FISSPBB.txt,2,8,ddmmyy8.,&rept)
+%header(/host_pq/mis/input/textfile/FISSPIBB.txt,2,8,ddmmyy8.,&pibbalw)
+%header(/sasdata/rawdata/eq/BNMTBL1_&ymd..txt,1,8,yymmdd8.,&rept)
+%header(/sasdata/rawdata/eq/BNMTBL3_&ymd..txt,1,8,yymmdd8.,&rept)
+%header(/sasdata/rawdata/eq/pibb/BNMTBL1PIB_&ymd..txt,1,8,yymmdd8.,&rept)
+%header(/sasdata/rawdata/eq/pibb/BNMTBL3PIB_&ymd..txt,1,8,yymmdd8.,&rept)
+
+%put NOTE: Paths for legacy LOAN.REPTDATE, DEPOSIT.REPTDATE and FD.REPTDATE are pending.;
+proc printto;
+run;
