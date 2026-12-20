@@ -1,43 +1,1468 @@
-/* December 2026 Week 2. Check only datasets absent from the supplied listing. */
-%let stamp=%sysfunc(datetime(),b8601dt15.);
-%let log=/host_pq/logs/RDAL_WEEK2_MISSING_CONTENTS.&stamp..log;
-%let listing=/host_pq/logs/RDAL_WEEK2_MISSING_CONTENTS.&stamp..lst;
-%put NOTE: Log file &log;
-%put NOTE: Listing file &listing;
-ods listing;
-proc printto log="&log" print="&listing" new;
-run;
 
-libname pbb '/host_pq/mis/input/year/2026/pbb' access=readonly;
-libname pibb '/host_pq/mis/input/year/2026/pibb' access=readonly;
-libname eq '/dwh/eq_d' access=readonly;
-libname dpint '/sas/deposit/dwh/integration' access=readonly;
 
-%macro check(member);
-    %put NOTE: Checking &member;
-    %if %sysfunc(exist(&member,DATA)) or %sysfunc(exist(&member,VIEW)) %then %do;
-        %put NOTE: Found &member;
-        proc contents data=&member varnum;
-        run;
-    %end;
-    %else %put WARNING: &member missing or unreadable.;
-%mend;
+The CONTENTS Procedure
 
-%check(pbb.melw122)
-%check(pibb.melw121)
-%check(pibb.melw122)
-/* Daily candidates for the original CRA12226 and UTRP12226 members. */
-%check(eq.cra261215)
-%check(eq.utrp261215)
-%check(dpint.intg_dp_acct_uma_d15)
 
-proc printto;
-run;
 
-data _null_;
-    infile "&log" truncover lrecl=32767;
-    input;
-    if index(_infile_, 'NOTE: Found ') = 1 or
-       index(_infile_, 'WARNING: ') = 1 or
-       index(_infile_, 'ERROR: ') = 1 then putlog _infile_;
-run;
+
+
+
+
+
+
+
+Data Set Name
+PBB.MELW122 
+Observations
+7159 
+
+Member Type
+DATA 
+Variables
+5 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+12/19/2026 21:49:35 
+Observation Length
+48 
+
+Last Modified
+12/19/2026 21:49:35 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+NO 
+
+Data Set Type
+  
+Sorted
+NO 
+
+Label
+  
+ 
+  
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+ 
+  
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+6 
+
+First Data Page
+1 
+
+Max Obs per Page
+1360 
+
+Obs in First Data Page
+1311 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/host_pq/mis/input/year/2026/pbb/melw122.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+4665803 
+
+Access Permission
+rwxrwxr-x 
+
+Owner Name
+root 
+
+File Size
+448KB 
+
+File Size (bytes)
+458752 
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+
+
+1
+REPTDATE Num 8 
+
+2
+ELDAY Char 4 
+
+3
+BRANCH Num 8 
+
+4
+BNMCODE Char 14 
+
+5
+AMOUNT Num 8 
+
+
+
+
+The CONTENTS Procedure
+
+
+
+
+
+
+
+
+
+
+Data Set Name
+PIBB.MELW121 
+Observations
+8994 
+
+Member Type
+DATA 
+Variables
+5 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+12/19/2026 21:48:20 
+Observation Length
+48 
+
+Last Modified
+12/19/2026 21:48:20 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+NO 
+
+Data Set Type
+  
+Sorted
+NO 
+
+Label
+  
+ 
+  
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+ 
+  
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+7 
+
+First Data Page
+1 
+
+Max Obs per Page
+1360 
+
+Obs in First Data Page
+1311 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/host_pq/mis/input/year/2026/pibb/melw121.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+4664295 
+
+Access Permission
+rwxrwxr-x 
+
+Owner Name
+root 
+
+File Size
+512KB 
+
+File Size (bytes)
+524288 
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+
+
+1
+REPTDATE Num 8 
+
+2
+ELDAY Char 4 
+
+3
+BRANCH Num 8 
+
+4
+BNMCODE Char 14 
+
+5
+AMOUNT Num 8 
+
+
+
+
+The CONTENTS Procedure
+
+
+
+
+
+
+
+
+
+
+Data Set Name
+PIBB.MELW122 
+Observations
+7875 
+
+Member Type
+DATA 
+Variables
+5 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+12/19/2026 21:48:20 
+Observation Length
+48 
+
+Last Modified
+12/19/2026 21:48:20 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+NO 
+
+Data Set Type
+  
+Sorted
+NO 
+
+Label
+  
+ 
+  
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+ 
+  
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+6 
+
+First Data Page
+1 
+
+Max Obs per Page
+1360 
+
+Obs in First Data Page
+1311 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/host_pq/mis/input/year/2026/pibb/melw122.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+4664296 
+
+Access Permission
+rwxrwxr-x 
+
+Owner Name
+root 
+
+File Size
+448KB 
+
+File Size (bytes)
+458752 
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+
+
+1
+REPTDATE Num 8 
+
+2
+ELDAY Char 4 
+
+3
+BRANCH Num 8 
+
+4
+BNMCODE Char 14 
+
+5
+AMOUNT Num 8 
+
+
+
+
+The CONTENTS Procedure
+
+
+
+
+
+
+
+
+
+
+Data Set Name
+EQ.CRA261215 
+Observations
+11 
+
+Member Type
+DATA 
+Variables
+55 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+12/16/2026 03:32:33 
+Observation Length
+481 
+
+Last Modified
+12/16/2026 03:32:33 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+CHAR 
+
+Data Set Type
+  
+Reuse Space
+NO 
+
+Label
+  
+Point to Observations
+YES 
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+Sorted
+NO 
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+2 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/dwh/eq_d/cra261215.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+6445899023 
+
+Access Permission
+rw-r----- 
+
+Owner Name
+sasdemo_edw 
+
+File Size
+192KB 
+
+File Size (bytes)
+196608 
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+
+
+1
+DEALTYPE Char 5 
+
+2
+DEALREF Char 13 
+
+3
+CURRENCY Char 3 
+
+4
+FACE_VALUE_ORI_STRUC Num 8 
+
+5
+FACE_VALUE_ORI_FUND Num 8 
+
+6
+FACE_VALUE_REDEEM_STRUC Num 8 
+
+7
+FACE_VALUE_REDEEM_FUND Num 8 
+
+8
+FACE_VALUE_FINAL_STRUC Num 8 
+
+9
+FACE_VALUE_FINAL_FUND Num 8 
+
+10
+SPOTRATE Num 8 
+
+11
+FACE_VALUE_FINAL_STRUC_MYR Num 8 
+
+12
+FACE_VALUE_FINAL_FUND_MYR Num 8 
+
+13
+REC_PAY_TYPE_STRUC Char 3 
+
+14
+REC_PAY_TYPE_FUND Char 3 
+
+15
+INDEX_RATE_TYPE_STRUC Char 5 
+
+16
+BENCHMARK_RATE_TYPE_STRUC Char 13 
+
+17
+INDEX_RATE_TYPE_FUND Char 13 
+
+18
+REC_RATE_STRUC Num 8 
+
+19
+PAY_RATE_STRUC Num 8 
+
+20
+REC_RATE_FUND Num 8 
+
+21
+PAY_RATE_FUND Num 8 
+
+22
+INT_PAY_STRUC Num 8 
+
+23
+INT_REC_STRUC Num 8 
+
+24
+INT_PAY_FUND Num 8 
+
+25
+INT_REC_FUND Num 8 
+
+26
+MTM_GAIN_AMT Num 8 
+
+27
+MTM_LOSS_AMT Num 8 
+
+28
+UPFRONT_FEE_STRUC Num 8 
+
+29
+UPFRONT_FEE_FUND Num 8 
+
+30
+TRANSFER_PRICE_AMT Num 8 
+
+31
+PENALTY_FEE Num 8 
+
+32
+TRADE_DT Num 8 
+
+33
+VALUE_DT Num 8 
+
+34
+BUSDATE Num 8 
+
+35
+NXT_COUPON_DT_STRUC Num 8 
+
+36
+NXT_COUPON_DT_FUND Num 8 
+
+37
+MATURE_DT Num 8 
+
+38
+ORI_TENURE_DAY Num 5 
+
+39
+REMAIN_MAT_TENURE_DAY Num 5 
+
+40
+REMAIN_MAT_TENURE_MTH Num 8 
+
+41
+REMAIN_MAT_TENURE_GRP Char 22 
+
+42
+PRICE_TENURE_DAY Num 8 
+
+43
+PRICE_TENURE_MTH Num 8 
+
+44
+PRICE_TENURE_GRP Char 22 
+
+45
+ENTITY Char 4 
+
+46
+PCC Char 8 
+
+47
+CUSTNO Char 10 
+
+48
+CUSTNAME Char 32 
+
+49
+CUSTID Char 20 
+
+50
+CUSTFISS Char 2 
+
+51
+CUSTGRP Char 20 
+
+52
+CUSTLOC Char 3 
+
+53
+CUSTRESC Char 2 
+
+54
+CUSTPRTC Char 2 
+
+55
+DEAL_FOLDER Char 10 
+
+
+
+
+The CONTENTS Procedure
+
+
+
+
+
+
+
+
+
+
+Data Set Name
+EQ.UTRP261215 
+Observations
+102 
+
+Member Type
+DATA 
+Variables
+79 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+12/16/2026 03:32:33 
+Observation Length
+632 
+
+Last Modified
+12/16/2026 03:32:33 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+CHAR 
+
+Data Set Type
+  
+Reuse Space
+NO 
+
+Label
+  
+Point to Observations
+YES 
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+Sorted
+NO 
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+2 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/dwh/eq_d/utrp261215.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+6445899025 
+
+Access Permission
+rw-r----- 
+
+Owner Name
+sasdemo_edw 
+
+File Size
+192KB 
+
+File Size (bytes)
+196608 
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+
+
+1
+BRANCH Char 4 
+
+2
+DEALTYPE Char 3 
+
+3
+DEALREF Char 13 
+
+4
+PORTREF Char 16 
+
+5
+DEPOTID Char 3 
+
+6
+CUSTNO Char 6 
+
+7
+CUSTLOC Char 3 
+
+8
+CUSTNAME Char 35 
+
+9
+CUSTEQNO Num 8 
+
+10
+CUSTEQTP Char 2 
+
+11
+CUSTACC Char 15 
+
+12
+CUSTID Char 15 
+
+13
+CUSTFISS Char 2 
+
+14
+SECNO Char 16 
+
+15
+CURRENCY Char 3 
+
+16
+SECTYPE Char 3 
+
+17
+SECDESC Char 35 
+
+18
+SECISSR Char 6 
+
+19
+ISSRLOC Char 3 
+
+20
+ISSRNAME Char 35 
+
+21
+ISSRACPN Char 19 
+
+22
+ISSREQTP Char 2 
+
+23
+ISSRACC Num 8 
+
+24
+ISSRID Char 15 
+
+25
+ISSRTP2 Char 2 
+
+26
+PCHPRIC Num 8 
+
+27
+SALEPRIC Num 8 
+
+28
+CERNVALU Num 8 
+
+29
+CERTPCHP Num 8 
+
+30
+CERSALEP Num 8 
+
+31
+TRANTYPE Char 1 
+
+32
+FACEVALU Num 8 
+
+33
+TPCHPROC Num 8 
+
+34
+TSALPROC Num 8 
+
+35
+RPINTRAT Num 8 
+
+36
+CUSTANAL Char 2 
+
+37
+CUSTSANA Char 2 
+
+38
+CUSTRESC Char 2 
+
+39
+CUSTPRTC Char 2 
+
+40
+CUSTRSKC Char 2 
+
+41
+BROKRCD Char 2 
+
+42
+BROKAMT Num 8 
+
+43
+PORTTYPE Char 3 
+
+44
+ORIGPORT Char 16 
+
+45
+BASERATE Num 8 
+
+46
+CAPFLAT Char 1 
+
+47
+COUPFREQ Char 3 
+
+48
+COUPRATE Num 8 
+
+49
+COUPSPRE Num 8 
+
+50
+ISSRANAL Char 2 
+
+51
+ISSRSUND Char 2 
+
+52
+ISSRRESC Char 2 
+
+53
+ISSRPRTC Char 2 
+
+54
+ISSRACPT Char 35 
+
+55
+ISSPRICE Num 8 
+
+56
+SECLEGCD Char 3 
+
+57
+SECORGCD Char 3 
+
+58
+STDPOORS Char 7 
+
+59
+MRKTMKR1 Char 3 
+
+60
+RREPREF Char 13 
+
+61
+RRBRPAMT Num 8 
+
+62
+RRSOSAMT Num 8 
+
+63
+CUROWAMT Num 8 
+
+64
+CURBOAMT Num 8 
+
+65
+INTACRDT Num 8 
+
+66
+CUSTPART Char 2 
+
+67
+CUSTFUTU Char 2 
+
+68
+INDPRC Num 8 
+
+69
+INDYLD Num 8 
+
+70
+BUSDATE Num 8 
+
+71
+REPOSRTD Num 8 
+
+72
+REPOMATD Num 8 
+
+73
+DEALDATE Num 8 
+
+74
+ISSDATE Num 8 
+
+75
+MATDATE Num 8 
+
+76
+NXTCPNDT Num 8 
+
+77
+LSTCPNDT Num 8 
+
+78
+TPCHPROC_FCY Num 8 
+
+79
+TSALPROC_FCY Num 8 
+
+
+
+
+The CONTENTS Procedure
+
+
+
+
+
+
+
+
+
+
+Data Set Name
+DPINT.INTG_DP_ACCT_UMA_D15 
+Observations
+53345 
+
+Member Type
+DATA 
+Variables
+74 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+12/16/2026 07:17:03 
+Observation Length
+508 
+
+Last Modified
+12/16/2026 07:17:03 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+CHAR 
+
+Data Set Type
+  
+Reuse Space
+NO 
+
+Label
+  
+Point to Observations
+YES 
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+Sorted
+NO 
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+231 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/sas/deposit/dwh/integration/intg_dp_acct_uma_d15.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+8615170926 
+
+Access Permission
+rw-rw-r-- 
+
+Owner Name
+sasdemo_edw 
+
+File Size
+15MB 
+
+File Size (bytes)
+15204352 
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+
+
+1
+BRANCH Num 8 
+
+2
+ACCTNO Num 8 
+
+3
+NAME Char 15 
+
+4
+TAXNO Char 11 
+
+5
+DEBIT Num 8 
+
+6
+CREDIT Num 8 
+
+7
+CLOSEDT Num 8 
+
+8
+REOPENDT Num 8 
+
+9
+CUSTCODE Num 8 
+
+10
+ORGCODE Char 3 
+
+11
+ORGTYPE Char 1 
+
+12
+INTYTD Num 8 
+
+13
+FEEPD Num 8 
+
+14
+PURPOSE Char 1 
+
+15
+SECTOR Num 8 
+
+16
+USER2 Char 1 
+
+17
+USER3 Char 1 
+
+18
+RISKCODE Char 1 
+
+19
+LEDGBAL Num 8 
+
+20
+OPENIND Char 1 
+
+21
+STATCD Char 10 
+
+22
+LASTTRAN Num 8 
+
+23
+CHGIND Num 8 
+
+24
+AVGAMT Num 8 
+
+25
+PRODUCT Num 8 
+
+26
+RACE Char 1 
+
+27
+DEPTYPE Char 1 
+
+28
+INT1 Num 8 
+
+29
+INTPD Num 8 
+
+30
+INTPLAN Num 8 
+
+31
+CURBAL Num 8 
+
+32
+CHQFLOAT Num 8 
+
+33
+MTDLOWBA Num 8 
+
+34
+BENINTPD Num 8 
+
+35
+STATE Char 2 
+
+36
+INTCYCODE Char 3 
+
+37
+CURCODE Char 3 
+
+38
+PBIND Char 1 
+
+39
+INTRATE Num 8 
+
+40
+YTDAVAMT Num 8 
+
+41
+BDATE Num 8 
+
+42
+INACTIVE Char 1 
+
+43
+SECOND Num 8 
+
+44
+ODXSAMT Num 8 
+
+45
+BONUTYPE Num 8 
+
+46
+SERVICE Num 8 
+
+47
+BONUSANO Num 8 
+
+48
+USER5 Char 1 
+
+49
+TRACKCD Char 12 
+
+50
+EXODDATE Num 8 
+
+51
+TEMPODDT Num 8 
+
+52
+SCHIND Char 2 
+
+53
+PREVBRNO Num 8 
+
+54
+AVGBAL Num 8 
+
+55
+COSTCTR Num 8 
+
+56
+POST_IND Char 1 
+
+57
+INTRSTPD Num 8 
+
+58
+OPENDT Num 8 
+
+59
+PRIN_ACCT Num 8 
+
+60
+NXT_STMT_CYCLE_DT Num 8 
+
+61
+STMT_CYCLE Char 3 
+
+62
+DNBFISME Char 1 
+
+63
+DPMTDBAL Num 8 
+
+64
+INTPAYBL Num 8 
+
+65
+OPENMH Num 8 
+
+66
+CLOSEMH Num 8 
+
+67
+ACCYTD Num 8 
+
+68
+MAILCODE Char 1 
+
+69
+PSREASON Char 20 
+
+70
+INSTRUCTIONS Char 30 
+
+71
+ENTITY_CD Char 4 
+
+72
+DTLSTCUST Num 8 
+
+73
+INTPDPYR Num 8 
+
+74
+MTDAVBAL Num 8 
