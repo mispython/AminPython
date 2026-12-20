@@ -1,44 +1,5 @@
-/* December 2026 Week 2. Check only datasets absent from the supplied listing. */
-%let stamp=%sysfunc(datetime(),b8601dt15.);
-%let log=/host_pq/logs/RDAL_WEEK2_MISSING_CONTENTS.&stamp..log;
-%let listing=/host_pq/logs/RDAL_WEEK2_MISSING_CONTENTS.&stamp..lst;
-%put NOTE: Log file &log;
-%put NOTE: Listing file &listing;
-ods listing;
-proc printto log="&log" print="&listing" new;
-run;
+UMA	/sas/deposit/dwh/integration	"INTG_DP_ACCT_UMA
+INTG_DP_ACCT_UMA_Ddd
+INTG_DP_ACCT_UMA_Mmm"	WHERE ENTITY_CD = 'PIBB' else PBB
 
-libname pbb '/host_pq/mis/input/year/2026/mis/pbb' access=readonly;
-libname pibb '/host_pq/mis/input/year/2026/mis/pibb' access=readonly;
-libname eq '/dwh/eq_d' access=readonly;
-libname uma '/dwh/uma_hoe' access=readonly;
-libname iuma '/dwh/iuma_hoe' access=readonly;
 
-%macro check(member);
-    %put NOTE: Checking &member;
-    %if %sysfunc(exist(&member,DATA)) or %sysfunc(exist(&member,VIEW)) %then %do;
-        %put NOTE: Found &member;
-        proc contents data=&member varnum;
-        run;
-    %end;
-    %else %put WARNING: &member missing or unreadable.;
-%mend;
-
-%check(pbb.melw122)
-%check(pibb.melw121)
-%check(pibb.melw122)
-%check(eq.cra12226)
-%check(eq.utrp12226)
-%check(uma.uma_hoe261215)
-%check(iuma.iuma_hoe261215)
-
-proc printto;
-run;
-
-data _null_;
-    infile "&log" truncover lrecl=32767;
-    input;
-    if index(_infile_, 'NOTE: Found ') = 1 or
-       index(_infile_, 'WARNING: ') = 1 or
-       index(_infile_, 'ERROR: ') = 1 then putlog _infile_;
-run;
