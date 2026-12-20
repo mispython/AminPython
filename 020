@@ -1,3 +1,122 @@
+BANKNO		Numeric	8	S370FPD2.	(None)	true	(None)	(None)	3	5
+REPTNO		Numeric	8	S370FPD3.	(None)	true	(None)	(None)	9	16
+FMTCODE		Numeric	8	S370FPD2.	(None)	true	(None)	(None)	17	24
+BRANCH		Numeric	8	S370FPD4.	(None)	true	(None)	(None)	25	32
+ACCTNO		Numeric	8	S370FPD6.	(None)	true	(None)	(None)	33	40
+NAME		Character	8	$EBCDIC15.	(None)	true	(None)	(None)	41	48
+TAXNO		Character	8	$EBCDIC11.	(None)	true	(None)	(None)	49	56
+DEBIT		Numeric	8	S370FPD8.2	(None)	true	(None)	(None)	57	64
+CREDIT		Numeric	8	S370FPD7.2	(None)	true	(None)	(None)	65	72
+CLOSEDT		Numeric	8	S370FPD6.	(None)	true	(None)	(None)	73	80
+REOPENDT		Numeric	8	S370FPD6.	(None)	true	(None)	(None)	81	88
+CUSTCODE		Numeric	8	S370FPD3.	(None)	true	(None)	(None)	89	96
+HOLDAMT		Numeric	8	S370FPD7.2	(None)	true	(None)	(None)	97	104
+INTPAID		Numeric	8	S370FPD7.2	(None)	true	(None)	(None)	105	112
+ODPLAN		Numeric	8	S370FPD2.	(None)	true	(None)	(None)	113	120
+RATE1		Numeric	8	S370FPD3.3	(None)	true	(None)	(None)	121	128
+RATE2		Numeric	8	S370FPD3.3	(None)	true	(None)	(None)	129	136
+RATE3		Numeric	8	S370FPD3.3	(None)	true	(None)	(None)	137	144
+RATE4		Numeric	8	S370FPD3.3	(None)	true	(None)	(None)	145	152
+RATE5		Numeric	8	S370FPD3.3	(None)	true	(None)	(None)	153	160
+TODRATE		Numeric	8	S370FPD3.3	(None)	true	(None)	(None)	161	168
+FLATRATE		Numeric	3	S370FPD3.3	(None)	true	(None)	(None)	169	176
+BASERATE		Numeric	3	S370FPD3.3	(None)	true	(None)	(None)	177	184
+ODSTAT		Character	8	$EBCDIC2.	(None)	true	(None)	(None)	185	192
+ORGCODE		Character	8	$EBCDIC3.	(None)	true	(None)	(None)	193	200
+ORGTYPE		Character	8	$EBCDIC1.	(None)	true	(None)	(None)	201	208
+LIMIT1		Numeric	8	S370FPD6.	(None)	true	(None)	(None)	209	216
+LIMIT2		Numeric	8	S370FPD6.	(None)	true	(None)	(None)	217	224
+LIMIT3		Numeric	8	S370FPD6.	(None)	true	(None)	(None)	225	232
+LIMIT4		Numeric	8	S370FPD6.	(None)	true	(None)	(None)	233	240
+LIMIT5		Numeric	8	S370FPD6.	(None)	true	(None)	(None)	241	248
+INTYTD		Numeric	8	S370FPD6.2	(None)	true	(None)	(None)	249	256
+FEEPD		Numeric	8	S370FPD6.2	(None)	true	(None)	(None)	257	264
+PURPOSE		Character	8	$EBCDIC1.	(None)	true	(None)	(None)	265	272
+COL1		Character	8	$EBCDIC5.	(None)	true	(None)	(None)	273	280
+COL2		Character	8	$EBCDIC5.	(None)	true	(None)	(None)	281	288
+COL3		Character	8	$EBCDIC5.	(None)	true	(None)	(None)	289	296
+COL4		Character	8	$EBCDIC5.	(None)	true	(None)	(None)	297	304
+COL5		Character	8	$EBCDIC5.	(None)	true	(None)	(None)	305	312
+SECTOR		Numeric	8	S370FPD3.	(None)	true	(None)	(None)	313	320
+USER2		Character	8	$EBCDIC1.	(None)	true	(None)	(None)	321	328
+USER3		Character	8	$EBCDIC1.	(None)	true	(None)	(None)	329	336
+RISKCODE		Character	8	$EBCDIC1.	(None)	true	(None)	(None)	337	344
+LEDGBAL		Numeric	8	S370FPD7.2	(None)	true	(None)	(None)	345	352
+DATELSTDEP		Numeric	8	S370FPD5.	(None)	true	(None)	(None)	353	360
+L_DEP		Numeric	8	S370FPD7.2	(None)	true	(None)	(None)	361	368
+OPENIND		Character	8	$EBCDIC1.	(None)	true	(None)	(None)	369	376
+STATCD		Character	8	$EBCDIC10.	(None)	true	(None)	(None)	377	384
+LASTTRAN		Numeric	8	S370FPD5.	(None)	true	(None)	(None)	385	392
+RETURNS_Y		Numeric	8	S370FPD3.	(None)	true	(None)	(None)	393	400
+STMT_CYCLE		Numeric	8	S370FPD2.	(None)	true	(None)	(None)	401	408
+CHGIND		Numeric	8	S370FPD1.	(None)	true	(None)	(None)	409	416
+AVGAMT		Numeric	8	S370FPD6.	(None)	true	(None)	(None)	417	424
+PRODUCT		Numeric	8	S370FPD2.	(None)	true	(None)	(None)	425	432
+RACE		Character	8	$EBCDIC1.	(None)	true	(None)	(None)	433	440
+DEPTYPE		Character	8	$EBCDIC1.	(None)	true	(None)	(None)	441	448
+INT1		Numeric	8	S370FPD6.2	(None)	true	(None)	(None)	449	456
+INTPD		Numeric	8	S370FPD6.2	(None)	true	(None)	(None)	457	464
+INTPLAN		Numeric	8	S370FPD2.	(None)	true	(None)	(None)	465	472
+CURBAL		Numeric	8	S370FPD7.2	(None)	true	(None)	(None)	473	480
+CHQFLOAT		Numeric	8	S370FPD7.2	(None)	true	(None)	(None)	481	488
+IA_LRU		Character	8	$EBCDIC1.	(None)	true	(None)	(None)	489	496
+INT2		Numeric	8	S370FPD10.9	(None)	true	(None)	(None)	497	504
+MTDLOWBA		Numeric	8	S370FPD6.2	(None)	true	(None)	(None)	505	512
+BENINTPD		Numeric	8	S370FPD6.2	(None)	true	(None)	(None)	513	520
+STATE		Character	8	$EBCDIC2.	(None)	true	(None)	(None)	521	528
+INTCYCODE		Character	8	$EBCDIC3.	(None)	true	(None)	(None)	529	536
+APPRLIMT		Numeric	8	S370FPD6.	(None)	true	(None)	(None)	537	544
+ODINTCHR		Numeric	8	S370FPD6.2	(None)	true	(None)	(None)	545	552
+ODINTACC		Numeric	8	S370FPD10.9	(None)	true	(None)	(None)	553	560
+CURCODE		Character	8	$EBCDIC3.	(None)	true	(None)	(None)	561	568
+PBIND		Character	8	$EBCDIC1.	(None)	true	(None)	(None)	569	576
+INTRATE		Numeric	8	S370FPD3.3	(None)	true	(None)	(None)	577	584
+STMT_DT		Numeric	8	S370FPD5.	(None)	true	(None)	(None)	585	592
+YTDAVAMT		Numeric	8	S370FPD8.2	(None)	true	(None)	(None)	593	600
+BDATE		Numeric	8	S370FPD6.	(None)	true	(None)	(None)	601	608
+INACTIVE		Character	8	$EBCDIC1.	(None)	true	(None)	(None)	609	616
+SECOND		Numeric	8	S370FPD3.	(None)	true	(None)	(None)	617	624
+ODXSAMT		Numeric	8	S370FPD7.2	(None)	true	(None)	(None)	625	632
+BONUTYPE		Numeric	8	S370FPD2.	(None)	true	(None)	(None)	633	640
+SERVICE		Numeric	8	S370FPD2.	(None)	true	(None)	(None)	641	648
+BONUSANO		Numeric	8	S370FPD9.	(None)	true	(None)	(None)	649	656
+USER5		Character	8	$EBCDIC1.	(None)	true	(None)	(None)	657	664
+TRACKCD		Character	8	$EBCDIC12.	(None)	true	(None)	(None)	665	672
+EXODDATE		Numeric	8	S370FPD6.	(None)	true	(None)	(None)	673	680
+TEMPODDT		Numeric	8	S370FPD6.	(None)	true	(None)	(None)	681	688
+AGENT_CD		Numeric	8	S370FPD2.	(None)	true	(None)	(None)	689	696
+SCHIND		Character	8	$EBCDIC2.	(None)	true	(None)	(None)	697	704
+PREVBRNO		Numeric	8	S370FPD4.	(None)	true	(None)	(None)	705	712
+AVGBAL		Numeric	8	S370FPD8.2	(None)	true	(None)	(None)	713	720
+COSTCTR		Numeric	8	S370FPD4.	(None)	true	(None)	(None)	721	728
+AUTHORISE_LIMIT		Numeric	8	S370FPD6.	(None)	true	(None)	(None)	729	736
+CRRCODE		Character	8	$EBCDIC3.	(None)	true	(None)	(None)	737	744
+CCRICODE		Numeric	8	S370FPD3.	(None)	true	(None)	(None)	745	752
+FAACRR		Character	8	$EBCDIC3.	(None)	true	(None)	(None)	753	760
+POST_IND		Character	8	$EBCDIC1.	(None)	true	(None)	(None)	761	768
+CENSUST		Numeric	8	S370FPD3.	(None)	true	(None)	(None)	769	776
+ACCPROF		Numeric	8	S370FPD10.9	(None)	true	(None)	(None)	777	784
+MAXPROF		Numeric	8	S370FPD6.2	(None)	true	(None)	(None)	785	792
+INTRSTPD		Numeric	8	S370FPD9.2	(None)	true	(None)	(None)	793	800
+MTDAVBAL		Numeric	8	S370FPD8.2	(None)	true	(None)	(None)	801	808
+SM_STATUS		Character	8	$EBCDIC1.	(None)	true	(None)	(None)	809	816
+SM_DATE		Numeric	8	S370FPD6.	(None)	true	(None)	(None)	817	824
+VB		Character	8	$EBCDIC1.	(None)	true	(None)	(None)	825	832
+BILLERIND		Character	8	$EBCDIC1.	(None)	true	(None)	(None)	833	840
+MODIFIED_FACILITY_IND		Character	8	$EBCDIC4.	(None)	true	(None)	(None)	841	848
+DTLSTCUST		Numeric	8	S370FPD5.	(None)	true	(None)	(None)	849	856
+INTPDPYR		Numeric	8	S370FPD6.2	(None)	true	(None)	(None)	857	864
+OPENDT		Numeric	8	S370FPD6.	(None)	true	(None)	(None)	865	872
+OTC_PRIN_ACCT		Numeric	8	S370FPD6.	(None)	true	(None)	(None)	873	944
+CASH_DEPOSIT_LIMIT_IND		Numeric	8	S370FPD1.	(None)	true	(None)	(None)	953	953
+CASH_DEPOSIT_AMOUNT_AGG		Numeric	8	S370FPD6.2	(None)	true	(None)	(None)	959	964
+NXTREVDT		Numeric	8	S370FPD6.	(None)	true	(None)	(None)	965	970
+LSTREVDT		Numeric	8	S370FPD6.	(None)	true	(None)	(None)	971	976
+
+
+
+
+
 /* EIBDMELW + EIBDFALE */
 LIBNAME DEPOSIT '/sas/deposit/dwh/staging';
 FILENAME PGM    '/dwh/ftp/batch';
@@ -769,3 +888,4 @@ DATA DYIBUY;
    PROC APPEND DATA=DYIBUY BASE=MIS.DYIBUY&REPTMON; RUN;
 %MEND MISAPPD;
 %MISAPPD;
+
