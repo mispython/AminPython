@@ -1,116 +1,43 @@
-1 The SAS System                                                                                   15:26 Saturday, December 19, 2026
+/* December 2026 Week 2. Check only datasets absent from the supplied listing. */
+%let stamp=%sysfunc(datetime(),b8601dt15.);
+%let log=/host_pq/logs/RDAL_WEEK2_MISSING_CONTENTS.&stamp..log;
+%let listing=/host_pq/logs/RDAL_WEEK2_MISSING_CONTENTS.&stamp..lst;
+%put NOTE: Log file &log;
+%put NOTE: Listing file &listing;
+ods listing;
+proc printto log="&log" print="&listing" new;
+run;
 
-1          ;*';*";*/;quit;run;
-2          OPTIONS PAGENO=MIN;
-3          %LET _CLIENTTASKLABEL='Program 6';
-4          %LET _CLIENTPROCESSFLOWNAME='Standalone Not In Project';
-5          %LET _CLIENTPROJECTPATH='';
-6          %LET _CLIENTPROJECTPATHHOST='';
-7          %LET _CLIENTPROJECTNAME='';
-8          %LET _SASPROGRAMFILE='';
-9          %LET _SASPROGRAMFILEHOST='';
-10         
-11         ODS _ALL_ CLOSE;
-12         OPTIONS DEV=SVG;
-13         GOPTIONS XPIXELS=0 YPIXELS=0;
-14         %macro HTML5AccessibleGraphSupported;
-15             %if %_SAS_VERCOMP_FV(9,4,4, 0,0,0) >= 0 %then ACCESSIBLE_GRAPH;
-16         %mend;
-17         FILENAME EGHTML TEMP;
-18         ODS HTML5(ID=EGHTML) FILE=EGHTML
-19             OPTIONS(BITMAP_MODE='INLINE')
-20             %HTML5AccessibleGraphSupported
-21             ENCODING='utf-8'
-22             STYLE=HTMLBlue
-23             NOGTITLE
-24             NOGFOOTNOTE
-25             GPATH=&sasworklocation
-26         ;
-NOTE: Writing HTML5(EGHTML) Body file: EGHTML
-27         
-28         /* December 2026 Week 2. Check only datasets absent from the supplied listing. */
-29         %let stamp=%sysfunc(datetime(),b8601dt15.);
-30         %let log=/host_pq/logs/RDAL_WEEK2_MISSING_CONTENTS.&stamp..log;
-31         %let listing=/host_pq/logs/RDAL_WEEK2_MISSING_CONTENTS.&stamp..lst;
-32         %put NOTE: Log file &log;
-NOTE: Log file /host_pq/logs/RDAL_WEEK2_MISSING_CONTENTS.20261220T172300.log
-33         %put NOTE: Listing file &listing;
-NOTE: Listing file /host_pq/logs/RDAL_WEEK2_MISSING_CONTENTS.20261220T172300.lst
-34         ods listing;
-35         proc printto log="&log" print="&listing" new;
-36         run;
+libname pbb '/host_pq/mis/input/year/2026/pbb' access=readonly;
+libname pibb '/host_pq/mis/input/year/2026/pibb' access=readonly;
+libname eq '/dwh/eq_d' access=readonly;
+libname dpint '/sas/deposit/dwh/integration' access=readonly;
 
-NOTE: PROCEDURE PRINTTO used (Total process time):
-      real time           0.02 seconds
-      cpu time            0.00 seconds
-      
+%macro check(member);
+    %put NOTE: Checking &member;
+    %if %sysfunc(exist(&member,DATA)) or %sysfunc(exist(&member,VIEW)) %then %do;
+        %put NOTE: Found &member;
+        proc contents data=&member varnum;
+        run;
+    %end;
+    %else %put WARNING: &member missing or unreadable.;
+%mend;
 
-65         
-66         data _null_;
-67             infile "&log" truncover lrecl=32767;
-68             input;
-69             if index(_infile_, 'NOTE: Found ') = 1 or
-70                index(_infile_, 'WARNING: ') = 1 or
-71                index(_infile_, 'ERROR: ') = 1 then putlog _infile_;
-72         run;
+%check(pbb.melw122)
+%check(pibb.melw121)
+%check(pibb.melw122)
+/* Daily candidates for the original CRA12226 and UTRP12226 members. */
+%check(eq.cra261215)
+%check(eq.utrp261215)
+%check(dpint.intg_dp_acct_uma_d15)
 
-NOTE: The infile "/host_pq/logs/RDAL_WEEK2_MISSING_CONTENTS.20261220T172300.log" is:
-      Filename=/host_pq/logs/RDAL_WEEK2_MISSING_CONTENTS.20261220T172300.log,
-      Owner Name=root,Group Name=sas,
-      Access Permission=-rwxrwxr-x,
-      Last Modified=20Dec2026:17:23:00,
-      File Size (bytes)=3567
+proc printto;
+run;
 
-NOTE: Found pbb.melw122
-NOTE: Found pibb.melw121
-NOTE: Found pibb.melw122
-NOTE: Found eq.cra261215
-NOTE: Found eq.utrp261215
-WARNING: uma.uma_hoe261215 missing or unreadable.
-WARNING: iuma.iuma_hoe261215 missing or unreadable.
-NOTE: 103 records were read from the infile "/host_pq/logs/RDAL_WEEK2_MISSING_CONTENTS.20261220T172300.log".
-      The minimum record length was 0.
-      The maximum record length was 133.
-NOTE: DATA statement used (Total process time):
-      real time           0.03 seconds
-      cpu time            0.00 seconds
-      
-4 The SAS System                                                                                   15:26 Saturday, December 19, 2026
-
-
-73         
-74         %LET _CLIENTTASKLABEL=;
-75         %LET _CLIENTPROCESSFLOWNAME=;
-76         %LET _CLIENTPROJECTPATH=;
-77         %LET _CLIENTPROJECTPATHHOST=;
-78         %LET _CLIENTPROJECTNAME=;
-79         %LET _SASPROGRAMFILE=;
-80         %LET _SASPROGRAMFILEHOST=;
-81         
-82         ;*';*";*/;quit;run;
-83         ODS _ALL_ CLOSE;
-84         
-85         
-86         QUIT; RUN;
-87         
-
-
-UMA	/sas/deposit/dwh/integration	"INTG_DP_ACCT_UMA
-INTG_DP_ACCT_UMA_Ddd
-INTG_DP_ACCT_UMA_Mmm"	WHERE ENTITY_CD = 'PIBB'
-
-
-use this one for uma_hoe
-
-for pibb
-UMA	/sas/deposit/dwh/integration	"INTG_DP_ACCT_UMA
-INTG_DP_ACCT_UMA_Ddd
-INTG_DP_ACCT_UMA_Mmm"	WHERE ENTITY_CD = 'PIBB'
-
-for pbb
-UMA	/sas/deposit/dwh/integration	"INTG_DP_ACCT_UMA
-INTG_DP_ACCT_UMA_Ddd WHERE ENTITY_CD = ''
-
-
-
-
+data _null_;
+    infile "&log" truncover lrecl=32767;
+    input;
+    if index(_infile_, 'NOTE: Found ') = 1 or
+       index(_infile_, 'WARNING: ') = 1 or
+       index(_infile_, 'ERROR: ') = 1 then putlog _infile_;
+run;
