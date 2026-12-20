@@ -1,2 +1,115 @@
-/host_pq/mis/input/year/&REPTYEAR/mis/pbb
-/host_pq/mis/input/year/&REPTYEAR/mis/pibb
+/* Set these to the report period and the corresponding runtime date. */
+%let report_date=08NOV2026;
+%let run_date=12NOV2026;
+%let week=1;
+%let stamp=%sysfunc(datetime(),b8601dt15.);
+%let log=/host_pq/logs/RDAL_WEEKLY_CONTENTS.&stamp..log;
+%let listing=/host_pq/logs/RDAL_WEEKLY_CONTENTS.&stamp..lst;
+%put NOTE: Log file &log;
+%put NOTE: Listing file &listing;
+ods listing;
+proc printto log="&log" print="&listing" new;
+run;
+
+%let rept=%sysfunc(inputn(&report_date,date9.));
+%let yyyy=%sysfunc(putn(&rept,year4.));
+%let yy=%sysfunc(putn(&rept,year2.));
+%let mm=%sysfunc(month(&rept),z2.);
+%let dd=%sysfunc(day(&rept),z2.);
+%let ymd=%sysfunc(putn(&rept,yymmddn8.));
+%let short=%sysfunc(putn(&rept,yymmddn6.));
+%let mmw=&mm.&week;
+%let pibbalw=%sysfunc(intnx(day,%sysfunc(inputn(&run_date,date9.)),-1));
+
+libname lnenh '/sas/ln/dwh/enrichment' access=readonly;
+libname dpint '/sas/deposit/dwh/integration' access=readonly;
+libname dpenh '/sas/deposit/dwh/enrichment' access=readonly;
+libname bnm1 '/dwh/dwh_m/tempsource/ln' access=readonly;
+libname bnmk '/exdwh/host/kapiti' access=readonly;
+libname ibnmk '/exdwh/host/kapiti/pibb' access=readonly;
+libname pbb "/host_pq/mis/input/year/&yyyy/mis/pbb" access=readonly;
+libname pibb "/host_pq/mis/input/year/&yyyy/mis/pibb" access=readonly;
+libname cis '/dwh/rsd_cis' access=readonly;
+libname rates '/exdwh/host/forate' access=readonly;
+libname dciwh '/dwh/dci' access=readonly;
+libname eq '/dwh/eq_d' access=readonly;
+libname rnid '/dwh/rnid' access=readonly;
+libname irnid '/dwh/irnid' access=readonly;
+libname uma '/dwh/uma_hoe' access=readonly;
+libname iuma '/dwh/iuma_hoe' access=readonly;
+
+%macro contents(member);
+    %if %sysfunc(exist(&member)) or %sysfunc(exist(&member,VIEW)) %then %do;
+        proc contents data=&member varnum;
+        run;
+    %end;
+    %else %put WARNING: &member missing or unreadable.;
+%mend;
+
+/* Shared dataset snapshots and both banks' distinct members. */
+%contents(lnenh.enrh_ln_note_d&dd)
+%contents(dpint.intg_dp_acct_current_d&dd)
+%contents(dpint.intg_dp_acct_saving_d&dd)
+%contents(dpint.intg_dp_acct_uma_d&dd)
+%contents(dpenh.enrh_dp_fd_cert_d&dd)
+%contents(bnm1.loan&mmw)
+%contents(bnm1.uloan&mmw)
+%contents(bnm1.iuloan&mmw)
+%contents(pbb.melw&mmw)
+
+/* PIBBRELP can read earlier MELW weeks in the same month. */
+%macro pibb_melw;
+    %local w;
+    %do w=1 %to &week;
+        %contents(pibb.melw&mm.&w)
+    %end;
+%mend;
+%pibb_melw
+
+%contents(cis.cisr1ca&short)
+%contents(cis.cisr1sa&short)
+%contents(cis.cisr1fd&short)
+%contents(bnmk.k1tbl&mmw)
+%contents(bnmk.k3tbl&mmw)
+%contents(bnmk.dciwtb&mmw)
+%contents(ibnmk.k1tbl&mmw)
+%contents(ibnmk.k3tbl&mmw)
+%contents(rates.forate)
+%contents(rates.foratebkp)
+%contents(dciwh.dci&mmw.&yy)
+%contents(eq.cra&mmw.&yy)
+%contents(eq.utrp&mmw.&yy)
+%contents(rnid.rnid&short)
+%contents(irnid.irnid&short)
+%contents(uma.uma_hoe&short)
+%contents(iuma.iuma_hoe&short)
+
+%macro header(path, start, width, informat, expected);
+    filename hdr "&path" recfm=v;
+    %put NOTE: Checking &path;
+    %if %sysfunc(fexist(hdr)) %then %do;
+        data _null_;
+            infile hdr obs=1 truncover lrecl=32767;
+            input @&start raw $char&width..;
+            actual=input(raw, ?? &informat);
+            expected=&expected;
+            format actual expected date9.;
+            if missing(actual) or actual ne expected then
+                putlog 'WARNING: Header date mismatch ' actual= expected=;
+            else putlog 'NOTE: Header date matches ' actual=;
+        run;
+    %end;
+    %else %put WARNING: Text file missing or unreadable.;
+    filename hdr clear;
+%mend;
+
+%header(/host_pq/mis/input/textfile/FISSPBB.txt,2,8,ddmmyy8.,&rept)
+%header(/host_pq/mis/input/textfile/FISSPIBB.txt,2,8,ddmmyy8.,&pibbalw)
+%header(/sasdata/rawdata/eq/BNMTBL1_&ymd..txt,1,8,yymmdd8.,&rept)
+%header(/sasdata/rawdata/eq/BNMTBL3_&ymd..txt,1,8,yymmdd8.,&rept)
+%header(/sasdata/rawdata/eq/pibb/BNMTBL1PIB_&ymd..txt,1,8,yymmdd8.,&rept)
+%header(/sasdata/rawdata/eq/pibb/BNMTBL3PIB_&ymd..txt,1,8,yymmdd8.,&rept)
+
+%put NOTE: Paths for legacy LOAN.REPTDATE, DEPOSIT.REPTDATE and FD.REPTDATE are pending.;
+proc printto;
+run;
