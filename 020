@@ -1,64 +1,44 @@
-1 The SAS System                                                                                   15:26 Saturday, December 19, 2026
+/* December 2026 Week 2. Check only datasets absent from the supplied listing. */
+%let stamp=%sysfunc(datetime(),b8601dt15.);
+%let log=/host_pq/logs/RDAL_WEEK2_MISSING_CONTENTS.&stamp..log;
+%let listing=/host_pq/logs/RDAL_WEEK2_MISSING_CONTENTS.&stamp..lst;
+%put NOTE: Log file &log;
+%put NOTE: Listing file &listing;
+ods listing;
+proc printto log="&log" print="&listing" new;
+run;
 
-1          ;*';*";*/;quit;run;
-2          OPTIONS PAGENO=MIN;
-3          %LET _CLIENTTASKLABEL='Program 6';
-4          %LET _CLIENTPROCESSFLOWNAME='Standalone Not In Project';
-5          %LET _CLIENTPROJECTPATH='';
-6          %LET _CLIENTPROJECTPATHHOST='';
-7          %LET _CLIENTPROJECTNAME='';
-8          %LET _SASPROGRAMFILE='';
-9          %LET _SASPROGRAMFILEHOST='';
-10         
-11         ODS _ALL_ CLOSE;
-12         OPTIONS DEV=SVG;
-13         GOPTIONS XPIXELS=0 YPIXELS=0;
-14         %macro HTML5AccessibleGraphSupported;
-15             %if %_SAS_VERCOMP_FV(9,4,4, 0,0,0) >= 0 %then ACCESSIBLE_GRAPH;
-16         %mend;
-17         FILENAME EGHTML TEMP;
-18         ODS HTML5(ID=EGHTML) FILE=EGHTML
-19             OPTIONS(BITMAP_MODE='INLINE')
-20             %HTML5AccessibleGraphSupported
-21             ENCODING='utf-8'
-22             STYLE=HTMLBlue
-23             NOGTITLE
-24             NOGFOOTNOTE
-25             GPATH=&sasworklocation
-26         ;
-NOTE: Writing HTML5(EGHTML) Body file: EGHTML
-27         
-28         /* December 2026 Week 2. Check only datasets absent from the supplied listing. */
-29         %let stamp=%sysfunc(datetime(),b8601dt15.);
-30         %let log=/host_pq/logs/RDAL_WEEK2_MISSING_CONTENTS.&stamp..log;
-31         %let listing=/host_pq/logs/RDAL_WEEK2_MISSING_CONTENTS.&stamp..lst;
-32         %put NOTE: Log file &log;
-NOTE: Log file /host_pq/logs/RDAL_WEEK2_MISSING_CONTENTS.20261220T170318.log
-33         %put NOTE: Listing file &listing;
-NOTE: Listing file /host_pq/logs/RDAL_WEEK2_MISSING_CONTENTS.20261220T170318.lst
-34         ods listing;
-35         proc printto log="&log" print="&listing" new;
-36         run;
+libname pbb '/host_pq/mis/input/year/2026/mis/pbb' access=readonly;
+libname pibb '/host_pq/mis/input/year/2026/mis/pibb' access=readonly;
+libname eq '/dwh/eq_d' access=readonly;
+libname uma '/dwh/uma_hoe' access=readonly;
+libname iuma '/dwh/iuma_hoe' access=readonly;
 
-NOTE: PROCEDURE PRINTTO used (Total process time):
-      real time           0.01 seconds
-      cpu time            0.00 seconds
-      
+%macro check(member);
+    %put NOTE: Checking &member;
+    %if %sysfunc(exist(&member,DATA)) or %sysfunc(exist(&member,VIEW)) %then %do;
+        %put NOTE: Found &member;
+        proc contents data=&member varnum;
+        run;
+    %end;
+    %else %put WARNING: &member missing or unreadable.;
+%mend;
 
-63         
-64         %LET _CLIENTTASKLABEL=;
-65         %LET _CLIENTPROCESSFLOWNAME=;
-66         %LET _CLIENTPROJECTPATH=;
-67         %LET _CLIENTPROJECTPATHHOST=;
-68         %LET _CLIENTPROJECTNAME=;
-69         %LET _SASPROGRAMFILE=;
-70         %LET _SASPROGRAMFILEHOST=;
-71         
-72         ;*';*";*/;quit;run;
-3 The SAS System                                                                                   15:26 Saturday, December 19, 2026
+%check(pbb.melw122)
+%check(pibb.melw121)
+%check(pibb.melw122)
+%check(eq.cra12226)
+%check(eq.utrp12226)
+%check(uma.uma_hoe261215)
+%check(iuma.iuma_hoe261215)
 
-73         ODS _ALL_ CLOSE;
-74         
-75         
-76         QUIT; RUN;
-77         
+proc printto;
+run;
+
+data _null_;
+    infile "&log" truncover lrecl=32767;
+    input;
+    if index(_infile_, 'NOTE: Found ') = 1 or
+       index(_infile_, 'WARNING: ') = 1 or
+       index(_infile_, 'ERROR: ') = 1 then putlog _infile_;
+run;
