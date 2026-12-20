@@ -1,208 +1,49 @@
-1 The SAS System                                                                                   15:26 Saturday, December 19, 2026
+filename dp '/stgsrcsys/host/uat/DPDARPGS_FB_20261219';
 
-1          ;*';*";*/;quit;run;
-2          OPTIONS PAGENO=MIN;
-3          %LET _CLIENTTASKLABEL='Program 2';
-4          %LET _CLIENTPROCESSFLOWNAME='Standalone Not In Project';
-5          %LET _CLIENTPROJECTPATH='';
-6          %LET _CLIENTPROJECTPATHHOST='';
-7          %LET _CLIENTPROJECTNAME='';
-8          %LET _SASPROGRAMFILE='';
-9          %LET _SASPROGRAMFILEHOST='';
-10         
-11         ODS _ALL_ CLOSE;
-12         OPTIONS DEV=SVG;
-13         GOPTIONS XPIXELS=0 YPIXELS=0;
-14         %macro HTML5AccessibleGraphSupported;
-15             %if %_SAS_VERCOMP_FV(9,4,4, 0,0,0) >= 0 %then ACCESSIBLE_GRAPH;
-16         %mend;
-17         FILENAME EGHTML TEMP;
-18         ODS HTML5(ID=EGHTML) FILE=EGHTML
-19             OPTIONS(BITMAP_MODE='INLINE')
-20             %HTML5AccessibleGraphSupported
-21             ENCODING='utf-8'
-22             STYLE=HTMLBlue
-23             NOGTITLE
-24             NOGFOOTNOTE
-25             GPATH=&sasworklocation
-26         ;
-NOTE: Writing HTML5(EGHTML) Body file: EGHTML
-27         
-28         filename dp '/host_pq/dwh/input/DEPOSIT/DPDARPGS_FB_20261219';
-29         
-30         data _null_;
-31             length bankno reptno fmtcode record_count 8;
-32         
-33             if _n_ = 1 then do;
-34                 declare hash counts(ordered: 'a');
-35                 counts.defineKey('bankno', 'reptno', 'fmtcode');
-36                 counts.defineData('bankno', 'reptno', 'fmtcode', 'record_count');
-37                 counts.defineDone();
-38             end;
-39         
-40             infile dp recfm=f lrecl=1747 firstobs=2 end=last;
-41             input @3  bankno  s370fpd2.
-42                   @24 reptno  s370fpd3.
-43                   @27 fmtcode s370fpd2.;
-44         
-45             rc = counts.find();
-46             if rc = 0 then record_count = record_count + 1;
-47             else record_count = 1;
-48             rc = counts.replace();
-49         
-50             if last then do;
-51                 rc = counts.output(dataset: 'work.reptno_counts');
-52                 putlog 'NOTE: Total detail records scanned = ' _n_ comma16.;
-53             end;
-54         run;
+data _null_;
+    length bankno reptno fmtcode record_count 8;
 
-NOTE: The infile DP is:
-      Filename=/host_pq/dwh/input/DEPOSIT/DPDARPGS_FB_20261219,
-2 The SAS System                                                                                   15:26 Saturday, December 19, 2026
+    if _n_ = 1 then do;
+        declare hash counts(ordered: 'a');
+        counts.defineKey('bankno', 'reptno', 'fmtcode');
+        counts.defineData('bankno', 'reptno', 'fmtcode', 'record_count');
+        counts.defineDone();
+    end;
 
-      Owner Name=root,Group Name=sas,
-      Access Permission=-rwxrwxr-x,
-      Last Modified=20Dec2026:02:36:02,
-      File Size (bytes)=72217042262
+    infile dp recfm=f lrecl=1747 firstobs=2 end=last;
+    input @3  bankno  s370fpd2.
+          @24 reptno  s370fpd3.
+          @27 fmtcode s370fpd2.;
 
-NOTE: The data set WORK.REPTNO_COUNTS has 76 observations and 4 variables.
-NOTE: Compressing data set WORK.REPTNO_COUNTS increased size by 100.00 percent. 
-      Compressed is 2 pages; un-compressed would require 1 pages.
-NOTE: Total detail records scanned =       41,337,745
-NOTE: 41337745 records were read from the infile DP.
-NOTE: DATA statement used (Total process time):
-      real time           5:12.52
-      cpu time            56.06 seconds
-      
+    rc = counts.find();
+    if rc = 0 then record_count = record_count + 1;
+    else record_count = 1;
+    rc = counts.replace();
 
-55         
-56         title 'All BANKNO, REPTNO and FMTCODE combinations';
-57         proc print data=work.reptno_counts noobs;
-58             var bankno reptno fmtcode record_count;
-59             format record_count comma16.;
-60         run;
+    if last then do;
+        rc = counts.output(dataset: 'work.reptno_counts');
+        putlog 'NOTE: Total detail records scanned = ' _n_ comma16.;
+    end;
+run;
 
-NOTE: There were 76 observations read from the data set WORK.REPTNO_COUNTS.
-NOTE: PROCEDURE PRINT used (Total process time):
-      real time           0.06 seconds
-      cpu time            0.07 seconds
-      
+title 'All BANKNO, REPTNO and FMTCODE combinations';
+proc print data=work.reptno_counts noobs;
+    var bankno reptno fmtcode record_count;
+    format record_count comma16.;
+run;
 
-61         
-62         title 'MELW123 check for BANKNO=33 and FMTCODE=1';
-63         proc sql;
-64             select
-65                 coalesce(sum(case when reptno=1001 then record_count else 0 end), 0)
-66                     as reptno_1001 format=comma16.,
-67                 coalesce(sum(case when reptno=1016 then record_count else 0 end), 0)
-68                     as reptno_1016 format=comma16.,
-69                 coalesce(sum(case when reptno=4001 then record_count else 0 end), 0)
-70                     as reptno_4001 format=comma16.
-71             from work.reptno_counts
-72             where bankno=33 and fmtcode=1;
-73         quit;
-NOTE: PROCEDURE SQL used (Total process time):
-      real time           0.01 seconds
-      cpu time            0.01 seconds
-      
+title 'MELW123 check for BANKNO=33 and FMTCODE=1';
+proc sql;
+    select
+        coalesce(sum(case when reptno=1001 then record_count else 0 end), 0)
+            as reptno_1001 format=comma16.,
+        coalesce(sum(case when reptno=1016 then record_count else 0 end), 0)
+            as reptno_1016 format=comma16.,
+        coalesce(sum(case when reptno=4001 then record_count else 0 end), 0)
+            as reptno_4001 format=comma16.
+    from work.reptno_counts
+    where bankno=33 and fmtcode=1;
+quit;
 
-74         
-75         title;
-76         filename dp clear;
-NOTE: Fileref DP has been deassigned.
-77         
-78         %LET _CLIENTTASKLABEL=;
-79         %LET _CLIENTPROCESSFLOWNAME=;
-80         %LET _CLIENTPROJECTPATH=;
-81         %LET _CLIENTPROJECTPATHHOST=;
-82         %LET _CLIENTPROJECTNAME=;
-83         %LET _SASPROGRAMFILE=;
-84         %LET _SASPROGRAMFILEHOST=;
-3 The SAS System                                                                                   15:26 Saturday, December 19, 2026
-
-85         
-86         ;*';*";*/;quit;run;
-87         ODS _ALL_ CLOSE;
-88         
-89         
-90         QUIT; RUN;
-91         
-
-
-
-0	0	0	9
-33	1002	1	53809
-33	1002	2	10397
-33	1002	4	12403
-33	1013	1	2084
-33	1016	1	7661887
-33	1016	2	3134785
-33	1016	3	8299
-33	1016	4	361648
-33	1016	5	102870
-33	1016	6	3134785
-33	1016	7	11950
-33	1016	10	1236428
-33	1016	15	9962247
-33	1031	1	4119
-33	1031	2	8
-33	1040	1	2
-33	1050	1	594726
-33	1050	3	594726
-33	1050	4	594726
-33	1055	1	203
-33	1070	1	4027727
-33	1230	1	973
-33	1230	2	973
-33	1231	1	223
-33	2020	1	324
-33	2030	1	11775
-33	2030	2	8
-33	2032	1	1
-33	2040	1	3
-33	2051	2	16053
-33	2058	1	1
-33	2058	2	1
-33	2092	1	394570
-33	2092	2	378061
-33	2150	1	411
-33	2160	1	72422
-33	2190	1	2139
-33	2210	1	602
-33	2220	1	1213
-33	2220	2	3
-33	2220	3	2
-33	2320	1	18
-33	2320	2	18
-33	2420	1	5269655
-33	2750	1	27
-33	2800	1	191494
-33	2810	1	186247
-33	2880	1	10
-33	2881	1	121
-33	2882	1	6
-33	2884	1	4251
-33	2884	2	4251
-33	2885	1	329
-33	2885	2	329
-33	3400	1	22758
-33	3500	1	19453
-33	3810	1	2
-33	4001	1	3128050
-33	4001	2	40621
-33	4001	4	52
-33	4010	1	29647
-33	4010	2	556
-33	4020	1	1630
-33	4020	3	114
-33	4100	1	18433
-33	4100	2	556
-33	4100	3	1328
-33	4110	1	18994
-33	4120	1	4
-33	4120	2	1
-33	4120	3	1
-33	4180	1	3513
-33	4180	2	3513
-33	4220	1	2070
-33	4220	3	97
+title;
+filename dp clear;
