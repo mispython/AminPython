@@ -1,22 +1,189 @@
-filename dp '/host_pq/dwh/input/DEPOSIT/DPDARPGS_FB_20261219';
+1 The SAS System                                                                                   15:26 Saturday, December 19, 2026
 
-data _null_;
-    length raw_reptno $3;
-    infile dp recfm=f lrecl=1747 firstobs=2 obs=101 end=last;
+1          ;*';*";*/;quit;run;
+2          OPTIONS PAGENO=MIN;
+3          %LET _CLIENTTASKLABEL='Program 2';
+4          %LET _CLIENTPROCESSFLOWNAME='Standalone Not In Project';
+5          %LET _CLIENTPROJECTPATH='';
+6          %LET _CLIENTPROJECTPATHHOST='';
+7          %LET _CLIENTPROJECTNAME='';
+8          %LET _SASPROGRAMFILE='';
+9          %LET _SASPROGRAMFILEHOST='';
+10         
+11         ODS _ALL_ CLOSE;
+12         OPTIONS DEV=SVG;
+13         GOPTIONS XPIXELS=0 YPIXELS=0;
+14         %macro HTML5AccessibleGraphSupported;
+15             %if %_SAS_VERCOMP_FV(9,4,4, 0,0,0) >= 0 %then ACCESSIBLE_GRAPH;
+16         %mend;
+17         FILENAME EGHTML TEMP;
+18         ODS HTML5(ID=EGHTML) FILE=EGHTML
+19             OPTIONS(BITMAP_MODE='INLINE')
+20             %HTML5AccessibleGraphSupported
+21             ENCODING='utf-8'
+22             STYLE=HTMLBlue
+23             NOGTITLE
+24             NOGFOOTNOTE
+25             GPATH=&sasworklocation
+26         ;
+NOTE: Writing HTML5(EGHTML) Body file: EGHTML
+27         
+28         filename dp '/host_pq/dwh/input/DEPOSIT/DPDARPGS_FB_20261219';
+29         
+30         data _null_;
+31             length raw_reptno $3;
+32             infile dp recfm=f lrecl=1747 firstobs=2 obs=101 end=last;
+33         
+34             input @24 raw_reptno $char3.;
+35             reptno = input(raw_reptno, ?? s370fpd3.);
+36         
+37             record_no = _n_ + 1;
+38             matched_1001 + (reptno = 1001);
+39             missing_reptno + missing(reptno);
+40         
+41             putlog record_no= raw_reptno= $hex6. reptno=;
+42         
+43             if last then do;
+44                 sample_rows = _n_;
+45                 putlog 'CHECK SUMMARY ' sample_rows= matched_1001= missing_reptno=;
+46             end;
+47         run;
 
-    input @24 raw_reptno $char3.;
-    reptno = input(raw_reptno, ?? s370fpd3.);
+NOTE: The infile DP is:
+      Filename=/host_pq/dwh/input/DEPOSIT/DPDARPGS_FB_20261219,
+      Owner Name=root,Group Name=sas,
+      Access Permission=-rwxrwxr-x,
+      Last Modified=20Dec2026:02:36:02,
+      File Size (bytes)=72217042262
 
-    record_no = _n_ + 1;
-    matched_1001 + (reptno = 1001);
-    missing_reptno + missing(reptno);
+record_no=2 raw_reptno=04001C reptno=4001
+record_no=3 raw_reptno=01016C reptno=1016
+2 The SAS System                                                                                   15:26 Saturday, December 19, 2026
 
-    putlog record_no= raw_reptno= $hex6. reptno=;
+record_no=4 raw_reptno=01016C reptno=1016
+record_no=5 raw_reptno=04001C reptno=4001
+record_no=6 raw_reptno=01016C reptno=1016
+record_no=7 raw_reptno=01016C reptno=1016
+record_no=8 raw_reptno=04001C reptno=4001
+record_no=9 raw_reptno=01016C reptno=1016
+record_no=10 raw_reptno=01016C reptno=1016
+record_no=11 raw_reptno=04001C reptno=4001
+record_no=12 raw_reptno=01016C reptno=1016
+record_no=13 raw_reptno=01016C reptno=1016
+record_no=14 raw_reptno=04001C reptno=4001
+record_no=15 raw_reptno=01016C reptno=1016
+record_no=16 raw_reptno=01016C reptno=1016
+record_no=17 raw_reptno=04001C reptno=4001
+record_no=18 raw_reptno=01016C reptno=1016
+record_no=19 raw_reptno=01016C reptno=1016
+record_no=20 raw_reptno=04001C reptno=4001
+record_no=21 raw_reptno=01016C reptno=1016
+record_no=22 raw_reptno=01016C reptno=1016
+record_no=23 raw_reptno=04001C reptno=4001
+record_no=24 raw_reptno=01016C reptno=1016
+record_no=25 raw_reptno=01016C reptno=1016
+record_no=26 raw_reptno=04001C reptno=4001
+record_no=27 raw_reptno=01016C reptno=1016
+record_no=28 raw_reptno=01016C reptno=1016
+record_no=29 raw_reptno=04001C reptno=4001
+record_no=30 raw_reptno=01016C reptno=1016
+record_no=31 raw_reptno=01016C reptno=1016
+record_no=32 raw_reptno=04001C reptno=4001
+record_no=33 raw_reptno=01016C reptno=1016
+record_no=34 raw_reptno=01016C reptno=1016
+record_no=35 raw_reptno=04001C reptno=4001
+record_no=36 raw_reptno=01016C reptno=1016
+record_no=37 raw_reptno=01016C reptno=1016
+record_no=38 raw_reptno=04001C reptno=4001
+record_no=39 raw_reptno=01016C reptno=1016
+record_no=40 raw_reptno=01016C reptno=1016
+record_no=41 raw_reptno=04001C reptno=4001
+record_no=42 raw_reptno=01016C reptno=1016
+record_no=43 raw_reptno=01016C reptno=1016
+record_no=44 raw_reptno=04001C reptno=4001
+record_no=45 raw_reptno=01016C reptno=1016
+record_no=46 raw_reptno=01016C reptno=1016
+record_no=47 raw_reptno=04001C reptno=4001
+record_no=48 raw_reptno=01016C reptno=1016
+record_no=49 raw_reptno=01016C reptno=1016
+record_no=50 raw_reptno=04001C reptno=4001
+record_no=51 raw_reptno=01016C reptno=1016
+record_no=52 raw_reptno=01016C reptno=1016
+record_no=53 raw_reptno=04001C reptno=4001
+record_no=54 raw_reptno=01016C reptno=1016
+record_no=55 raw_reptno=01016C reptno=1016
+record_no=56 raw_reptno=04001C reptno=4001
+record_no=57 raw_reptno=01016C reptno=1016
+record_no=58 raw_reptno=01016C reptno=1016
+record_no=59 raw_reptno=04001C reptno=4001
+record_no=60 raw_reptno=01016C reptno=1016
+record_no=61 raw_reptno=01016C reptno=1016
+3 The SAS System                                                                                   15:26 Saturday, December 19, 2026
 
-    if last then do;
-        sample_rows = _n_;
-        putlog 'CHECK SUMMARY ' sample_rows= matched_1001= missing_reptno=;
-    end;
-run;
+record_no=62 raw_reptno=04001C reptno=4001
+record_no=63 raw_reptno=01016C reptno=1016
+record_no=64 raw_reptno=01016C reptno=1016
+record_no=65 raw_reptno=04001C reptno=4001
+record_no=66 raw_reptno=01016C reptno=1016
+record_no=67 raw_reptno=01016C reptno=1016
+record_no=68 raw_reptno=04001C reptno=4001
+record_no=69 raw_reptno=01016C reptno=1016
+record_no=70 raw_reptno=01016C reptno=1016
+record_no=71 raw_reptno=04001C reptno=4001
+record_no=72 raw_reptno=01016C reptno=1016
+record_no=73 raw_reptno=01016C reptno=1016
+record_no=74 raw_reptno=04001C reptno=4001
+record_no=75 raw_reptno=01016C reptno=1016
+record_no=76 raw_reptno=01016C reptno=1016
+record_no=77 raw_reptno=04001C reptno=4001
+record_no=78 raw_reptno=01016C reptno=1016
+record_no=79 raw_reptno=01016C reptno=1016
+record_no=80 raw_reptno=04001C reptno=4001
+record_no=81 raw_reptno=01016C reptno=1016
+record_no=82 raw_reptno=01016C reptno=1016
+record_no=83 raw_reptno=04001C reptno=4001
+record_no=84 raw_reptno=01016C reptno=1016
+record_no=85 raw_reptno=01016C reptno=1016
+record_no=86 raw_reptno=04001C reptno=4001
+record_no=87 raw_reptno=01016C reptno=1016
+record_no=88 raw_reptno=01016C reptno=1016
+record_no=89 raw_reptno=04001C reptno=4001
+record_no=90 raw_reptno=01016C reptno=1016
+record_no=91 raw_reptno=01016C reptno=1016
+record_no=92 raw_reptno=04001C reptno=4001
+record_no=93 raw_reptno=01016C reptno=1016
+record_no=94 raw_reptno=01016C reptno=1016
+record_no=95 raw_reptno=04001C reptno=4001
+record_no=96 raw_reptno=01016C reptno=1016
+record_no=97 raw_reptno=01016C reptno=1016
+record_no=98 raw_reptno=04001C reptno=4001
+record_no=99 raw_reptno=01016C reptno=1016
+record_no=100 raw_reptno=01016C reptno=1016
+record_no=101 raw_reptno=04001C reptno=4001
+CHECK SUMMARY sample_rows=100 matched_1001=0 missing_reptno=0
+NOTE: 100 records were read from the infile DP.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
 
-filename dp clear;
+48         
+49         filename dp clear;
+NOTE: Fileref DP has been deassigned.
+50         
+51         %LET _CLIENTTASKLABEL=;
+52         %LET _CLIENTPROCESSFLOWNAME=;
+53         %LET _CLIENTPROJECTPATH=;
+54         %LET _CLIENTPROJECTPATHHOST=;
+55         %LET _CLIENTPROJECTNAME=;
+56         %LET _SASPROGRAMFILE=;
+57         %LET _SASPROGRAMFILEHOST=;
+4 The SAS System                                                                                   15:26 Saturday, December 19, 2026
+
+58         
+59         ;*';*";*/;quit;run;
+60         ODS _ALL_ CLOSE;
+61         
+62         
+63         QUIT; RUN;
+64         
