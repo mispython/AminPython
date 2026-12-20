@@ -1,129 +1,8926 @@
-/* Set these to the report period and the corresponding runtime date. */
-%let report_date=15DEC2026;
-%let run_date=16DEC2026;
-%let week=2;
-%let stamp=%sysfunc(datetime(),b8601dt15.);
-%let log=/host_pq/logs/RDAL_WEEKLY_CONTENTS.&stamp..log;
-%let listing=/host_pq/logs/RDAL_WEEKLY_CONTENTS.&stamp..lst;
-%put NOTE: Log file &log;
-%put NOTE: Listing file &listing;
-ods listing;
-proc printto log="&log" print="&listing" new;
-run;
 
-%let rept=%sysfunc(inputn(&report_date,date9.));
-%let yyyy=%sysfunc(putn(&rept,year4.));
-%let yy=%sysfunc(putn(&rept,year2.));
-%let mm=%sysfunc(month(&rept),z2.);
-%let dd=%sysfunc(day(&rept),z2.);
-%let ymd=%sysfunc(putn(&rept,yymmddn8.));
-%let short=%sysfunc(putn(&rept,yymmddn6.));
-%let mmw=&mm.&week;
-%let pibbalw=%sysfunc(intnx(day,%sysfunc(inputn(&run_date,date9.)),-1));
 
-libname lnenh '/sas/ln/dwh/enrichment' access=readonly;
-libname dpint '/sas/deposit/dwh/integration' access=readonly;
-libname dpenh '/sas/deposit/dwh/enrichment' access=readonly;
-libname bnm1 '/dwh/dwh_m/tempsource/ln' access=readonly;
-libname bnmk '/exdwh/host/kapiti' access=readonly;
-libname ibnmk '/exdwh/host/kapiti/pibb' access=readonly;
-libname pbb "/host_pq/mis/input/year/&yyyy/mis/pbb" access=readonly;
-libname pibb "/host_pq/mis/input/year/&yyyy/mis/pibb" access=readonly;
-libname cis '/dwh/rsd_cis' access=readonly;
-libname rates '/exdwh/host/forate' access=readonly;
-libname dciwh '/dwh/dci' access=readonly;
-libname eq '/dwh/eq_d' access=readonly;
-libname rnid '/dwh/rnid' access=readonly;
-libname irnid '/dwh/irnid' access=readonly;
-libname uma '/dwh/uma_hoe' access=readonly;
-libname iuma '/dwh/iuma_hoe' access=readonly;
+The CONTENTS Procedure
 
-%macro contents(member);
-    %if %sysfunc(exist(&member)) or %sysfunc(exist(&member,VIEW)) %then %do;
-        proc contents data=&member varnum;
-        run;
-    %end;
-    %else %put WARNING: &member missing or unreadable.;
-%mend;
 
-/* Shared dataset snapshots and both banks' distinct members. */
-%contents(lnenh.enrh_ln_note_d&dd)
-%contents(dpint.intg_dp_acct_current_d&dd)
-%contents(dpint.intg_dp_acct_saving_d&dd)
-%contents(dpint.intg_dp_acct_uma_d&dd)
-%contents(dpenh.enrh_dp_fd_cert_d&dd)
-%contents(bnm1.loan&mmw)
-%contents(bnm1.uloan&mmw)
-%macro check_uloan_entities;
-    %if %sysfunc(exist(bnm1.uloan&mmw)) %then %do;
-        title "ULOAN&mmw records by ENTITY_CD";
-        proc freq data=bnm1.uloan&mmw(keep=entity_cd);
-            tables entity_cd / missing;
-        run;
-        proc sql;
-            select count(case when entity_cd ne 'PIBB' then 1 end) as PBB,
-                   count(case when entity_cd = 'PIBB' then 1 end) as PIBB
-            from bnm1.uloan&mmw;
-        quit;
-        title;
-    %end;
-%mend;
-%check_uloan_entities
-%contents(pbb.melw&mmw)
 
-/* PIBBRELP can read earlier MELW weeks in the same month. */
-%macro pibb_melw;
-    %local w;
-    %do w=1 %to &week;
-        %contents(pibb.melw&mm.&w)
-    %end;
-%mend;
-%pibb_melw
 
-%contents(cis.cisr1ca&short)
-%contents(cis.cisr1sa&short)
-%contents(cis.cisr1fd&short)
-%contents(bnmk.k1tbl&mmw)
-%contents(bnmk.k3tbl&mmw)
-%contents(bnmk.dciwtb&mmw)
-%contents(ibnmk.k1tbl&mmw)
-%contents(ibnmk.k3tbl&mmw)
-%contents(rates.forate)
-%contents(rates.foratebkp)
-%contents(dciwh.dci&mmw.&yy)
-%contents(eq.cra&mmw.&yy)
-%contents(eq.utrp&mmw.&yy)
-%contents(rnid.rnid&short)
-%contents(irnid.irnid&short)
-%contents(uma.uma_hoe&short)
-%contents(iuma.iuma_hoe&short)
 
-%macro header(path, start, width, informat, expected);
-    filename hdr "&path" recfm=v;
-    %put NOTE: Checking &path;
-    %if %sysfunc(fexist(hdr)) %then %do;
-        data _null_;
-            infile hdr obs=1 truncover lrecl=32767;
-            input @&start raw $char&width..;
-            actual=input(raw, ?? &informat);
-            expected=&expected;
-            format actual expected date9.;
-            if missing(actual) or actual ne expected then
-                putlog 'WARNING: Header date mismatch ' actual= expected=;
-            else putlog 'NOTE: Header date matches ' actual=;
-        run;
-    %end;
-    %else %put WARNING: Text file missing or unreadable.;
-    filename hdr clear;
-%mend;
 
-%header(/host_pq/mis/input/textfile/FISSPBB.txt,2,8,ddmmyy8.,&rept)
-%header(/host_pq/mis/input/textfile/FISSPIBB.txt,2,8,ddmmyy8.,&pibbalw)
-%header(/sasdata/rawdata/eq/BNMTBL1_&ymd..txt,1,8,yymmdd8.,&rept)
-%header(/sasdata/rawdata/eq/BNMTBL3_&ymd..txt,1,8,yymmdd8.,&rept)
-%header(/sasdata/rawdata/eq/pibb/BNMTBL1PIB_&ymd..txt,1,8,yymmdd8.,&rept)
-%header(/sasdata/rawdata/eq/pibb/BNMTBL3PIB_&ymd..txt,1,8,yymmdd8.,&rept)
 
-%put NOTE: Paths for legacy LOAN.REPTDATE, DEPOSIT.REPTDATE and FD.REPTDATE are pending.;
-proc printto;
-run;
+
+
+
+Data Set Name
+LNENH.ENRH_LN_NOTE_D15 
+Observations
+8212501 
+
+Member Type
+DATA 
+Variables
+503 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+12/16/2026 05:38:53 
+Observation Length
+3323 
+
+Last Modified
+12/16/2026 05:38:53 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+CHAR 
+
+Data Set Type
+  
+Reuse Space
+NO 
+
+Label
+  
+Point to Observations
+YES 
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+Sorted
+NO 
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+156460 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/sas/ln/dwh/enrichment/enrh_ln_note_d15.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+17214662746 
+
+Access Permission
+rw-rw-r-- 
+
+Owner Name
+sasdemo_edw 
+
+File Size
+10GB 
+
+File Size (bytes)
+10253828096 
+
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+Format
+
+
+
+1
+ACCTNO Num 8   
+
+2
+NAME Char 24   
+
+3
+TAXNO Char 11   
+
+4
+ORGTYPE Char 1   
+
+5
+GUAREND Char 20   
+
+6
+BANKNO Num 8   
+
+7
+APPCODE Char 1   
+
+8
+ACCBRCH Num 8   
+
+9
+CUSTCODE Num 8   
+
+10
+PURPOSE Char 1   
+
+11
+FOREIGN Char 6   
+
+12
+BKRPTIND Char 1   
+
+13
+NOTENO Num 8   
+
+14
+REVERSED Char 1   
+
+15
+LOANTYPE Num 8   
+
+16
+NTBRCH Num 8   
+
+17
+PENDBRH Num 8   
+
+18
+ISSUEDT Num 8   
+
+19
+NOTEMAT Num 8   
+
+20
+ASSMDATE Num 8   
+
+21
+LASTTRAN Num 8   
+
+22
+LSTTRNCD Num 8   
+
+23
+CURBAL Num 8   
+
+24
+INTAMT Num 8   
+
+25
+PRINBNP Num 8   
+
+26
+APPVALUE Num 8   
+
+27
+NOTETERM Num 8   
+
+28
+COLLDESC Char 70   
+
+29
+FLAG3 Char 1   
+
+30
+SYNDIND Char 1   
+
+31
+FLAG5 Char 1   
+
+32
+COMMNO Num 8   
+
+33
+CORPCODE Char 1   
+
+34
+COSTCTR Num 8   
+
+35
+PCOSTCTR Num 8   
+
+36
+SECTOR Char 4   
+
+37
+CENSUS Num 8   
+
+38
+BILLTYPE Char 1   
+
+39
+GRANTDT Num 8   
+
+40
+PAIDIND Char 1   
+
+41
+ORGBAL Num 8   
+
+42
+NETPROC Num 8   
+
+43
+FEEDUE Num 8   
+
+44
+INTRATE Num 8   
+
+45
+SPREAD Num 8   
+
+46
+NTINT Char 1   
+
+47
+INTMAINT Num 8   
+
+48
+REBATE Num 8   
+
+49
+INTEARN Num 8   
+
+50
+ACCRUAL Num 8   
+
+51
+RISKRATE Char 4   
+
+52
+SECURE Char 1   
+
+53
+LIABCODE Char 2   
+
+54
+FLAG1 Char 1   
+
+55
+MORTGIND Char 1   
+
+56
+REFINANC Char 1   
+
+57
+SBA Char 1   
+
+58
+LOANSTAT Num 8   
+
+59
+NONACCR Char 1   
+
+60
+DEALERNO Num 8   
+
+61
+MATUREDT Num 8   
+
+62
+BORSTAT Char 1   
+
+63
+MARKETVL Num 8   
+
+64
+COLLMAKE Char 6   
+
+65
+EARNTERM Num 8   
+
+66
+USURYIDX Num 8   
+
+67
+STATE Char 6   
+
+68
+INTEARN2 Num 8   
+
+69
+INTEARN3 Num 8   
+
+70
+INTEARN4 Num 8   
+
+71
+PAYAMT Num 8   
+
+72
+PAYFREQ Char 1   
+
+73
+FEETOTAL Num 8   
+
+74
+FEETOT2 Num 8   
+
+75
+FEEAMTO Num 8   
+
+76
+FEEAMT2 Num 8   
+
+77
+FEEAMT3 Num 8   
+
+78
+NXDUEDT Num 8   
+
+79
+BILDUE Num 8   
+
+80
+BILTOT Num 8   
+
+81
+BILPAY Num 8   
+
+82
+BILPRIN Num 8   
+
+83
+HSTOTAMT Num 8   
+
+84
+PAYTYPE Char 1   
+
+85
+HSTOTPAY Num 8   
+
+86
+DISPYIND Num 8   
+
+87
+FEEAMT4 Num 8   
+
+88
+REBIND Char 1   
+
+89
+APPRDATE Num 8   
+
+90
+POSTNTRN Char 1   
+
+91
+LSTTRNAM Num 8   
+
+92
+INTBNP Num 8   
+
+93
+NTAPR Num 8   
+
+94
+ORIGRATE Num 8   
+
+95
+VINNO Char 20   
+
+96
+RESTIND Char 1   
+
+97
+TOTPDEOP Num 8   
+
+98
+USER2 Char 1   
+
+99
+USER3 Char 1   
+
+100
+USER4 Char 1   
+
+101
+POSTCODE Num 8   
+
+102
+INTPDYTD Num 8   
+
+103
+ACCRUYTD Num 8   
+
+104
+ACCRUEOP Num 8   
+
+105
+BIRTHDT Num 8   
+
+106
+NTINDEX Num 8   
+
+107
+MTDINT Num 8   
+
+108
+SCORE1 Char 4   
+
+109
+REBATEI Num 8   
+
+110
+ACCTYIND Num 8   
+
+111
+ACCOSTCT Num 8   
+
+112
+INTINYTD Num 8   
+
+113
+BILLCNT Num 8   
+
+114
+PREVBRNO Num 8   
+
+115
+SCORE2 Char 4   
+
+116
+HSTPRIN Num 8   
+
+117
+CRISPURP Char 4   
+
+118
+USER1 Char 1   
+
+119
+ACCTPBRH Num 8   
+
+120
+HSTINT Num 8   
+
+121
+PAIDOFF Char 2   
+
+122
+FEEDUEMS Num 8   
+
+123
+NFEEAMT5 Num 8   
+
+124
+NFEEAMT6 Num 8   
+
+125
+NFEEAMT7 Num 8   
+
+126
+NOOFPAY Num 8   
+
+127
+NDHISSDT Num 8   
+
+128
+NDPAYIND Char 1   
+
+129
+NDHEXPDT Num 8   
+
+130
+ROPAYIND Char 1   
+
+131
+PAIDTODT Num 8   
+
+132
+FEEYTD Num 8   
+
+133
+FEEPDYTD Num 8   
+
+134
+RSRVTERM Num 8   
+
+135
+BILPDYTD Num 8   
+
+136
+FEEYTDX Num 8   
+
+137
+FEPDYTDX Num 8   
+
+138
+FEEAMT8 Num 8   
+
+139
+FEEAMT9 Num 8   
+
+140
+MINIFEE Num 8   
+
+141
+FEEAMT13 Num 8   
+
+142
+PZIPCODE Num 8   
+
+143
+FEEAMT10 Num 8   
+
+144
+FEEAMT11 Num 8   
+
+145
+FEEAMT12 Num 8   
+
+146
+FEEAMT14 Num 8   
+
+147
+FEEAMT15 Num 8   
+
+148
+FEEAMT16 Num 8   
+
+149
+FEEEARN1 Num 8   
+
+150
+FEEEARN2 Num 8   
+
+151
+COLLYEAR Num 8   
+
+152
+DISBIND1 Char 1   
+
+153
+PRINPAID Num 8   
+
+154
+INTPAID Num 8   
+
+155
+HTOTAMT2 Num 8   
+
+156
+HTOTPAY2 Num 8   
+
+157
+PRINYTD Num 8   
+
+158
+OSTDAMT Num 8   
+
+159
+PAYNUM Num 8   
+
+160
+RSRVREBI Char 1   
+
+161
+TERMIDAT Num 8   
+
+162
+TMLATE15 Num 8   
+
+163
+TMLATE30 Num 8   
+
+164
+TMLATE60 Num 8   
+
+165
+TMLATE90 Num 8   
+
+166
+BONUSANO Num 8   
+
+167
+DELQCD Char 2   
+
+168
+FEEPLAN Char 2   
+
+169
+FEERATE Num 8   
+
+170
+WORDTYP Char 1   
+
+171
+HISPTDT Num 8   
+
+172
+STAFFNO Num 8   
+
+173
+PAYEFFDT Num 8   
+
+174
+AANUMBR Char 20   
+
+175
+APPORMT Num 8   
+
+176
+ECSRRSRV Num 8   
+
+177
+COSTFUND Num 8   
+
+178
+POFFICER Num 8   
+
+179
+NPLCRR Char 4   
+
+180
+CUSTCDX Num 8   
+
+181
+FORM2 Num 8   
+
+182
+FORM1 Num 8   
+
+183
+STATUSDT Num 8   
+
+184
+INTBUYPD Num 8   
+
+185
+MODELDES Char 6   
+
+186
+YTDEARNS Num 8   
+
+187
+ESCRACCT Num 8   
+
+188
+RESTBALC Num 8   
+
+189
+INTRATE2 Num 8   
+
+190
+RATELMT2 Num 8   
+
+191
+PRMOFFHP Num 8   
+
+192
+POINTAMT Num 8   
+
+193
+CEILINGO Num 8   
+
+194
+CEILINGU Num 8   
+
+195
+MAILCODE Char 2   
+
+196
+PAYIND Char 1   
+
+197
+SITYPE Char 1   
+
+198
+SIACCTNO Num 8   
+
+199
+OLDUNPAID Num 8   
+
+200
+VARSTDTE Num 8   
+
+201
+USER5 Char 1   
+
+202
+SENDNBL Char 1   
+
+203
+FRELEAS Num 8   
+
+204
+USMARGIN Num 8   
+
+205
+USEDIT Char 1   
+
+206
+FEECOMBIND Char 1   
+
+207
+CURCODE Char 3   
+
+208
+STOPDEBIT Char 1   
+
+209
+TAXEQIND Char 1   
+
+210
+SM_STATUS Char 1   
+
+211
+CASHPRICE Num 8   
+
+212
+REACCRUAL Char 1   
+
+213
+LATENOTICE Char 1   
+
+214
+GUARNOTICE Char 1   
+
+215
+INTBASIS Num 8   
+
+216
+MEMOACC Num 8   
+
+217
+EXCESSPAY Num 8   
+
+218
+BILLEADDAY Num 8   
+
+219
+DEATHDATE Num 8   
+
+220
+INTSTDTE Num 8   
+
+221
+AUTNACCR Char 1   
+
+222
+CFINDEX Num 8   
+
+223
+EXRATIO Num 8   
+
+224
+CONTRTYPE Char 2   
+
+225
+BILDUEMIG Num 8   
+
+226
+NPLCRRBPA Char 1   
+
+227
+FDACCTNO_ Char 17   
+
+228
+FDCERTNO Num 8   
+
+229
+FCLOSUREDT Num 8   
+
+230
+RRCYCLE Char 3   
+
+231
+VB Char 1   
+
+232
+CPNSTDTE Num 8   
+
+233
+INSOLVENCY_IND Char 1   
+
+234
+CURRILDTE Num 8   
+
+235
+FIRSILDTE Num 8   
+
+236
+NUMCPNS Num 8   
+
+237
+RSN Char 1   
+
+238
+PTMNATE Char 11   
+
+239
+ASCORE_PERM Char 9   
+
+240
+ASCORE_LTST Char 9   
+
+241
+OLDRR Char 1   
+
+242
+EARLY_SETTLE_FEE_CHARGE_FLG Char 1   
+
+243
+ACCTREVDT Num 8   
+
+244
+MNIAPLMT Num 8   
+
+245
+ABM_HL Char 1   
+
+246
+IA_LRU Char 1   
+
+247
+COMMNO_OLD Num 8   
+
+248
+TIMES_RENEWED Num 8   
+
+249
+MARKED_PAYMENT_IND Char 1   
+
+250
+CCRIS_INSTLAMT Num 8   
+
+251
+NURS_TAG Char 6   
+
+252
+NUR_STARTDT Num 8   
+
+253
+NURS_TAGDT Num 8   
+
+254
+NURS_ENDDT Num 8   
+
+255
+NURS_COUNTER Num 8   
+
+256
+WRIOFF_DT Num 8   
+
+257
+WRIOFF_AMT Num 8   
+
+258
+CUM_WRIOFF Num 8   
+
+259
+RECOVER_COST Num 8   
+
+260
+ASCORE_COMM Char 12   
+
+261
+REPOSDTE Num 8   
+
+262
+VALUEDTE Num 8   
+
+263
+DISPOSED_AMT Num 8   
+
+264
+DSR Num 8   
+
+265
+REPAY_SOURCE Num 8   
+
+266
+REPAY_TYPE_CD Char 2   
+
+267
+MTD_REPAID_AMT Num 8   
+
+268
+MTD_TAWIDH_AMT Num 8   
+
+269
+MTD_GHARAMAH_AMT Num 8   
+
+270
+INDUSTRIAL_SECTOR_CD Char 8   
+
+271
+PROMPT_PAY_TRACKER Char 4   
+
+272
+MAN_REV_RATE Num 8   
+
+273
+MAN_REV_DATE Num 8   
+
+274
+SYS_REV_RATE Num 8   
+
+275
+SYS_REV_DATE Num 8   
+
+276
+REFINANC_LN Num 8   
+
+277
+OLD_FI Char 9   
+
+278
+OLD_MACC_NO Char 30   
+
+279
+OLD_SUBACC_NO Char 30   
+
+280
+TIA_TAG_DATE Num 8   
+
+281
+TIA_UTAG_DATE Num 8   
+
+282
+REPO_ORDER_ISSUE_DT Num 8   
+
+283
+NUM_REPO_ORDER_ISSUE Num 8   
+
+284
+COURT_ORDER_APPLY_DT Num 8   
+
+285
+COURT_ORDER_OBTAIN_DT Num 8   
+
+286
+AUTO_REPRICE_DIFF_INSTL_AMT Num 8   
+
+287
+RISK_GRADE_CLASS Char 1   
+
+288
+REPAY_PROPOSAL_CD Char 6   
+
+289
+LTST_MGB_SCORE Char 12   
+
+290
+LMO_TAG Char 2   
+
+291
+LMO_MAINT_DT Num 8   
+
+292
+AKPK_STATUS Char 9   
+
+293
+DIGITAL_RR_STATUS_CD Char 2   
+
+294
+TAKAFUL_AMT Num 8   
+
+295
+TAKAFUL_OPERAT Num 8   
+
+296
+TAKAFUL_COLLECT_ACCTNO Num 8   
+
+297
+TFA_NURS_TAG Char 2   
+
+298
+TFA_NURS_TAG_DT Num 8   
+
+299
+TFA_NURS_START_DT Num 8   
+
+300
+TFA_NURS_END_DT Num 8   
+
+301
+TFA_NURS_COUNTER Num 8   
+
+302
+TFA_DIG_STATUS_CD Char 3   
+
+303
+TFA_DIG_STATUS_DT Num 8   
+
+304
+REPAY_PROPOSAL_DT Num 8   
+
+305
+MANUAL_RR_TAG Char 3   
+
+306
+MANUAL_RR_DT Num 8   
+
+307
+AUTO_EXT_TAG Char 1   
+
+308
+AUTO_EXT_TAG_DT Num 8   
+
+309
+AUTO_REPRICE_INSTL_AMT Num 8   
+
+310
+BULLET_REPAY_IND Char 1   
+
+311
+BALLOON_REPAY_IND Char 1   
+
+312
+PROP_DEVELOP_FIN_IND Char 1   
+
+313
+DIA_PAST01_MTH Char 3   
+
+314
+DIA_PAST02_MTH Char 3   
+
+315
+DIA_PAST03_MTH Char 3   
+
+316
+DIA_PAST04_MTH Char 3   
+
+317
+DIA_PAST05_MTH Char 3   
+
+318
+DIA_PAST06_MTH Char 3   
+
+319
+DIA_PAST07_MTH Char 3   
+
+320
+DIA_PAST08_MTH Char 3   
+
+321
+DIA_PAST09_MTH Char 3   
+
+322
+DIA_PAST10_MTH Char 3   
+
+323
+DIA_PAST11_MTH Char 3   
+
+324
+DIA_PAST12_MTH Char 3   
+
+325
+DIA_PAST13_MTH Char 3   
+
+326
+DIA_PAST14_MTH Char 3   
+
+327
+DIA_PAST15_MTH Char 3   
+
+328
+DIA_PAST16_MTH Char 3   
+
+329
+DIA_PAST17_MTH Char 3   
+
+330
+DIA_PAST18_MTH Char 3   
+
+331
+DIA_PAST19_MTH Char 3   
+
+332
+DIA_PAST20_MTH Char 3   
+
+333
+DIA_PAST21_MTH Char 3   
+
+334
+DIA_PAST22_MTH Char 3   
+
+335
+DIA_PAST23_MTH Char 3   
+
+336
+DIA_PAST24_MTH Char 3   
+
+337
+ORIG_RESTIND Char 2   
+
+338
+RESTIND_END_DT Num 8   
+
+339
+COM_FEE_NOTICE_IND Char 1   
+
+340
+NUM_MORA Num 8   
+
+341
+AKPK_RA_TAG Char 3   
+
+342
+AKPK_RA_TAG_DT Num 8   
+
+343
+AKPK_RA_DIG_STATUS_CD Char 3   
+
+344
+AKPK_RA_DIG_STATUS_DT Num 8   
+
+345
+AKPK_RA_START_DT Num 8   
+
+346
+AKPK_RA_END_DT Num 8   
+
+347
+AKPK_RA_ORIG_SPREAD Num 8   
+
+348
+TRA_EFF_DT Num 8 Z6. 
+
+349
+DIGITAL_RR_STATUS_DT Num 8   
+
+350
+LMOENDDATE Num 8   
+
+351
+LMOSTDATE Num 8   
+
+352
+BANK_EQUITY_RATIO Num 8   
+
+353
+FDACCTNO Num 8 10. 
+
+354
+NACOSPADT Num 8   
+
+355
+LOCK_IN_END_DT Num 8   
+
+356
+FDB Char 1   
+
+357
+CP Char 11   
+
+358
+SM_DATE Num 8   
+
+359
+STAFF_FREE_INT_IND Char 1   
+
+360
+STAFF_FREE_INT_LOAN_AMT Num 8   
+
+361
+OMNIBUS_FACILITY_IND Char 1   
+
+362
+MARKED_PAYMENT_AMT Num 8   
+
+363
+INTPYTD1 Num 8   
+
+364
+CUSTCDR Num 8   
+
+365
+DNBFISME Char 1   
+
+366
+SYNRATIO Num 8   
+
+367
+RESTRUCT Char 6   
+
+368
+FEEAMTA Num 8   
+
+369
+FEEAMTB Num 8   
+
+370
+FEEAMTC Num 8   
+
+371
+CJFEE Num 8   
+
+372
+DAYARR_MO Num 8   
+
+373
+MO_INSTL_ARR Num 8   
+
+374
+FEEAMT Num 8   
+
+375
+MNIAPDTE Num 8   
+
+376
+NXTBIL Num 8   
+
+377
+BLDATE Num 8   
+
+378
+DLVDATE Num 8   
+
+379
+BALANCE Num 8   
+
+380
+FEEAMT5 Num 8   
+
+381
+NFEEAMT8 Num 8   
+
+382
+NFEEAM10 Num 8   
+
+383
+NFEEAM11 Num 8   
+
+384
+NFEEAM12 Num 8   
+
+385
+CURRATE Num 8   
+
+386
+USLIMIT Num 8   
+
+387
+OLDNOTEAPPVALUE Num 8   
+
+388
+OLDNOTELASTTRAN Num 8   
+
+389
+OLDNOTEBLDATE Num 8   
+
+390
+OLDNOTEISSUEDT Num 8   
+
+391
+OLDNOTEDAYARR Num 8   
+
+392
+MO_TAG Char 6   
+
+393
+MOSTDTE Num 8   
+
+394
+MOENDDTE Num 8   
+
+395
+MO_MAIN_DT Num 8   
+
+396
+SPOTRATE Num 8   
+
+397
+WRITE_DOWN_BAL Num 8   
+
+398
+ORICODE Num 8   
+
+399
+AKPK_RA_DLY_INT_ACCRUAL Num 8   
+
+400
+AKPK_RA_MTD_INT_ACCRUAL Num 8   
+
+401
+AKPK_RA_MTH_INT_WAIVER_AMT Num 8   
+
+402
+AKPK_RA_CUMM_INT_WAIVER_AMT Num 8   
+
+403
+AKPK_RA_MTH_INT_CAP_AMT Num 8   
+
+404
+AKPK_RA_CUMM_INT_CAP_AMT Num 8   
+
+405
+AKPK_RA_ORIG_CEILING_RT Num 8   
+
+406
+NUM_PAY_BIL_INSTL Num 8   
+
+407
+SCHBIL_INSTL_DT Num 8   
+
+408
+SCHBIL_INT_DT Num 8   
+
+409
+NUM_PAY_BIL_INT Num 8   
+
+410
+LASTBIL_INSTL_DT Num 8   
+
+411
+LASTBIL_INT_DT Num 8   
+
+412
+MORA_BENCHMARK_AMT Num 8   
+
+413
+TRA_RR_IND Num 8   
+
+414
+TRA_RR_ACCEPT_DT Num 8   
+
+415
+MORDAYARR Num 8   
+
+416
+NUM_RR Num 8   
+
+417
+ENTITY_CD Char 4   
+
+418
+INFEE Num 8   
+
+419
+DAYARR_MORA Num 8   
+
+420
+SPA_AMT Num 8   
+
+421
+HI_TAG Char 3   
+
+422
+HI_TAG_DT Num 8   
+
+423
+HI_DIG_STATUS_CD Char 3   
+
+424
+HI_DIG_STATUS_DT Num 8   
+
+425
+REPO_ORDER_EXPIRY_DT Num 8   
+
+426
+FLOOD_MO_TAG Char 5   
+
+427
+FLOOD_MO_DT Num 8   
+
+428
+IMPAIRED_HP_TAG Char 1   
+
+429
+REPAY_MODE Char 1   
+
+430
+RR_EREQUEST_NUM Char 42   
+
+431
+RR_TYPE Char 13   
+
+432
+RR_APPR_DATE Num 8   
+
+433
+INDEX_PRICING Char 15   
+
+434
+SCH_REPAY_TERM Num 8   
+
+435
+LEGAL_NOTICE_INSTRUCT_DT Num 8   
+
+436
+LEGAL_NOTICE_ISSUE_DT Num 8   
+
+437
+PARAS_TAG Char 7   
+
+438
+PARAS_TAG_DT Num 8   
+
+439
+JUDGE_AMT Num 8   
+
+440
+JUDGE_DT Num 8   
+
+441
+JUDGE_MAINT_DT Num 8   
+
+442
+PRE_BKRUPT_NOTICE_DT Num 8   
+
+443
+PCT_INDEX_INTRATE Num 5   
+
+444
+RR_APPL_DATE Num 8   
+
+445
+HP_STAGE_TRSF_IND Char 1   
+
+446
+CLIMATE_PRIN_TAXONOMY_CLASS Char 3   
+
+447
+CUMM_PAID_BILL_AMT Num 8   
+
+448
+CUMM_PAID_BILL_PCT Num 8   
+
+449
+AKPK_MATRIX_TYPE Char 9   
+
+450
+AKPK_MATRIX_DATE Num 8   
+
+451
+DEVIATION_CD Char 2   
+
+452
+COURT_ORDER_PERPETUAL_IND Char 1   
+
+453
+FLOOD_MO_PACKAGE_CD Char 7   
+
+454
+E_INVOICE_IND Char 1   
+
+455
+INT_ADVICE_IND Char 1   
+
+456
+LEGAL_MATURITY_DT Num 8   
+
+457
+RR_IL_RECLASS_DT Num 8   
+
+458
+FDB_SCORING_DT Num 8   
+
+459
+FDB_TAG Char 1   
+
+460
+FDB_TAG_DT Num 8   
+
+461
+CLIMATE_MITIGATE_GP1_FLG Char 1   
+
+462
+CLIMATE_ADAPT_GP2_FLG Char 1   
+
+463
+CLIMATE_ENVIRONMT_GP3_FLG Char 1   
+
+464
+CLIMATE_TRANSITION_GP4_FLG Char 1   
+
+465
+CLIMATE_PROHIBIT_GP5_FLG Char 1   
+
+466
+WOS_RECEIVED_DT Num 8   
+
+467
+WOS_SETTLED_DT Num 8   
+
+468
+WOS_TAG Char 1   
+
+469
+FRAUD_TAG Char 1   
+
+470
+FRAUD_TAG_DT Num 8   
+
+471
+REMAIN_TERM_MATURITY Num 8   
+
+472
+COURT_ORDER_UPDATE_DT Num 8   
+
+473
+SOURCE_INCOME_CURRENCY_CD Char 3   
+
+474
+VEHI_MAKE_CATEGORY Char 2   
+
+475
+INT_JAN_TO_JUN_AMT Num 8   
+
+476
+INT_JUL_TO_DEC_AMT Num 8   
+
+477
+WRIOFF_CLOSE_FILE_TAG Char 1   
+
+478
+WRIOFF_CLOSE_FILE_TAG_DT Num 8   
+
+479
+RR_UNTAG_DATE Num 8   
+
+480
+RR_UNTAG_REPAY_CNT Num 8   
+
+481
+EARMARK_NOTICE_DT Num 8   
+
+482
+EARMARK_AMT Num 8   
+
+483
+MAILING_ADD_IND Char 1   
+
+484
+BILLING_ADD_IND Char 1   
+
+485
+PROP_ADD_IND Char 1   
+
+486
+FLOOR_RT_UNDER Num 8   
+
+487
+FLOOR_RT_OVER Num 8   
+
+488
+STMT_GEN_IND Char 1   
+
+489
+MULTI_CURRENCY_TAG Char 1   
+
+490
+RRSTG1 Char 1   
+
+491
+AGING_FAST_TRACKER Char 4   
+
+492
+GOODWILL_IND Char 1   
+
+493
+GOODWILL_CURR_RATE Num 8   
+
+494
+GOODWILL_CURR_AMT Num 8   
+
+495
+PAYEFDTO Char 8   
+
+496
+PAYEFFDT_ORI Num 8   
+
+497
+WRIOFF_DT_ORI Char 8   
+
+498
+REFINANC_EVENT_TYPE Char 3   
+
+499
+EXTRA_GAIN_REFINANC_AMT Num 8   
+
+500
+CONFORM_TAG Char 1   
+
+501
+CONFORM_TAG_DT Num 8   
+
+502
+CONFORM_UNTAG_DT Num 8   
+
+503
+CONFORM_ELIGIBILITY Char 1   
+
+
+
+
+The CONTENTS Procedure
+
+
+
+
+
+
+
+
+
+
+Data Set Name
+DPINT.INTG_DP_ACCT_CURRENT_D15 
+Observations
+1116191 
+
+Member Type
+DATA 
+Variables
+149 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+12/16/2026 07:16:49 
+Observation Length
+1009 
+
+Last Modified
+12/16/2026 07:16:49 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+CHAR 
+
+Data Set Type
+  
+Reuse Space
+NO 
+
+Label
+  
+Point to Observations
+YES 
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+Sorted
+NO 
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+7072 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/sas/deposit/dwh/integration/intg_dp_acct_current_d15.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+8615170923 
+
+Access Permission
+rw-rw-r-- 
+
+Owner Name
+sasdemo_edw 
+
+File Size
+442MB 
+
+File Size (bytes)
+463536128 
+
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+Format
+
+
+
+1
+BRANCH Num 8   
+
+2
+ACCTNO Num 8   
+
+3
+NAME Char 15   
+
+4
+TAXNO Char 11   
+
+5
+DEBIT Num 8   
+
+6
+CREDIT Num 8   
+
+7
+CLOSEDT Num 8   
+
+8
+REOPENDT Num 8   
+
+9
+CUSTCODE Num 8   
+
+10
+ODPLAN Num 8   
+
+11
+RATE1 Num 8   
+
+12
+RATE2 Num 8   
+
+13
+RATE3 Num 8   
+
+14
+RATE4 Num 8   
+
+15
+RATE5 Num 8   
+
+16
+TODRATE Num 8   
+
+17
+FLATRATE Num 8   
+
+18
+BASERATE Num 8   
+
+19
+ODSTAT Char 2   
+
+20
+ORGCODE Char 3   
+
+21
+ORGTYPE Char 1   
+
+22
+LIMIT1 Num 8   
+
+23
+LIMIT2 Num 8   
+
+24
+LIMIT3 Num 8   
+
+25
+LIMIT4 Num 8   
+
+26
+LIMIT5 Num 8   
+
+27
+INTYTD Num 8   
+
+28
+FEEPD Num 8   
+
+29
+PURPOSE Char 1   
+
+30
+COL1 Char 5   
+
+31
+COL2 Char 5   
+
+32
+COL3 Char 5   
+
+33
+COL4 Char 5   
+
+34
+COL5 Char 5   
+
+35
+SECTOR Num 8   
+
+36
+USER2 Char 1   
+
+37
+USER3 Char 1   
+
+38
+RISKCODE Char 1   
+
+39
+LEDGBAL Num 8   
+
+40
+DATE_LST_DEP Num 8   
+
+41
+OPENIND Char 1   
+
+42
+STATCD Char 10   
+
+43
+LASTTRAN Num 8   
+
+44
+RETURNS_Y Num 8   
+
+45
+CHGIND Num 8   
+
+46
+AVGAMT Num 8   
+
+47
+PRODUCT Num 8   
+
+48
+RACE Char 1   
+
+49
+DEPTYPE Char 1   
+
+50
+INT1 Num 8   
+
+51
+INTPD Num 8   
+
+52
+INTPLAN Num 8   
+
+53
+CURBAL Num 8   
+
+54
+CHQFLOAT Num 8   
+
+55
+IA_LRU Char 1   
+
+56
+MTDLOWBA Num 8   
+
+57
+BENINTPD Num 8   
+
+58
+STATE Char 2   
+
+59
+INTCYCODE Char 3   
+
+60
+APPRLIMT Num 8   
+
+61
+ODINTCHR Num 8   
+
+62
+ODINTACC Num 8   
+
+63
+CURCODE Char 3   
+
+64
+INTRATE Num 8   
+
+65
+YTDAVAMT Num 8   
+
+66
+BDATE Num 8   
+
+67
+INACTIVE Char 1   
+
+68
+SECOND Num 8   
+
+69
+ODXSAMT Num 8   
+
+70
+BONUTYPE Num 8   
+
+71
+SERVICE Num 8   
+
+72
+BONUSANO Num 8   
+
+73
+USER5 Char 1   
+
+74
+TRACKCD Char 12   
+
+75
+EXODDATE Num 8   
+
+76
+TEMPODDT Num 8   
+
+77
+PREVBRNO Num 8   
+
+78
+AVGBAL Num 8   
+
+79
+COSTCTR Num 8   
+
+80
+AUTHORISE_LIMIT Num 8   
+
+81
+CRRCODE Char 3   
+
+82
+CCRICODE Num 8   
+
+83
+FAACRR Char 3   
+
+84
+POST_IND Char 1   
+
+85
+CENSUST Num 8   
+
+86
+ACCPROF Num 8   
+
+87
+MAXPROF Num 8   
+
+88
+INTRSTPD Num 8   
+
+89
+MTDAVBAL Num 8   
+
+90
+VB Char 1   
+
+91
+BILLERIND Char 1   
+
+92
+MODIFIED_FACILITY_IND Char 4   
+
+93
+DTLSTCUST Num 8   
+
+94
+INTPDPYR Num 8   
+
+95
+OPENDT Num 8   
+
+96
+MAILCODE Char 1   
+
+97
+OMNILOAN Num 8 BEST15. 
+
+98
+OMNITRDB Num 8   
+
+99
+DSR Num 8   
+
+100
+REPAY_TYPE_CD Char 2   
+
+101
+MTD_REPAID_AMT Num 8   
+
+102
+INDUSTRIAL_SECTOR_CD Char 5   
+
+103
+MTD_DISBURSED_AMT Num 8   
+
+104
+MTD_REPAY_TYPE10_AMT Num 8   
+
+105
+MTD_REPAY_TYPE20_AMT Num 8   
+
+106
+MTD_REPAY_TYPE30_AMT Num 8   
+
+107
+RRIND Char 2   
+
+108
+RRCOUNT Num 8   
+
+109
+RRAPPRVDT Num 8   
+
+110
+RREXPIRYDT Num 8   
+
+111
+RRMAINDT Num 8   
+
+112
+RRPERIOD Num 8   
+
+113
+RRCOMPLDT Num 8   
+
+114
+PB_ENTERPRISE_REG_DT Num 8   
+
+115
+PSREASON Char 20   
+
+116
+INSTRUCTIONS Char 30   
+
+117
+WRITE_DOWN_BAL Num 8   
+
+118
+PROP_DEVELOP_FIN_IND Char 1   
+
+119
+NXT_STMT_CYCLE_DT Num 8   
+
+120
+DPMTDBAL Num 8   
+
+121
+INTPAYBL Num 8   
+
+122
+OPENMH Num 8   
+
+123
+CLOSEMH Num 8   
+
+124
+ACCYTD Num 8   
+
+125
+PB_ENTERPRISE_TAG Char 1   
+
+126
+DNBFISME Char 1   
+
+127
+FORATE Char 12   
+
+128
+FORBAL Num 8   
+
+129
+CURBALUS Num 8   
+
+130
+PRIN_ACCT Num 8   
+
+131
+STMT_CYCLE Char 3   
+
+132
+ENTITY_CD Char 4   
+
+133
+COV_OPT_OUT Char 1   
+
+134
+INTPLAN_IBCA Num 8   
+
+135
+PB_ENTERPRISE_PACKAGE_CD Char 10   
+
+136
+L_DEP Num 8   
+
+137
+E_INVOICE_IND Char 1   
+
+138
+CASH_DEPOSIT_LIMIT_IND Num 8   
+
+139
+SOURCE_INCOME_CURRENCY_CD Char 3   
+
+140
+CASH_DEPOSIT_AMOUNT_AGG Num 8   
+
+141
+POST_IND_MAINT_DT Num 8   
+
+142
+POST_IND_EXP_DT Num 8   
+
+143
+LAST_LIMIT_REV_DATE Num 8   
+
+144
+NEXT_LIMIT_REV_DATE Num 8   
+
+145
+FDB_TAG Char 1   
+
+146
+FDB_TAG_DT Num 8   
+
+147
+FDB_SCORING_DT Num 8   
+
+148
+WRIOFF_CLOSE_FILE_TAG Char 1   
+
+149
+WRIOFF_CLOSE_FILE_TAG_DT Num 8   
+
+
+
+
+The CONTENTS Procedure
+
+
+
+
+
+
+
+
+
+
+Data Set Name
+DPINT.INTG_DP_ACCT_SAVING_D15 
+Observations
+6668732 
+
+Member Type
+DATA 
+Variables
+87 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+12/16/2026 07:16:24 
+Observation Length
+599 
+
+Last Modified
+12/16/2026 07:16:24 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+CHAR 
+
+Data Set Type
+  
+Reuse Space
+NO 
+
+Label
+  
+Point to Observations
+YES 
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+Sorted
+NO 
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+30988 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/sas/deposit/dwh/integration/intg_dp_acct_saving_d15.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+8615170922 
+
+Access Permission
+rw-rw-r-- 
+
+Owner Name
+sasdemo_edw 
+
+File Size
+2GB 
+
+File Size (bytes)
+2030895104 
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+
+
+1
+BRANCH Num 8 
+
+2
+ACCTNO Num 8 
+
+3
+NAME Char 15 
+
+4
+TAXNO Char 11 
+
+5
+DEBIT Num 8 
+
+6
+CREDIT Num 8 
+
+7
+CLOSEDT Num 8 
+
+8
+REOPENDT Num 8 
+
+9
+CUSTCODE Num 8 
+
+10
+ORGCODE Char 3 
+
+11
+ORGTYPE Char 1 
+
+12
+INTYTD Num 8 
+
+13
+FEEPD Num 8 
+
+14
+PURPOSE Char 1 
+
+15
+SECTOR Num 8 
+
+16
+USER2 Char 1 
+
+17
+USER3 Char 1 
+
+18
+RISKCODE Char 1 
+
+19
+LEDGBAL Num 8 
+
+20
+OPENIND Char 1 
+
+21
+STATCD Char 10 
+
+22
+LASTTRAN Num 8 
+
+23
+CHGIND Num 8 
+
+24
+AVGAMT Num 8 
+
+25
+PRODUCT Num 8 
+
+26
+RACE Char 1 
+
+27
+DEPTYPE Char 1 
+
+28
+INT1 Num 8 
+
+29
+INTPD Num 8 
+
+30
+INTPLAN Num 8 
+
+31
+CURBAL Num 8 
+
+32
+CHQFLOAT Num 8 
+
+33
+MTDLOWBA Num 8 
+
+34
+BENINTPD Num 8 
+
+35
+STATE Char 2 
+
+36
+INTCYCODE Char 3 
+
+37
+CURCODE Char 3 
+
+38
+PBIND Char 1 
+
+39
+INTRATE Num 8 
+
+40
+YTDAVAMT Num 8 
+
+41
+BDATE Num 8 
+
+42
+INACTIVE Char 1 
+
+43
+SECOND Num 8 
+
+44
+ODXSAMT Num 8 
+
+45
+BONUTYPE Num 8 
+
+46
+SERVICE Num 8 
+
+47
+BONUSANO Num 8 
+
+48
+USER5 Char 1 
+
+49
+TRACKCD Char 12 
+
+50
+EXODDATE Num 8 
+
+51
+TEMPODDT Num 8 
+
+52
+SCHIND Char 2 
+
+53
+PREVBRNO Num 8 
+
+54
+AVGBAL Num 8 
+
+55
+COSTCTR Num 8 
+
+56
+POST_IND Char 1 
+
+57
+INTRSTPD Num 8 
+
+58
+MTDAVBAL Num 8 
+
+59
+DTLSTCUST Num 8 
+
+60
+INTPDPYR Num 8 
+
+61
+OPENDT Num 8 
+
+62
+PRIN_ACCT Num 8 
+
+63
+NXT_STMT_CYCLE_DT Num 8 
+
+64
+STMT_CYCLE Char 3 
+
+65
+DNBFISME Char 1 
+
+66
+DPMTDBAL Num 8 
+
+67
+INTPAYBL Num 8 
+
+68
+OPENMH Num 8 
+
+69
+CLOSEMH Num 8 
+
+70
+ACCYTD Num 8 
+
+71
+MAILCODE Char 1 
+
+72
+CONVDT Num 8 
+
+73
+PSREASON Char 20 
+
+74
+INSTRUCTIONS Char 30 
+
+75
+SSADATE Num 8 
+
+76
+AC_OPEN_STATUS_CD Char 3 
+
+77
+CURBALGMS_GOLD Num 8 
+
+78
+CURBALRM_GOLD Num 8 
+
+79
+RATE_GOLD Char 12 
+
+80
+INTPAID Num 8 
+
+81
+ENTITY_CD Char 4 
+
+82
+E_INVOICE_IND Char 1 
+
+83
+CASH_DEPOSIT_LIMIT_IND Num 8 
+
+84
+SOURCE_INCOME_CURRENCY_CD Char 3 
+
+85
+CASH_DEPOSIT_AMOUNT_AGG Num 8 
+
+86
+POST_IND_MAINT_DT Num 8 
+
+87
+POST_IND_EXP_DT Num 8 
+
+
+
+
+The CONTENTS Procedure
+
+
+
+
+
+
+
+
+
+
+Data Set Name
+DPINT.INTG_DP_ACCT_UMA_D15 
+Observations
+53345 
+
+Member Type
+DATA 
+Variables
+74 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+12/16/2026 07:17:03 
+Observation Length
+508 
+
+Last Modified
+12/16/2026 07:17:03 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+CHAR 
+
+Data Set Type
+  
+Reuse Space
+NO 
+
+Label
+  
+Point to Observations
+YES 
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+Sorted
+NO 
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+231 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/sas/deposit/dwh/integration/intg_dp_acct_uma_d15.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+8615170926 
+
+Access Permission
+rw-rw-r-- 
+
+Owner Name
+sasdemo_edw 
+
+File Size
+15MB 
+
+File Size (bytes)
+15204352 
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+
+
+1
+BRANCH Num 8 
+
+2
+ACCTNO Num 8 
+
+3
+NAME Char 15 
+
+4
+TAXNO Char 11 
+
+5
+DEBIT Num 8 
+
+6
+CREDIT Num 8 
+
+7
+CLOSEDT Num 8 
+
+8
+REOPENDT Num 8 
+
+9
+CUSTCODE Num 8 
+
+10
+ORGCODE Char 3 
+
+11
+ORGTYPE Char 1 
+
+12
+INTYTD Num 8 
+
+13
+FEEPD Num 8 
+
+14
+PURPOSE Char 1 
+
+15
+SECTOR Num 8 
+
+16
+USER2 Char 1 
+
+17
+USER3 Char 1 
+
+18
+RISKCODE Char 1 
+
+19
+LEDGBAL Num 8 
+
+20
+OPENIND Char 1 
+
+21
+STATCD Char 10 
+
+22
+LASTTRAN Num 8 
+
+23
+CHGIND Num 8 
+
+24
+AVGAMT Num 8 
+
+25
+PRODUCT Num 8 
+
+26
+RACE Char 1 
+
+27
+DEPTYPE Char 1 
+
+28
+INT1 Num 8 
+
+29
+INTPD Num 8 
+
+30
+INTPLAN Num 8 
+
+31
+CURBAL Num 8 
+
+32
+CHQFLOAT Num 8 
+
+33
+MTDLOWBA Num 8 
+
+34
+BENINTPD Num 8 
+
+35
+STATE Char 2 
+
+36
+INTCYCODE Char 3 
+
+37
+CURCODE Char 3 
+
+38
+PBIND Char 1 
+
+39
+INTRATE Num 8 
+
+40
+YTDAVAMT Num 8 
+
+41
+BDATE Num 8 
+
+42
+INACTIVE Char 1 
+
+43
+SECOND Num 8 
+
+44
+ODXSAMT Num 8 
+
+45
+BONUTYPE Num 8 
+
+46
+SERVICE Num 8 
+
+47
+BONUSANO Num 8 
+
+48
+USER5 Char 1 
+
+49
+TRACKCD Char 12 
+
+50
+EXODDATE Num 8 
+
+51
+TEMPODDT Num 8 
+
+52
+SCHIND Char 2 
+
+53
+PREVBRNO Num 8 
+
+54
+AVGBAL Num 8 
+
+55
+COSTCTR Num 8 
+
+56
+POST_IND Char 1 
+
+57
+INTRSTPD Num 8 
+
+58
+OPENDT Num 8 
+
+59
+PRIN_ACCT Num 8 
+
+60
+NXT_STMT_CYCLE_DT Num 8 
+
+61
+STMT_CYCLE Char 3 
+
+62
+DNBFISME Char 1 
+
+63
+DPMTDBAL Num 8 
+
+64
+INTPAYBL Num 8 
+
+65
+OPENMH Num 8 
+
+66
+CLOSEMH Num 8 
+
+67
+ACCYTD Num 8 
+
+68
+MAILCODE Char 1 
+
+69
+PSREASON Char 20 
+
+70
+INSTRUCTIONS Char 30 
+
+71
+ENTITY_CD Char 4 
+
+72
+DTLSTCUST Num 8 
+
+73
+INTPDPYR Num 8 
+
+74
+MTDAVBAL Num 8 
+
+
+
+
+The CONTENTS Procedure
+
+
+
+
+
+
+
+
+
+
+Data Set Name
+DPENH.ENRH_DP_FD_CERT_D15 
+Observations
+3163930 
+
+Member Type
+DATA 
+Variables
+45 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+12/16/2026 05:28:35 
+Observation Length
+364 
+
+Last Modified
+12/16/2026 05:28:35 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+CHAR 
+
+Data Set Type
+  
+Reuse Space
+NO 
+
+Label
+  
+Point to Observations
+YES 
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+Sorted
+NO 
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+9135 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/sas/deposit/dwh/enrichment/enrh_dp_fd_cert_d15.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+4322920768 
+
+Access Permission
+rw-rw-r-- 
+
+Owner Name
+sasdemo_edw 
+
+File Size
+571MB 
+
+File Size (bytes)
+598736896 
+
+
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+Format
+
+Informat
+
+
+
+1
+BANK_NO Num 8     
+
+2
+REPT_NO Num 8     
+
+3
+FORMAT_CODE Num 8     
+
+4
+BRANCH_CD Num 8     
+
+5
+ACCT_NUM Num 8     
+
+6
+PURPOSE_CD Char 1     
+
+7
+CUSTOMER_CD Num 8     
+
+8
+DEPOSIT_DT Num 8 DATETIME20. DATETIME20. 
+
+9
+CERT_NUM Num 8     
+
+10
+OPEN_IND Char 1     
+
+11
+CURR_BAL Num 8     
+
+12
+ORIG_AMT Num 8     
+
+13
+ORIG_DT Num 8 DATETIME20. DATETIME20. 
+
+14
+MATURE_DT Num 8 DATETIME20. DATETIME20. 
+
+15
+RT Num 8     
+
+16
+ACCOUNT_TYPE_CD Num 8     
+
+17
+TERM Num 8     
+
+18
+MATUREITY_TERM_CD Char 1     
+
+19
+INT_PLAN Num 8     
+
+20
+PAYMENT_IND Char 1     
+
+21
+RENEWAL_IND Char 1     
+
+22
+INT_PAID_YTD Num 8     
+
+23
+INT_PAYABLE Num 8     
+
+24
+INT_DT Num 8 DATETIME20. DATETIME20. 
+
+25
+LAST_ACTIVE_DT Num 8 DATETIME20. DATETIME20. 
+
+26
+INT_FREQ Num 8     
+
+27
+INT_FREQ_CD Char 1     
+
+28
+PENDING_INT Num 8     
+
+29
+CURRENCY_CD Char 3     
+
+30
+LAST_MATURE_DT Num 8 DATETIME20. DATETIME20. 
+
+31
+PRO_RATIO Num 8     
+
+32
+CERT_HOLD_IND Char 1     
+
+33
+COST_CENTRE Num 8     
+
+34
+COLL_NUM Num 8     
+
+35
+INT_TRANSFER_ACCT_NUM Num 8     
+
+36
+NEW_RT Num 8     
+
+37
+OLD_RT Num 8     
+
+38
+EFFECTIVE_DT Num 8 DATETIME20. DATETIME20. 
+
+39
+DEALERS_NAME Char 24     
+
+40
+USER_ID Char 8     
+
+41
+STATUS Char 2     
+
+42
+SPECIAL_RT_DTTM Char 26     
+
+43
+STATUS_DTTM Char 26     
+
+44
+CURR_DEALER_NAME_ID Char 24     
+
+45
+ENTITY_CD Char 4     
+
+
+
+
+The CONTENTS Procedure
+
+
+
+
+
+
+
+
+
+
+Data Set Name
+BNM1.LOAN122 
+Observations
+2682422 
+
+Member Type
+DATA 
+Variables
+477 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+12/16/2026 07:55:40 
+Observation Length
+3060 
+
+Last Modified
+12/16/2026 07:55:40 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+CHAR 
+
+Data Set Type
+  
+Reuse Space
+NO 
+
+Label
+  
+Point to Observations
+YES 
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+Sorted
+NO 
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+57054 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/dwh/dwh_m/tempsource/ln/loan122.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+28143 
+
+Access Permission
+rw-rwxr-- 
+
+Owner Name
+sasdemo_edw 
+
+File Size
+3GB 
+
+File Size (bytes)
+3739156480 
+
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+Format
+
+
+
+1
+ACCTNO Num 8   
+
+2
+NAME Char 24   
+
+3
+CUSTCODE Num 8   
+
+4
+NOTENO Num 8   
+
+5
+ASSMDATE Num 8   
+
+6
+CURBAL Num 8   
+
+7
+INTAMT Num 8   
+
+8
+APPVALUE Num 8   
+
+9
+NOTETERM Num 8   
+
+10
+COLLDESC Char 70   
+
+11
+FLAG3 Char 1   
+
+12
+COMMNO Num 8   
+
+13
+COSTCTR Num 8   
+
+14
+CENSUS Num 8   
+
+15
+BILLTYPE Char 1   
+
+16
+PAIDIND Char 1   
+
+17
+NETPROC Num 8   
+
+18
+INTRATE Num 8   
+
+19
+SPREAD Num 8   
+
+20
+NTINT Char 1   
+
+21
+REBATE Num 8   
+
+22
+INTEARN Num 8   
+
+23
+ACCRUAL Num 8   
+
+24
+SECURE Char 1   
+
+25
+LIABCODE Char 2   
+
+26
+LOANSTAT Num 8   
+
+27
+BORSTAT Char 1   
+
+28
+MARKETVL Num 8   
+
+29
+EARNTERM Num 8   
+
+30
+USURYIDX Num 8   
+
+31
+STATE Char 6   
+
+32
+INTEARN2 Num 8   
+
+33
+INTEARN3 Num 8   
+
+34
+INTEARN4 Num 8   
+
+35
+PAYAMT Num 8   
+
+36
+PAYFREQ Char 1   
+
+37
+BILTOT Num 8   
+
+38
+BILPAY Num 8   
+
+39
+PAYTYPE Char 1   
+
+40
+FEEAMT4 Num 8   
+
+41
+APPRDATE Num 8   
+
+42
+TOTPDEOP Num 8   
+
+43
+INTPDYTD Num 8   
+
+44
+ACCRUYTD Num 8   
+
+45
+ACCRUEOP Num 8   
+
+46
+NTINDEX Num 8   
+
+47
+REBATEI Num 8   
+
+48
+ACCTYIND Num 8   
+
+49
+HSTPRIN Num 8   
+
+50
+CRISPURP Char 4   
+
+51
+COSTFUND Num 8   
+
+52
+ESCRACCT Num 8   
+
+53
+RESTBALC Num 8   
+
+54
+SIACCTNO Num 8   
+
+55
+FRELEAS Num 8   
+
+56
+CFINDEX Num 8   
+
+57
+FDCERTNO Num 8   
+
+58
+VB Char 1   
+
+59
+ASCORE_PERM Char 9   
+
+60
+ASCORE_LTST Char 9   
+
+61
+ABM_HL Char 1   
+
+62
+IA_LRU Char 1   
+
+63
+CCRIS_INSTLAMT Num 8   
+
+64
+ASCORE_COMM Char 12   
+
+65
+INDUSTRIAL_SECTOR_CD Char 8   
+
+66
+FDACCTNO Num 8 10. 
+
+67
+DNBFISME Char 1   
+
+68
+CJFEE Num 8   
+
+69
+FEEAMT Num 8   
+
+70
+NXTBIL Num 8   
+
+71
+BLDATE Num 8   
+
+72
+BALANCE Num 8   
+
+73
+OLDNOTEBLDATE Num 8   
+
+74
+OLDNOTEDAYARR Num 8   
+
+75
+WRITE_DOWN_BAL Num 8   
+
+76
+SECTOLD Char 4   
+
+77
+UNEARNED1 Num 8   
+
+78
+UNEARNED2 Num 8   
+
+79
+UNEARNED Num 8   
+
+80
+ENTITY_CD Char 4   
+
+81
+AMTIND Char 1   
+
+82
+APPRLIM2 Num 8   
+
+83
+APPRLIMT Num 8   
+
+84
+APPRLMTACCT Num 8   
+
+85
+BALMNI Num 8   
+
+86
+CENSUS4 Char 1   
+
+87
+CGCREF Char 15   
+
+88
+CLOSEDTE Num 8   
+
+89
+COLLCD Char 5   
+
+90
+CUSTCD Char 2   
+
+91
+CUSTIDNO Char 11   
+
+92
+FISSPURP Char 4   
+
+93
+INVALID_LOC Char 1   
+
+94
+NEWSEC Char 2   
+
+95
+ORIGMT Char 2   
+
+96
+ORIGMX Char 2   
+
+97
+PRODCD Char 5   
+
+98
+PRODUCT Num 8   
+
+99
+REMAINMH Num 8   
+
+100
+REMAINMT Char 2   
+
+101
+REMAINMX Char 2   
+
+102
+RISKCD Char 5   
+
+103
+RISKRTE Num 8   
+
+104
+RLEASAMT Num 8   
+
+105
+SECTORCD Char 4   
+
+106
+SECTORMA Char 4   
+
+107
+STATECD Char 1   
+
+108
+UNDRAWN Num 8   
+
+109
+BRANCH Num 8   
+
+110
+SECTOR Char 4   
+
+111
+ACCTYPE Char 2   
+
+112
+AVGAMT Num 8   
+
+113
+BASERATE Num 8   
+
+114
+CENSUST Num 8   
+
+115
+COL1 Char 5   
+
+116
+COL2 Char 5   
+
+117
+FLATRATE Num 8   
+
+118
+LIMIT1 Num 8   
+
+119
+LIMIT2 Num 8   
+
+120
+ODINTACC Num 8   
+
+121
+ODPLAN Num 8   
+
+122
+ODSTAT Char 2   
+
+123
+ORGCODE Char 3   
+
+124
+RATE1 Num 8   
+
+125
+RATE2 Num 8   
+
+126
+TODRATE Num 8   
+
+127
+CCRICODE Num 8   
+
+128
+SECCUST Char 3   
+
+129
+NEWICIND Char 3   
+
+130
+BUSSIND Char 3   
+
+131
+ISSUEDT Num 8   
+
+132
+EIR_ADJ Num 8   
+
+133
+EXPRDATE Num 8   
+
+134
+DNBFI_ORI Char 1   
+
+135
+APPR2FCY Num 8   
+
+136
+APPRLIM2ORI Num 8   
+
+137
+BAL_AFT_EIR Num 8   
+
+138
+CCY Char 3   
+
+139
+CUSTORI Char 2   
+
+140
+EIRIND Num 8   
+
+141
+FCYBAL Num 8   
+
+142
+FISSPORI Char 4   
+
+143
+FORATE Char 12   
+
+144
+ORIBALANCE Num 8   
+
+145
+ORIBALMNI Num 8   
+
+146
+ORIBAL_AFT_EIR Num 8   
+
+147
+PAYIND Char 1   
+
+148
+REMMTH Num 8   
+
+149
+SECTORCD_ORI Char 4   
+
+150
+SECTORZ Char 4   
+
+151
+SECTORZZ Char 4   
+
+152
+SECTPORI Char 4   
+
+153
+SECVALID Char 7   
+
+154
+U2RACECO Char 1   
+
+155
+PZIPCODE Num 8   
+
+156
+CONTRTYPE Char 2   
+
+157
+FLAG1 Char 1   
+
+158
+FLAG5 Char 1   
+
+159
+USER5 Char 1   
+
+160
+ECSRRSRV Num 8   
+
+161
+DAYARR_MO Num 8   
+
+162
+BONUSANO Num 8   
+
+163
+PAYEFFDT Num 8   
+
+164
+LASTTRAN Num 8   
+
+165
+FCLOSUREDT Num 8   
+
+166
+INTSTDTE Num 8   
+
+167
+CPNSTDTE Num 8   
+
+168
+VALUEDTE Num 8   
+
+169
+COLLYEAR Num 8   
+
+170
+MTD_GHARAMAH_AMT Num 8   
+
+171
+MTD_TAWIDH_AMT Num 8   
+
+172
+NUMCPNS Num 8   
+
+173
+AKPK_RA_CUMM_INT_CAP_AMT Num 8   
+
+174
+AKPK_RA_CUMM_INT_WAIVER_AMT Num 8   
+
+175
+AKPK_RA_DIG_STATUS_CD Char 3   
+
+176
+AKPK_RA_DIG_STATUS_DT Num 8   
+
+177
+AKPK_RA_DLY_INT_ACCRUAL Num 8   
+
+178
+AKPK_RA_END_DT Num 8   
+
+179
+AKPK_RA_MTD_INT_ACCRUAL Num 8   
+
+180
+AKPK_RA_MTH_INT_CAP_AMT Num 8   
+
+181
+AKPK_RA_MTH_INT_WAIVER_AMT Num 8   
+
+182
+AKPK_RA_ORIG_CEILING_RT Num 8   
+
+183
+AKPK_RA_ORIG_SPREAD Num 8   
+
+184
+AKPK_RA_START_DT Num 8   
+
+185
+AKPK_RA_TAG Char 3   
+
+186
+AKPK_RA_TAG_DT Num 8   
+
+187
+AKPK_STATUS Char 9   
+
+188
+AUTO_EXT_TAG Char 1   
+
+189
+AUTO_EXT_TAG_DT Num 8   
+
+190
+AUTO_REPRICE_DIFF_INSTL_AMT Num 8   
+
+191
+AUTO_REPRICE_INSTL_AMT Num 8   
+
+192
+BALLOON_REPAY_IND Char 1   
+
+193
+BULLET_REPAY_IND Char 1   
+
+194
+CASHPRICE Num 8   
+
+195
+COMMNO_OLD Num 8   
+
+196
+COM_FEE_NOTICE_IND Char 1   
+
+197
+CORPCODE Char 1   
+
+198
+COURT_ORDER_APPLY_DT Num 8   
+
+199
+COURT_ORDER_OBTAIN_DT Num 8   
+
+200
+CP Char 11   
+
+201
+CUM_WRIOFF Num 8   
+
+202
+DEALERNO Num 8   
+
+203
+DELQCD Char 2   
+
+204
+DIA_PAST01_MTH Char 3   
+
+205
+DIA_PAST02_MTH Char 3   
+
+206
+DIA_PAST03_MTH Char 3   
+
+207
+DIA_PAST04_MTH Char 3   
+
+208
+DIA_PAST05_MTH Char 3   
+
+209
+DIA_PAST06_MTH Char 3   
+
+210
+DIA_PAST07_MTH Char 3   
+
+211
+DIA_PAST08_MTH Char 3   
+
+212
+DIA_PAST09_MTH Char 3   
+
+213
+DIA_PAST10_MTH Char 3   
+
+214
+DIA_PAST11_MTH Char 3   
+
+215
+DIA_PAST12_MTH Char 3   
+
+216
+DIA_PAST13_MTH Char 3   
+
+217
+DIA_PAST14_MTH Char 3   
+
+218
+DIA_PAST15_MTH Char 3   
+
+219
+DIA_PAST16_MTH Char 3   
+
+220
+DIA_PAST17_MTH Char 3   
+
+221
+DIA_PAST18_MTH Char 3   
+
+222
+DIA_PAST19_MTH Char 3   
+
+223
+DIA_PAST20_MTH Char 3   
+
+224
+DIA_PAST21_MTH Char 3   
+
+225
+DIA_PAST22_MTH Char 3   
+
+226
+DIA_PAST23_MTH Char 3   
+
+227
+DIA_PAST24_MTH Char 3   
+
+228
+DIGITAL_RR_STATUS_CD Char 2   
+
+229
+DIGITAL_RR_STATUS_DT Num 8   
+
+230
+DISPOSED_AMT Num 8   
+
+231
+DLVDATE Num 8   
+
+232
+DSR Num 8   
+
+233
+EARLY_SETTLE_FEE_CHARGE_FLG Char 1   
+
+234
+FDB Char 1   
+
+235
+INSOLVENCY_IND Char 1   
+
+236
+INTBASIS Num 8   
+
+237
+INTINYTD Num 8   
+
+238
+LMOENDDATE Num 8   
+
+239
+LMOSTDATE Num 8   
+
+240
+LOCK_IN_END_DT Num 8   
+
+241
+LSTTRNAM Num 8   
+
+242
+LSTTRNCD Num 8   
+
+243
+LTST_MGB_SCORE Char 12   
+
+244
+MANUAL_RR_DT Num 8   
+
+245
+MANUAL_RR_TAG Char 3   
+
+246
+MARKED_PAYMENT_AMT Num 8   
+
+247
+MARKED_PAYMENT_IND Char 1   
+
+248
+MNIAPDTE Num 8   
+
+249
+MNIAPLMT Num 8   
+
+250
+MO_INSTL_ARR Num 8   
+
+251
+MO_MAIN_DT Num 8   
+
+252
+MO_TAG Char 6   
+
+253
+MODELDES Char 6   
+
+254
+MOENDDTE Num 8   
+
+255
+MOSTDTE Num 8   
+
+256
+MTD_REPAID_AMT Num 8   
+
+257
+NACOSPADT Num 8   
+
+258
+NPLCRR Char 4   
+
+259
+NTAPR Num 8   
+
+260
+NUM_MORA Num 8   
+
+261
+NUM_REPO_ORDER_ISSUE Num 8   
+
+262
+NURS_COUNTER Num 8   
+
+263
+NURS_ENDDT Num 8   
+
+264
+NURS_TAG Char 6   
+
+265
+NURS_TAGDT Num 8   
+
+266
+NUR_STARTDT Num 8   
+
+267
+NXDUEDT Num 8   
+
+268
+OLD_FI Char 9   
+
+269
+OLD_MACC_NO Char 30   
+
+270
+OLD_SUBACC_NO Char 30   
+
+271
+OMNIBUS_FACILITY_IND Char 1   
+
+272
+ORGBAL Num 8   
+
+273
+ORIG_RESTIND Char 2   
+
+274
+ORIGRATE Num 8   
+
+275
+POINTAMT Num 8   
+
+276
+POSTNTRN Char 1   
+
+277
+PROMPT_PAY_TRACKER Char 4   
+
+278
+PROP_DEVELOP_FIN_IND Char 1   
+
+279
+PTMNATE Char 11   
+
+280
+PURPOSE Char 1   
+
+281
+REACCRUAL Char 1   
+
+282
+REBIND Char 1   
+
+283
+RECOVER_COST Num 8   
+
+284
+REFINANC_LN Num 8   
+
+285
+REPAY_PROPOSAL_CD Char 6   
+
+286
+REPAY_PROPOSAL_DT Num 8   
+
+287
+REPAY_SOURCE Num 8   
+
+288
+REPAY_TYPE_CD Char 2   
+
+289
+REPO_ORDER_ISSUE_DT Num 8   
+
+290
+RESTIND Char 1   
+
+291
+RESTIND_END_DT Num 8   
+
+292
+RISK_GRADE_CLASS Char 1   
+
+293
+RSN Char 1   
+
+294
+SCORE1 Char 4   
+
+295
+SCORE2 Char 4   
+
+296
+SITYPE Char 1   
+
+297
+STAFF_FREE_INT_IND Char 1   
+
+298
+STAFF_FREE_INT_LOAN_AMT Num 8   
+
+299
+TFA_DIG_STATUS_CD Char 3   
+
+300
+TFA_DIG_STATUS_DT Num 8   
+
+301
+TFA_NURS_COUNTER Num 8   
+
+302
+TFA_NURS_END_DT Num 8   
+
+303
+TFA_NURS_START_DT Num 8   
+
+304
+TFA_NURS_TAG Char 2   
+
+305
+TFA_NURS_TAG_DT Num 8   
+
+306
+TIMES_RENEWED Num 8   
+
+307
+TRA_EFF_DT Num 8   
+
+308
+USMARGIN Num 8   
+
+309
+VINNO Char 20   
+
+310
+WRIOFF_AMT Num 8   
+
+311
+WRIOFF_DT Num 8   
+
+312
+YTDEARNS Num 8   
+
+313
+INTAMT_ORIG Num 8   
+
+314
+REBATE_ORIG Num 8   
+
+315
+INTEARN2_ORIG Num 8   
+
+316
+INTEARN3_ORIG Num 8   
+
+317
+INTEARN4_ORIG Num 8   
+
+318
+BANK_EQUITY_RATIO Num 8   
+
+319
+TAKAFUL_AMT Num 8   
+
+320
+TAKAFUL_COLLECT_ACCTNO Num 8   
+
+321
+TAKAFUL_OPERAT Num 8   
+
+322
+TIA_TAG_DATE Num 8   
+
+323
+TIA_UTAG_DATE Num 8   
+
+324
+NUM_PAY_BIL_INSTL Num 8   
+
+325
+SCHBIL_INSTL_DT Num 8   
+
+326
+SCHBIL_INT_DT Num 8   
+
+327
+NUM_PAY_BIL_INT Num 8   
+
+328
+LASTBIL_INSTL_DT Num 8   
+
+329
+LASTBIL_INT_DT Num 8   
+
+330
+MORA_BENCHMARK_AMT Num 8   
+
+331
+TRA_RR_IND Num 8   
+
+332
+TRA_RR_ACCEPT_DT Num 8   
+
+333
+NUM_RR Num 8   
+
+334
+INFEE Num 8   
+
+335
+DAYARR_MORA Num 8   
+
+336
+SPA_AMT Num 8   
+
+337
+HI_TAG Char 3   
+
+338
+HI_TAG_DT Num 8   
+
+339
+HI_DIG_STATUS_CD Char 3   
+
+340
+HI_DIG_STATUS_DT Num 8   
+
+341
+REPO_ORDER_EXPIRY_DT Num 8   
+
+342
+FLOOD_MO_TAG Char 5   
+
+343
+FLOOD_MO_DT Num 8   
+
+344
+IMPAIRED_HP_TAG Char 1   
+
+345
+REPAY_MODE Char 1   
+
+346
+RR_EREQUEST_NUM Char 42   
+
+347
+RR_TYPE Char 13   
+
+348
+RR_APPR_DATE Num 8   
+
+349
+INDEX_PRICING Char 15   
+
+350
+SCH_REPAY_TERM Num 8   
+
+351
+LEGAL_NOTICE_INSTRUCT_DT Num 8   
+
+352
+LEGAL_NOTICE_ISSUE_DT Num 8   
+
+353
+PARAS_TAG Char 7   
+
+354
+PARAS_TAG_DT Num 8   
+
+355
+JUDGE_AMT Num 8   
+
+356
+JUDGE_DT Num 8   
+
+357
+JUDGE_MAINT_DT Num 8   
+
+358
+PRE_BKRUPT_NOTICE_DT Num 8   
+
+359
+PCT_INDEX_INTRATE Num 5   
+
+360
+CURCODE Char 3   
+
+361
+RR_APPL_DATE Num 8   
+
+362
+HP_STAGE_TRSF_IND Char 1   
+
+363
+CLIMATE_PRIN_TAXONOMY_CLASS Char 3   
+
+364
+CUMM_PAID_BILL_AMT Num 8   
+
+365
+CUMM_PAID_BILL_PCT Num 8   
+
+366
+AKPK_MATRIX_TYPE Char 9   
+
+367
+AKPK_MATRIX_DATE Num 8   
+
+368
+DEVIATION_CD Char 2   
+
+369
+ACCTREVDT Num 8   
+
+370
+COURT_ORDER_PERPETUAL_IND Char 1   
+
+371
+FLOOD_MO_PACKAGE_CD Char 7   
+
+372
+E_INVOICE_IND Char 1   
+
+373
+INT_ADVICE_IND Char 1   
+
+374
+LEGAL_MATURITY_DT Num 8   
+
+375
+RR_IL_RECLASS_DT Num 8   
+
+376
+FDB_SCORING_DT Num 8   
+
+377
+FDB_TAG Char 1   
+
+378
+FDB_TAG_DT Num 8   
+
+379
+CLIMATE_MITIGATE_GP1_FLG Char 1   
+
+380
+CLIMATE_ADAPT_GP2_FLG Char 1   
+
+381
+CLIMATE_ENVIRONMT_GP3_FLG Char 1   
+
+382
+CLIMATE_TRANSITION_GP4_FLG Char 1   
+
+383
+CLIMATE_PROHIBIT_GP5_FLG Char 1   
+
+384
+WOS_RECEIVED_DT Num 8   
+
+385
+WOS_SETTLED_DT Num 8   
+
+386
+WOS_TAG Char 1   
+
+387
+FRAUD_TAG Char 1   
+
+388
+FRAUD_TAG_DT Num 8   
+
+389
+REMAIN_TERM_MATURITY Num 8   
+
+390
+COURT_ORDER_UPDATE_DT Num 8   
+
+391
+SOURCE_INCOME_CURRENCY_CD Char 3   
+
+392
+VEHI_MAKE_CATEGORY Char 2   
+
+393
+INT_JAN_TO_JUN_AMT Num 8   
+
+394
+INT_JUL_TO_DEC_AMT Num 8   
+
+395
+WRIOFF_CLOSE_FILE_TAG Char 1   
+
+396
+WRIOFF_CLOSE_FILE_TAG_DT Num 8   
+
+397
+RR_UNTAG_DATE Num 8   
+
+398
+RR_UNTAG_REPAY_CNT Num 8   
+
+399
+EARMARK_NOTICE_DT Num 8   
+
+400
+EARMARK_AMT Num 8   
+
+401
+MAILING_ADD_IND Char 1   
+
+402
+BILLING_ADD_IND Char 1   
+
+403
+PROP_ADD_IND Char 1   
+
+404
+FLOOR_RT_UNDER Num 8   
+
+405
+FLOOR_RT_OVER Num 8   
+
+406
+STMT_GEN_IND Char 1   
+
+407
+MULTI_CURRENCY_TAG Char 1   
+
+408
+RRSTG1 Char 1   
+
+409
+AGING_FAST_TRACKER Char 4   
+
+410
+GOODWILL_IND Char 1   
+
+411
+GOODWILL_CURR_RATE Num 8   
+
+412
+GOODWILL_CURR_AMT Num 8   
+
+413
+PAYEFDTO Char 8   
+
+414
+ACCOSTCT Num 8   
+
+415
+APPORMT Num 8   
+
+416
+BILLEADDAY Num 8   
+
+417
+CEILINGO Num 8   
+
+418
+CEILINGU Num 8   
+
+419
+COLLMAKE Char 6   
+
+420
+CPRODUCT Char 3   
+
+421
+DEATHDATE Num 8   
+
+422
+BIRTHDT Num 8   
+
+423
+EXCESSPAY Num 8   
+
+424
+EXRATIO Num 8   
+
+425
+FEEAMT14 Num 8   
+
+426
+FEEAMT15 Num 8   
+
+427
+FEEAMT16 Num 8   
+
+428
+FEEDUE Num 8   
+
+429
+FEEEARN1 Num 8   
+
+430
+FEEEARN2 Num 8   
+
+431
+FEEYTD Num 8   
+
+432
+FORM1 Num 8   
+
+433
+FORM2 Num 8   
+
+434
+GUAREND Char 20   
+
+435
+GUARNOTICE Char 1   
+
+436
+INTRATE2 Num 8   
+
+437
+LATENOTICE Char 1   
+
+438
+MAILCODE Char 2   
+
+439
+MATUREDT Num 8   
+
+440
+MEMOACC Num 8   
+
+441
+MTDINT Num 8   
+
+442
+AUTNACCR Char 1   
+
+443
+NPLCRRBPA Char 1   
+
+444
+ORGTYPE Char 1   
+
+445
+PAIDOFF Char 2   
+
+446
+POFFICER Num 8   
+
+447
+POSTCODE Num 8   
+
+448
+PREVBRNO Num 8   
+
+449
+PRMOFFHP Num 8   
+
+450
+RATELMT2 Num 8   
+
+451
+REFINANC Char 1   
+
+452
+MORTGIND Char 1   
+
+453
+SENDNBL Char 1   
+
+454
+SM_DATE Num 8   
+
+455
+SM_STATUS Char 1   
+
+456
+STOPDEBIT Char 1   
+
+457
+SYNRATIO Num 8   
+
+458
+TAXNO Char 11   
+
+459
+TMLATE15 Num 8   
+
+460
+TMLATE30 Num 8   
+
+461
+TMLATE60 Num 8   
+
+462
+TMLATE90 Num 8   
+
+463
+USER1 Char 1   
+
+464
+USER3 Char 1   
+
+465
+USER4 Char 1   
+
+466
+USEDIT Char 1   
+
+467
+USLIMIT Num 8   
+
+468
+VARSTDTE Num 8   
+
+469
+STAFFNO Num 8   
+
+470
+FEEAMT2 Num 8   
+
+471
+PAYEFFDT_ORI Num 8   
+
+472
+REFINANC_EVENT_TYPE Char 3   
+
+473
+EXTRA_GAIN_REFINANC_AMT Num 8   
+
+474
+CONFORM_TAG Char 1   
+
+475
+CONFORM_TAG_DT Num 8   
+
+476
+CONFORM_UNTAG_DT Num 8   
+
+477
+CONFORM_ELIGIBILITY Char 1   
+
+
+
+
+The CONTENTS Procedure
+
+
+
+
+
+
+
+
+
+
+Data Set Name
+BNM1.ULOAN122 
+Observations
+30150 
+
+Member Type
+DATA 
+Variables
+34 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+12/16/2026 07:56:40 
+Observation Length
+209 
+
+Last Modified
+12/16/2026 07:56:40 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+CHAR 
+
+Data Set Type
+  
+Reuse Space
+NO 
+
+Label
+  
+Point to Observations
+YES 
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+Sorted
+NO 
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+76 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/dwh/dwh_m/tempsource/ln/uloan122.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+27034955 
+
+Access Permission
+rw-rw-r-- 
+
+Owner Name
+sasdemo_edw 
+
+File Size
+5MB 
+
+File Size (bytes)
+5046272 
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+
+
+1
+ACCTNO Num 8 
+
+2
+NAME Char 24 
+
+3
+CUSTCODE Num 8 
+
+4
+ISSUEDT Num 8 
+
+5
+ISSDTE Num 8 
+
+6
+COMMNO Num 8 
+
+7
+COSTCTR Num 8 
+
+8
+APPRDATE Num 8 
+
+9
+CRISPURP Char 4 
+
+10
+INDUSTRIAL_SECTOR_CD Char 8 
+
+11
+SECTOLD Char 4 
+
+12
+AMTIND Char 1 
+
+13
+APPRLIMT Num 8 
+
+14
+CUSTCD Char 2 
+
+15
+FISSPURP Char 4 
+
+16
+ORIGMT Char 2 
+
+17
+PRODCD Char 5 
+
+18
+PRODUCT Num 8 
+
+19
+SECTORCD Char 4 
+
+20
+UNDRAWN Num 8 
+
+21
+BRANCH Num 8 
+
+22
+ACCTYPE Char 2 
+
+23
+CCRICODE Num 8 
+
+24
+EXPRDATE Num 8 
+
+25
+FISSPORI Char 4 
+
+26
+SECTORCD_ORI Char 4 
+
+27
+CURCODE Char 3 
+
+28
+RRSTG1 Char 1 
+
+29
+GOODWILL_IND Char 1 
+
+30
+GOODWILL_CURR_RATE Num 8 
+
+31
+GOODWILL_CURR_AMT Num 8 
+
+32
+ENTITY_CD Char 4 
+
+33
+RLEASAMT Num 8 
+
+34
+SECTOR Char 4 
+
+
+
+
+ULOAN122 records by ENTITY_CD 
+
+
+The FREQ Procedure
+
+
+
+
+
+
+
+
+
+
+
+
+ENTITY_CD
+
+Frequency
+
+Percent
+
+Cumulative
+Frequency
+
+Cumulative
+Percent
+
+
+
+ 
+27467 91.10 27467 91.10 
+
+PIBB
+2683 8.90 30150 100.00 
+
+
+
+
+ULOAN122 records by ENTITY_CD 
+
+
+
+
+
+
+
+PBB
+
+PIBB
+
+
+27467 2683 
+
+
+
+
+The CONTENTS Procedure
+
+
+
+
+
+
+
+
+
+
+Data Set Name
+CIS.CISR1CA261215 
+Observations
+1227306 
+
+Member Type
+DATA 
+Variables
+112 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+12/16/2026 07:22:09 
+Observation Length
+2111 
+
+Last Modified
+12/16/2026 07:22:19 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+CHAR 
+
+Data Set Type
+  
+Reuse Space
+NO 
+
+Label
+  
+Point to Observations
+YES 
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+Sorted
+NO 
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+10388 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/dwh/rsd_cis/cisr1ca261215.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+2389297085 
+
+Access Permission
+rw-r----- 
+
+Owner Name
+sasdemo_edw 
+
+File Size
+649MB 
+
+File Size (bytes)
+680853504 
+
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+Format
+
+
+
+1
+ACCTNO Num 8   
+
+2
+INDORG Char 1   
+
+3
+CUSTNO Num 8   
+
+4
+GENDER Char 1   
+
+5
+CACCCODE Char 3   
+
+6
+SECCUST Char 3   
+
+7
+CITIZEN Char 2   
+
+8
+OCCUPAT Char 3   
+
+9
+EDUC Char 3   
+
+10
+INCOME Char 3   
+
+11
+MARITAL Char 1   
+
+12
+BIRTHDAT Char 8   
+
+13
+OPENDAT Char 6   
+
+14
+RACE Char 1   
+
+15
+CUSTCONSENT Char 1   
+
+16
+BGC Char 2   
+
+17
+CONSENT_OLD Char 1   
+
+18
+CISCUSTCD1 Char 3   
+
+19
+CISCUSTCD2 Char 3   
+
+20
+CISCUSTCD3 Char 3   
+
+21
+CISCUSTCD4 Char 3   
+
+22
+CISCUSTCD5 Char 3   
+
+23
+CISCUSTCD6 Char 3   
+
+24
+CISCUSTCD7 Char 3   
+
+25
+CISCUSTCD8 Char 3   
+
+26
+CISCUSTCD9 Char 3   
+
+27
+CISCUSTCD10 Char 3   
+
+28
+CISCUSTCD11 Char 3   
+
+29
+CISCUSTCD12 Char 3   
+
+30
+CISCUSTCD13 Char 3   
+
+31
+CISCUSTCD14 Char 3   
+
+32
+CISCUSTCD15 Char 3   
+
+33
+SECTOR_CODE Char 5   
+
+34
+INSTSECT Char 3   
+
+35
+RESTATUS Char 3   
+
+36
+SIC_ISS Char 5   
+
+37
+OCCUPAT_MASCO_CD Char 5   
+
+38
+CUSTCODE Char 5   
+
+39
+CONSENTEFFDT Num 8   
+
+40
+OLDIC Char 20   
+
+41
+NEWICIND Char 3   
+
+42
+NEWIC Char 20   
+
+43
+BUSSIND Char 3   
+
+44
+BUSSREG Char 20   
+
+45
+RHOLD_IND Char 1   
+
+46
+BNM_ASSIGN_ID Char 20   
+
+47
+NEW_BUSS_REG_ID_TYPE Char 3   
+
+48
+NEW_BUSS_REG_ID Char 20   
+
+49
+PRIPHONE Char 11   
+
+50
+SECPHONE Char 11   
+
+51
+CUSTNAME Char 40   
+
+52
+MOBIPHON Char 11   
+
+53
+LONGNAME Char 150   
+
+54
+EMAILADD Char 60   
+
+55
+LARGE_CORP_FLG Char 1   
+
+56
+MM2H_FLG Char 1   
+
+57
+UPD_DT_SALE Num 8   
+
+58
+TURNOVER Num 8   
+
+59
+UPD_DT_EMPLOYEE Num 8   
+
+60
+NOEMPLO Num 8   
+
+61
+ADDRLN1 Char 40   
+
+62
+ADDRLN2 Char 40   
+
+63
+ADDRLN3 Char 40   
+
+64
+ADDRLN4 Char 40   
+
+65
+ADDRLN5 Char 40   
+
+66
+MNIADDL1 Char 40   
+
+67
+MNIADDL2 Char 40   
+
+68
+MNIADDL3 Char 40   
+
+69
+MNIADDL4 Char 40   
+
+70
+MNIADDL5 Char 40   
+
+71
+MNIADDL6 Char 40   
+
+72
+MNIADDL7 Char 40   
+
+73
+MNIADDL8 Char 40   
+
+74
+MNIBUSPH Char 11   
+
+75
+MNIHOMPH Char 11   
+
+76
+AGE Num 8   
+
+77
+JOINT Char 1   
+
+78
+RCBBRCD Num 8   
+
+79
+RCBBRABBR Char 20 $20. 
+
+80
+CUST_CONSENT_SOURCE Char 60   
+
+81
+SPV Char 1   
+
+82
+WATCHLIST_TAG_CD1 Char 60   
+
+83
+WATCHLIST_TAG_CD2 Char 60   
+
+84
+WATCHLIST_TAG_CD3 Char 60   
+
+85
+WATCHLIST_TAG_CD4 Char 60   
+
+86
+WATCHLIST_TAG_CD5 Char 60   
+
+87
+UID Char 12   
+
+88
+MGMT_OVERLAY_CD01 Char 60   
+
+89
+MGMT_OVERLAY_CD02 Char 60   
+
+90
+MGMT_OVERLAY_CD03 Char 60   
+
+91
+MGMT_OVERLAY_CD04 Char 60   
+
+92
+MGMT_OVERLAY_CD05 Char 60   
+
+93
+CORP_STATUS_CD Char 3   
+
+94
+PR_CTRY Char 2   
+
+95
+EMPLOYER_NAME Char 150   
+
+96
+EMPLOY_SECTOR_CD Char 10   
+
+97
+EMPLOY_TYPE_CD Num 8   
+
+98
+EMPLOY_LAST_MAIN_DT Num 8   
+
+99
+EMAIL_IND Char 3   
+
+100
+GRP_ANNL_SALES_AMT Num 8   
+
+101
+GRP_ANNL_SALES_FINANCIAL_DT Num 8   
+
+102
+TAX_ID Char 25   
+
+103
+ADDR_STREET Char 15   
+
+104
+ADDR_POSTCODE Char 5   
+
+105
+ADDR_CITY Char 25   
+
+106
+ADDR_STATE Char 3   
+
+107
+ADDR_CTRY Char 10   
+
+108
+OKU_ASSESS_CD1 Char 3   
+
+109
+OKU_ASSESS_CD2 Char 3   
+
+110
+OKU_ASSESS_CD3 Char 3   
+
+111
+OKU_ASSESS_CD4 Char 3   
+
+112
+OKU_ASSESS_CD5 Char 3   
+
+
+
+
+The CONTENTS Procedure
+
+
+
+
+
+
+
+
+
+
+Data Set Name
+CIS.CISR1SA261215 
+Observations
+8148287 
+
+Member Type
+DATA 
+Variables
+101 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+12/16/2026 07:21:02 
+Observation Length
+1510 
+
+Last Modified
+12/16/2026 07:22:09 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+CHAR 
+
+Data Set Type
+  
+Reuse Space
+NO 
+
+Label
+  
+Point to Observations
+YES 
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+Sorted
+NO 
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+66747 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/dwh/rsd_cis/cisr1sa261215.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+2389297071 
+
+Access Permission
+rw-r----- 
+
+Owner Name
+sasdemo_edw 
+
+File Size
+4GB 
+
+File Size (bytes)
+4374396928 
+
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+Format
+
+
+
+1
+ACCTNO Num 8   
+
+2
+INDORG Char 1   
+
+3
+CUSTNO Num 8   
+
+4
+GENDER Char 1   
+
+5
+CACCCODE Char 3   
+
+6
+SECCUST Char 3   
+
+7
+CITIZEN Char 2   
+
+8
+OCCUPAT Char 3   
+
+9
+EDUC Char 3   
+
+10
+INCOME Char 3   
+
+11
+MARITAL Char 1   
+
+12
+BIRTHDAT Char 8   
+
+13
+OPENDAT Char 6   
+
+14
+RACE Char 1   
+
+15
+CUSTCONSENT Char 1   
+
+16
+BGC Char 2   
+
+17
+CONSENT_OLD Char 1   
+
+18
+CISCUSTCD1 Char 3   
+
+19
+CISCUSTCD2 Char 3   
+
+20
+CISCUSTCD3 Char 3   
+
+21
+CISCUSTCD4 Char 3   
+
+22
+CISCUSTCD5 Char 3   
+
+23
+CISCUSTCD6 Char 3   
+
+24
+CISCUSTCD7 Char 3   
+
+25
+CISCUSTCD8 Char 3   
+
+26
+CISCUSTCD9 Char 3   
+
+27
+CISCUSTCD10 Char 3   
+
+28
+CISCUSTCD11 Char 3   
+
+29
+CISCUSTCD12 Char 3   
+
+30
+CISCUSTCD13 Char 3   
+
+31
+CISCUSTCD14 Char 3   
+
+32
+CISCUSTCD15 Char 3   
+
+33
+SECTOR_CODE Char 5   
+
+34
+INSTSECT Char 3   
+
+35
+RESTATUS Char 3   
+
+36
+SIC_ISS Char 5   
+
+37
+OCCUPAT_MASCO_CD Char 5   
+
+38
+CUSTCODE Char 5   
+
+39
+CONSENTEFFDT Num 8   
+
+40
+OLDIC Char 20   
+
+41
+NEWICIND Char 3   
+
+42
+NEWIC Char 20   
+
+43
+BUSSIND Char 3   
+
+44
+BUSSREG Char 20   
+
+45
+RHOLD_IND Char 1   
+
+46
+PRIPHONE Char 11   
+
+47
+SECPHONE Char 11   
+
+48
+CUSTNAME Char 40   
+
+49
+MOBIPHON Char 11   
+
+50
+LONGNAME Char 150   
+
+51
+EMAILADD Char 60   
+
+52
+UPD_DT_SALE Num 8   
+
+53
+TURNOVER Num 8   
+
+54
+UPD_DT_EMPLOYEE Num 8   
+
+55
+NOEMPLO Num 8   
+
+56
+NEW_BUSS_REG_ID_TYPE Char 3   
+
+57
+NEW_BUSS_REG_ID Char 20   
+
+58
+LARGE_CORP_FLG Char 1   
+
+59
+MM2H_FLG Char 1   
+
+60
+ADDRLN1 Char 40   
+
+61
+ADDRLN2 Char 40   
+
+62
+ADDRLN3 Char 40   
+
+63
+ADDRLN4 Char 40   
+
+64
+ADDRLN5 Char 40   
+
+65
+MNIADDL1 Char 40   
+
+66
+MNIADDL2 Char 40   
+
+67
+MNIADDL3 Char 40   
+
+68
+MNIADDL4 Char 40   
+
+69
+MNIADDL5 Char 40   
+
+70
+MNIADDL6 Char 40   
+
+71
+MNIADDL7 Char 40   
+
+72
+MNIADDL8 Char 40   
+
+73
+MNIBUSPH Char 11   
+
+74
+MNIHOMPH Char 11   
+
+75
+AGE Num 8   
+
+76
+JOINT Char 1   
+
+77
+RCBBRCD Num 8   
+
+78
+RCBBRABBR Char 20 $20. 
+
+79
+CUST_CONSENT_SOURCE Char 60   
+
+80
+UID Char 12   
+
+81
+CORP_STATUS_CD Char 3   
+
+82
+PR_CTRY Char 2   
+
+83
+EMPLOYER_NAME Char 150   
+
+84
+EMPLOY_SECTOR_CD Char 10   
+
+85
+EMPLOY_TYPE_CD Num 8   
+
+86
+EMPLOY_LAST_MAIN_DT Num 8   
+
+87
+EMAIL_IND Char 3   
+
+88
+BNM_ASSIGN_ID Char 20   
+
+89
+GRP_ANNL_SALES_AMT Num 8   
+
+90
+GRP_ANNL_SALES_FINANCIAL_DT Num 8   
+
+91
+TAX_ID Char 25   
+
+92
+ADDR_STREET Char 15   
+
+93
+ADDR_POSTCODE Char 5   
+
+94
+ADDR_CITY Char 25   
+
+95
+ADDR_STATE Char 3   
+
+96
+ADDR_CTRY Char 10   
+
+97
+OKU_ASSESS_CD1 Char 3   
+
+98
+OKU_ASSESS_CD2 Char 3   
+
+99
+OKU_ASSESS_CD3 Char 3   
+
+100
+OKU_ASSESS_CD4 Char 3   
+
+101
+OKU_ASSESS_CD5 Char 3   
+
+
+
+
+The CONTENTS Procedure
+
+
+
+
+
+
+
+
+
+
+Data Set Name
+CIS.CISR1FD261215 
+Observations
+2681566 
+
+Member Type
+DATA 
+Variables
+102 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+12/16/2026 07:17:52 
+Observation Length
+1511 
+
+Last Modified
+12/16/2026 07:18:18 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+CHAR 
+
+Data Set Type
+  
+Reuse Space
+NO 
+
+Label
+  
+Point to Observations
+YES 
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+Sorted
+NO 
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+21936 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/dwh/rsd_cis/cisr1fd261215.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+2389297062 
+
+Access Permission
+rw-r----- 
+
+Owner Name
+sasdemo_edw 
+
+File Size
+1GB 
+
+File Size (bytes)
+1437663232 
+
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+Format
+
+
+
+1
+ACCTNO Num 8   
+
+2
+INDORG Char 1   
+
+3
+CUSTNO Num 8   
+
+4
+GENDER Char 1   
+
+5
+CACCCODE Char 3   
+
+6
+SECCUST Char 3   
+
+7
+CITIZEN Char 2   
+
+8
+OCCUPAT Char 3   
+
+9
+EDUC Char 3   
+
+10
+INCOME Char 3   
+
+11
+MARITAL Char 1   
+
+12
+BIRTHDAT Char 8   
+
+13
+OPENDAT Char 6   
+
+14
+RACE Char 1   
+
+15
+CUSTCONSENT Char 1   
+
+16
+BGC Char 2   
+
+17
+CONSENT_OLD Char 1   
+
+18
+CISCUSTCD1 Char 3   
+
+19
+CISCUSTCD2 Char 3   
+
+20
+CISCUSTCD3 Char 3   
+
+21
+CISCUSTCD4 Char 3   
+
+22
+CISCUSTCD5 Char 3   
+
+23
+CISCUSTCD6 Char 3   
+
+24
+CISCUSTCD7 Char 3   
+
+25
+CISCUSTCD8 Char 3   
+
+26
+CISCUSTCD9 Char 3   
+
+27
+CISCUSTCD10 Char 3   
+
+28
+CISCUSTCD11 Char 3   
+
+29
+CISCUSTCD12 Char 3   
+
+30
+CISCUSTCD13 Char 3   
+
+31
+CISCUSTCD14 Char 3   
+
+32
+CISCUSTCD15 Char 3   
+
+33
+SECTOR_CODE Char 5   
+
+34
+INSTSECT Char 3   
+
+35
+RESTATUS Char 3   
+
+36
+SIC_ISS Char 5   
+
+37
+OCCUPAT_MASCO_CD Char 5   
+
+38
+CUSTCODE Char 5   
+
+39
+CONSENTEFFDT Num 8   
+
+40
+OLDIC Char 20   
+
+41
+NEWICIND Char 3   
+
+42
+NEWIC Char 20   
+
+43
+BUSSIND Char 3   
+
+44
+BUSSREG Char 20   
+
+45
+RHOLD_IND Char 1   
+
+46
+PRIPHONE Char 11   
+
+47
+SECPHONE Char 11   
+
+48
+CUSTNAME Char 40   
+
+49
+MOBIPHON Char 11   
+
+50
+LONGNAME Char 150   
+
+51
+EMAILADD Char 60   
+
+52
+UPD_DT_SALE Num 8   
+
+53
+TURNOVER Num 8   
+
+54
+UPD_DT_EMPLOYEE Num 8   
+
+55
+NOEMPLO Num 8   
+
+56
+NEW_BUSS_REG_ID_TYPE Char 3   
+
+57
+NEW_BUSS_REG_ID Char 20   
+
+58
+LARGE_CORP_FLG Char 1   
+
+59
+MM2H_FLG Char 1   
+
+60
+ADDRLN1 Char 40   
+
+61
+ADDRLN2 Char 40   
+
+62
+ADDRLN3 Char 40   
+
+63
+ADDRLN4 Char 40   
+
+64
+ADDRLN5 Char 40   
+
+65
+MNIADDL1 Char 40   
+
+66
+MNIADDL2 Char 40   
+
+67
+MNIADDL3 Char 40   
+
+68
+MNIADDL4 Char 40   
+
+69
+MNIADDL5 Char 40   
+
+70
+MNIADDL6 Char 40   
+
+71
+MNIADDL7 Char 40   
+
+72
+MNIADDL8 Char 40   
+
+73
+MNIBUSPH Char 11   
+
+74
+MNIHOMPH Char 11   
+
+75
+AGE Num 8   
+
+76
+JOINT Char 1   
+
+77
+RCBBRCD Num 8   
+
+78
+RCBBRABBR Char 20 $20. 
+
+79
+CUST_CONSENT_SOURCE Char 60   
+
+80
+SPV Char 1   
+
+81
+UID Char 12   
+
+82
+CORP_STATUS_CD Char 3   
+
+83
+PR_CTRY Char 2   
+
+84
+EMPLOYER_NAME Char 150   
+
+85
+EMPLOY_SECTOR_CD Char 10   
+
+86
+EMPLOY_TYPE_CD Num 8   
+
+87
+EMPLOY_LAST_MAIN_DT Num 8   
+
+88
+EMAIL_IND Char 3   
+
+89
+BNM_ASSIGN_ID Char 20   
+
+90
+GRP_ANNL_SALES_AMT Num 8   
+
+91
+GRP_ANNL_SALES_FINANCIAL_DT Num 8   
+
+92
+TAX_ID Char 25   
+
+93
+ADDR_STREET Char 15   
+
+94
+ADDR_POSTCODE Char 5   
+
+95
+ADDR_CITY Char 25   
+
+96
+ADDR_STATE Char 3   
+
+97
+ADDR_CTRY Char 10   
+
+98
+OKU_ASSESS_CD1 Char 3   
+
+99
+OKU_ASSESS_CD2 Char 3   
+
+100
+OKU_ASSESS_CD3 Char 3   
+
+101
+OKU_ASSESS_CD4 Char 3   
+
+102
+OKU_ASSESS_CD5 Char 3   
+
+
+
+
+The CONTENTS Procedure
+
+
+
+
+
+
+
+
+
+
+Data Set Name
+BNMK.K1TBL122 
+Observations
+7057 
+
+Member Type
+DATA 
+Variables
+61 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+12/16/2026 09:05:22 
+Observation Length
+342 
+
+Last Modified
+12/16/2026 09:05:22 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+CHAR 
+
+Data Set Type
+  
+Reuse Space
+NO 
+
+Label
+  
+Point to Observations
+YES 
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+Sorted
+NO 
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+23 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/exdwh/host/kapiti/k1tbl122.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+1743145848 
+
+Access Permission
+rw-rw-r-- 
+
+Owner Name
+sasdemo_edw 
+
+File Size
+2MB 
+
+File Size (bytes)
+1572864 
+
+
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+Format
+
+Label
+
+
+
+1
+REPTDATE Num 8     
+
+2
+GWAB Char 4   BRANCH 
+
+3
+GWAN Char 6   BASIC NUMBER 
+
+4
+GWAS Char 3   ACCOUNT SUFFIX 
+
+5
+GWAPP Char 2     
+
+6
+GWACS Char 1     
+
+7
+GWBALA Num 8   BALANCE - ORIGINAL CURRENCY 
+
+8
+GWBALC Num 8   BALANCE - LOCAL CURRENCY 
+
+9
+GWPAIA Num 8     
+
+10
+GWPAIC Num 8     
+
+11
+GWSHN Char 15   ACCOUNT SHORT NAME 
+
+12
+GWCTP Char 2   CUSTOMER TYPE 
+
+13
+GWACT Char 2   A/C TYPE 
+
+14
+GWACD Char 2   ANALYSIS CODE 
+
+15
+GWSAC Char 2   SUNDRY ANALYSIS CODE 
+
+16
+GWNANC Char 5     
+
+17
+GWCNAL Char 2   RESIDENCE COUNTRY 
+
+18
+GWCCY Char 3   CCY 
+
+19
+GWCNAR Char 2     
+
+20
+GWCNAP Char 2     
+
+21
+GWDIAA Num 8     
+
+22
+GWDIAC Num 8   DR INT ACC - LOCAL CURRENCY 
+
+23
+GWCIAA Num 8     
+
+24
+GWCIAC Num 8   CR INT ACC - LOCAL CURRENCY 
+
+25
+GWRATD Num 8     
+
+26
+GWRATC Num 8     
+
+27
+GWDIPA Num 8     
+
+28
+GWDIPC Num 8     
+
+29
+GWCIPA Num 8     
+
+30
+GWCIPC Num 8     
+
+31
+GWPL1D Char 2     
+
+32
+GWPL2D Char 2     
+
+33
+GWPL1C Char 2     
+
+34
+GWPL2C Char 2     
+
+35
+GWPALA Num 8     
+
+36
+GWPALC Num 8     
+
+37
+GWDLP Char 3   DEAL TYPE 
+
+38
+GWDLR Char 13   DEAL REFERENCE 
+
+39
+GWSDT Num 8 YYMMDD8. START DATE 
+
+40
+GWRDT Num 8     
+
+41
+GWRRT Num 8     
+
+42
+GWPDT Num 8     
+
+43
+GWPRT Num 8     
+
+44
+GWPCM Num 8     
+
+45
+GWMOTC Char 4     
+
+46
+GWMRTC Char 4     
+
+47
+GWMRT Num 8     
+
+48
+GWMDT Num 8 YYMMDD8. MATURITY DATE 
+
+49
+GWMCM Num 8     
+
+50
+GWMWM Num 8     
+
+51
+GWMVT Char 1   MOVEMENT TYPE 
+
+52
+GWMVTS Char 1   MOVEMENT SUB-TYPE 
+
+53
+GWSRC Char 2     
+
+54
+GWUC1 Char 3     
+
+55
+GWUC2 Char 3     
+
+56
+GWC2R Char 3   CUSTFISS 
+
+57
+GWAMAP Num 8     
+
+58
+GWEXR Num 8   TRANSACTED FX/RM RATES 
+
+59
+GWOPT Char 1     
+
+60
+GWOCY Char 3   OTHER CURRENCY MNEMONIC 
+
+61
+GWCBD Num 8   CURRENT BUSINESS DATE 
+
+
+
+
+The CONTENTS Procedure
+
+
+
+
+
+
+
+
+
+
+Data Set Name
+BNMK.K3TBL122 
+Observations
+20487 
+
+Member Type
+DATA 
+Variables
+39 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+12/16/2026 09:05:22 
+Observation Length
+287 
+
+Last Modified
+12/16/2026 09:05:22 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+CHAR 
+
+Data Set Type
+  
+Reuse Space
+NO 
+
+Label
+  
+Point to Observations
+YES 
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+Sorted
+NO 
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+74 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/exdwh/host/kapiti/k3tbl122.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+1337194889 
+
+Access Permission
+rw-rw-r-- 
+
+Owner Name
+sasdemo_edw 
+
+File Size
+5MB 
+
+File Size (bytes)
+4915200 
+
+
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+Format
+
+Label
+
+
+
+1
+REPTDATE Num 8 YYMMDD8.   
+
+2
+UTSTY Char 3   SECURITY TYPE 
+
+3
+UTREF Char 16   PORTFOLIO REFERENCE 
+
+4
+UTDLP Char 3   DEAL PREFIX 
+
+5
+UTDLR Char 13   DEAL REFERENCE 
+
+6
+UTSMN Char 16   SECURITY MNEMONIC 
+
+7
+UTCUS Char 6   CUSTOMER NAME 
+
+8
+UTCLC Char 3   CUSTOMER LOCATION 
+
+9
+UTCTP Char 2   CUSTOMER TYPE 
+
+10
+UTFCV Num 8   FACE VALUE 
+
+11
+UTIDT Char 10   ISSUE DATE 
+
+12
+UTLCD Char 10   LAST COUPON DATE 
+
+13
+UTNCD Char 10   NEXT COUPON DATE 
+
+14
+UTMDT Char 10   MATURITY DATE 
+
+15
+UTCBD Char 10   CURRENT BUSINESS DATE 
+
+16
+UTCPR Num 8   COUPON RATE 
+
+17
+UTQDS Num 8   DISCOUNT RATE 
+
+18
+UTPCP Num 8   DEAL CAPITAL PRICE 
+
+19
+UTAMOC Num 8   CURRENT AMOUNT OWNED 
+
+20
+UTDPF Num 8   DISCOUNT/PREMIUM UNEARNED 
+
+21
+UTAICT Num 8   ACTUAL INT ACCRUED COUPON TO DATE 
+
+22
+UTAICY Num 8   ACTUAL INT ACCRUED COUPON TO YESTERDAY 
+
+23
+UTAIT Num 8   ACTUAL INT ACCRUED P&L TODAY 
+
+24
+UTDPET Num 8   DISCOUNT/PREMIUM UNEARNED TODAY 
+
+25
+UTDPEY Num 8   DISCOUNT/PREMIUM UNEARNED YESTERDAY 
+
+26
+UTDPE Num 8   DISCOUNT/PREMIUM P&L TODAY 
+
+27
+UTASN Num 8   ASSET NUMBER 
+
+28
+UTOSD Char 10   OWNERSHIP SETTLEMENT DATE 
+
+29
+UTCA2 Char 2   ANALYSIS CODE 
+
+30
+UTSAC Char 2   SUNDRY ANALYSIS CODE 
+
+31
+UTCNAP Char 2   PARENT COUNTRY 
+
+32
+UTCNAR Char 2   RISK COUNTRY 
+
+33
+UTCNAL Char 2   RESIDENCE COUNTRY 
+
+34
+UTCCY Char 3   CURRENCY CODE 
+
+35
+UTAMTS Num 8   PURCHASE PROCEEDS 
+
+36
+MATDT Num 8 YYMMDD8.   
+
+37
+ISSDT Num 8 YYMMDD8.   
+
+38
+DDATE Num 8     
+
+39
+XDATE Num 8     
+
+
+
+
+The CONTENTS Procedure
+
+
+
+
+
+
+
+
+
+
+Data Set Name
+BNMK.DCIWTB122 
+Observations
+266 
+
+Member Type
+DATA 
+Variables
+23 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+12/16/2026 09:05:23 
+Observation Length
+144 
+
+Last Modified
+12/16/2026 09:05:23 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+CHAR 
+
+Data Set Type
+  
+Reuse Space
+NO 
+
+Label
+  
+Point to Observations
+YES 
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+Sorted
+NO 
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+2 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/exdwh/host/kapiti/dciwtb122.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+1475925089 
+
+Access Permission
+rw-rw-r-- 
+
+Owner Name
+sasdemo_edw 
+
+File Size
+192KB 
+
+File Size (bytes)
+196608 
+
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+Label
+
+
+
+1
+REPTDATE Num 8   
+
+2
+DCDLP Char 3 DEAL TYPE 
+
+3
+DCDLR Char 13 DEAL REFERENCE 
+
+4
+DCCUS Char 6 CUSTOMER NAME 
+
+5
+DCCLC Char 3 CUSTOMER LOCATION 
+
+6
+DCBCCY Char 3 BASE CURRENCY 
+
+7
+DCBAMT Num 8 BASE AMOUNT 
+
+8
+C8SPT Num 8 SPOT RATE 
+
+9
+DCACCY Char 3 ALTERNATE CURRENCY 
+
+10
+DCCTRD Num 8 CONTRACT DATE 
+
+11
+DCMTYD Num 8 MATURITY DATE 
+
+12
+GFCTP Char 2 CUSTOMER TYPE 
+
+13
+GFC2R1 Char 2   
+
+14
+GFCUN Char 35 CUSTOMER LONG NAME 
+
+15
+GFCNAL Char 2 RESIDENCE COUNTRY 
+
+16
+DCTRNT Char 1 TRANSACTION TYPE 
+
+17
+DCBSI Char 1 BUY/SELL 
+
+18
+ODGRP Char 6 CUSTOMER GROUP 
+
+19
+GFSAC Char 2 SUNDRY ANALYSIS CODE 
+
+20
+STATUS Char 2 STATUS INDICATOR 
+
+21
+OPTYPE Char 4 OPTION TYPE 
+
+22
+STKRATE Num 8 STRIKE RATE 
+
+23
+GFC2R Num 8 FISS CODE 
+
+
+
+
+The CONTENTS Procedure
+
+
+
+
+
+
+
+
+
+
+Data Set Name
+IBNMK.K1TBL122 
+Observations
+720 
+
+Member Type
+DATA 
+Variables
+61 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+12/16/2026 09:05:27 
+Observation Length
+342 
+
+Last Modified
+12/16/2026 09:05:27 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+CHAR 
+
+Data Set Type
+  
+Reuse Space
+NO 
+
+Label
+  
+Point to Observations
+YES 
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+Sorted
+NO 
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+4 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/exdwh/host/kapiti/pibb/k1tbl122.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+2135276784 
+
+Access Permission
+rw-rw-r-- 
+
+Owner Name
+sasdemo_edw 
+
+File Size
+320KB 
+
+File Size (bytes)
+327680 
+
+
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+Format
+
+Label
+
+
+
+1
+REPTDATE Num 8     
+
+2
+GWAB Char 4   BRANCH 
+
+3
+GWAN Char 6   BASIC NUMBER 
+
+4
+GWAS Char 3   ACCOUNT SUFFIX 
+
+5
+GWAPP Char 2     
+
+6
+GWACS Char 1     
+
+7
+GWBALA Num 8   BALANCE - ORIGINAL CURRENCY 
+
+8
+GWBALC Num 8   BALANCE - LOCAL CURRENCY 
+
+9
+GWPAIA Num 8     
+
+10
+GWPAIC Num 8     
+
+11
+GWSHN Char 15   ACCOUNT SHORT NAME 
+
+12
+GWCTP Char 2   CUSTOMER TYPE 
+
+13
+GWACT Char 2   A/C TYPE 
+
+14
+GWACD Char 2   ANALYSIS CODE 
+
+15
+GWSAC Char 2   SUNDRY ANALYSIS CODE 
+
+16
+GWNANC Char 5     
+
+17
+GWCNAL Char 2   RESIDENCE COUNTRY 
+
+18
+GWCCY Char 3   CCY 
+
+19
+GWCNAR Char 2     
+
+20
+GWCNAP Char 2     
+
+21
+GWDIAA Num 8     
+
+22
+GWDIAC Num 8   DR INT ACC - LOCAL CURRENCY 
+
+23
+GWCIAA Num 8     
+
+24
+GWCIAC Num 8   CR INT ACC - LOCAL CURRENCY 
+
+25
+GWRATD Num 8     
+
+26
+GWRATC Num 8     
+
+27
+GWDIPA Num 8     
+
+28
+GWDIPC Num 8     
+
+29
+GWCIPA Num 8     
+
+30
+GWCIPC Num 8     
+
+31
+GWPL1D Char 2     
+
+32
+GWPL2D Char 2     
+
+33
+GWPL1C Char 2     
+
+34
+GWPL2C Char 2     
+
+35
+GWPALA Num 8     
+
+36
+GWPALC Num 8     
+
+37
+GWDLP Char 3   DEAL TYPE 
+
+38
+GWDLR Char 13   DEAL REFERENCE 
+
+39
+GWSDT Num 8 YYMMDD8. START DATE 
+
+40
+GWRDT Num 8     
+
+41
+GWRRT Num 8     
+
+42
+GWPDT Num 8     
+
+43
+GWPRT Num 8     
+
+44
+GWPCM Num 8     
+
+45
+GWMOTC Char 4     
+
+46
+GWMRTC Char 4     
+
+47
+GWMRT Num 8     
+
+48
+GWMDT Num 8 YYMMDD8. MATURITY DATE 
+
+49
+GWMCM Num 8     
+
+50
+GWMWM Num 8     
+
+51
+GWMVT Char 1   MOVEMENT TYPE 
+
+52
+GWMVTS Char 1   MOVEMENT SUB-TYPE 
+
+53
+GWSRC Char 2     
+
+54
+GWUC1 Char 3     
+
+55
+GWUC2 Char 3     
+
+56
+GWC2R Char 3   CUSTFISS 
+
+57
+GWAMAP Num 8     
+
+58
+GWEXR Num 8   TRANSACTED FX/RM RATES 
+
+59
+GWOPT Char 1     
+
+60
+GWOCY Char 3   OTHER CURRENCY MNEMONIC 
+
+61
+GWCBD Num 8   CURRENT BUSINESS DATE 
+
+
+
+
+The CONTENTS Procedure
+
+
+
+
+
+
+
+
+
+
+Data Set Name
+IBNMK.K3TBL122 
+Observations
+2346 
+
+Member Type
+DATA 
+Variables
+41 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+12/16/2026 09:05:27 
+Observation Length
+293 
+
+Last Modified
+12/16/2026 09:05:27 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+CHAR 
+
+Data Set Type
+  
+Reuse Space
+NO 
+
+Label
+  
+Point to Observations
+YES 
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+Sorted
+NO 
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+10 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/exdwh/host/kapiti/pibb/k3tbl122.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+2135276770 
+
+Access Permission
+rw-rw-r-- 
+
+Owner Name
+sasdemo_edw 
+
+File Size
+704KB 
+
+File Size (bytes)
+720896 
+
+
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+Format
+
+Label
+
+
+
+1
+REPTDATE Num 8 YYMMDD8.   
+
+2
+UTSTY Char 3   SECURITY TYPE 
+
+3
+UTREF Char 16   PORTFOLIO REFERENCE 
+
+4
+UTBRNM Char 3   BRANCH 
+
+5
+UTDLP Char 3   DEAL PREFIX 
+
+6
+UTDLR Char 13   DEAL REFERENCE 
+
+7
+UTSMN Char 16   SECURITY MNEMONIC 
+
+8
+UTCUS Char 6   CUSTOMER NAME 
+
+9
+UTCLC Char 3   CUSTOMER LOCATION 
+
+10
+UTCTP Char 2   CUSTOMER TYPE 
+
+11
+UTFCV Num 8   FACE VALUE 
+
+12
+UTIDT Char 10   ISSUE DATE 
+
+13
+UTLCD Char 10   LAST COUPON DATE 
+
+14
+UTNCD Char 10   NEXT COUPON DATE 
+
+15
+UTMDT Char 10   MATURITY DATE 
+
+16
+UTCBD Char 10   CURRENT BUSINESS DATE 
+
+17
+UTCPR Num 8   COUPON RATE 
+
+18
+UTQDS Num 8   DISCOUNT RATE 
+
+19
+UTPCP Num 8   DEAL CAPITAL PRICE 
+
+20
+UTAMOC Num 8   CURRENT AMOUNT OWNED 
+
+21
+UTDPF Num 8   DISCOUNT/PREMIUM UNEARNED 
+
+22
+UTAICT Num 8   ACTUAL INT ACCRUED COUPON TO DATE 
+
+23
+UTAICY Num 8   ACTUAL INT ACCRUED COUPON TO YESTERDAY 
+
+24
+UTAIT Num 8   ACTUAL INT ACCRUED P&L TODAY 
+
+25
+UTDPET Num 8   DISCOUNT/PREMIUM UNEARNED TODAY 
+
+26
+UTDPEY Num 8   DISCOUNT/PREMIUM UNEARNED YESTERDAY 
+
+27
+UTDPE Num 8   DISCOUNT/PREMIUM P&L TODAY 
+
+28
+UTASN Num 8   ASSET NUMBER 
+
+29
+UTOSD Char 10   OWNERSHIP SETTLEMENT DATE 
+
+30
+UTCA2 Char 2   ANALYSIS CODE 
+
+31
+UTSAC Char 2   SUNDRY ANALYSIS CODE 
+
+32
+UTCNAP Char 2   PARENT COUNTRY 
+
+33
+UTCNAR Char 2   RISK COUNTRY 
+
+34
+UTCNAL Char 2   RESIDENCE COUNTRY 
+
+35
+UTCCY Char 3   CURRENCY CODE 
+
+36
+UTAMTS Num 8   PURCHASE PROCEEDS 
+
+37
+UTMM1 Char 3   MARKET MARKER 1 
+
+38
+MATDT Num 8 YYMMDD8.   
+
+39
+ISSDT Num 8 YYMMDD8.   
+
+40
+DDATE Num 8     
+
+41
+XDATE Num 8     
+
+
+
+
+The CONTENTS Procedure
+
+
+
+
+
+
+
+
+
+
+Data Set Name
+RATES.FORATE 
+Observations
+43 
+
+Member Type
+DATA 
+Variables
+3 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+12/20/2026 00:55:35 
+Observation Length
+24 
+
+Last Modified
+12/20/2026 00:55:35 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+NO 
+
+Data Set Type
+  
+Sorted
+NO 
+
+Label
+  
+ 
+  
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+ 
+  
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+1 
+
+First Data Page
+1 
+
+Max Obs per Page
+2714 
+
+Obs in First Data Page
+43 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/exdwh/host/forate/forate.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+2012144975 
+
+Access Permission
+rw-rw-r-- 
+
+Owner Name
+sasdemo_edw 
+
+File Size
+128KB 
+
+File Size (bytes)
+131072 
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+
+
+1
+CURCODE Char 3 
+
+2
+SPOTRATE Num 8 
+
+3
+REPTDATE Num 8 
+
+
+
+
+The CONTENTS Procedure
+
+
+
+
+
+
+
+
+
+
+Data Set Name
+RATES.FORATEBKP 
+Observations
+279842 
+
+Member Type
+DATA 
+Variables
+3 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+12/20/2026 00:55:35 
+Observation Length
+24 
+
+Last Modified
+12/20/2026 00:55:35 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+NO 
+
+Data Set Type
+  
+Sorted
+NO 
+
+Label
+  
+ 
+  
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+ 
+  
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+104 
+
+First Data Page
+1 
+
+Max Obs per Page
+2714 
+
+Obs in First Data Page
+2625 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/exdwh/host/forate/foratebkp.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+1605707389 
+
+Access Permission
+rw-rw-r-- 
+
+Owner Name
+sasdemo_edw 
+
+File Size
+7MB 
+
+File Size (bytes)
+6881280 
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+
+
+1
+CURCODE Char 3 
+
+2
+SPOTRATE Num 8 
+
+3
+REPTDATE Num 8 
+
+
+
+
+The CONTENTS Procedure
+
+
+
+
+
+
+
+
+
+
+Data Set Name
+DCIWH.DCI12226 
+Observations
+166 
+
+Member Type
+DATA 
+Variables
+33 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+12/16/2026 06:30:56 
+Observation Length
+269 
+
+Last Modified
+12/16/2026 06:30:56 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+CHAR 
+
+Data Set Type
+  
+Reuse Space
+NO 
+
+Label
+  
+Point to Observations
+YES 
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+Sorted
+NO 
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+2 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/dwh/dci/dci12226.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+5170256237 
+
+Access Permission
+rw-r----- 
+
+Owner Name
+sasdemo_edw 
+
+File Size
+192KB 
+
+File Size (bytes)
+196608 
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+
+
+1
+TICKETNO Char 7 
+
+2
+CUSTNAME Char 26 
+
+3
+NEWIC Char 20 
+
+4
+SALESID Char 8 
+
+5
+CUSTCODE Num 8 
+
+6
+INVCURRAC Num 8 
+
+7
+ALTCURRAC Num 8 
+
+8
+ACCINT Num 8 
+
+9
+ROLLOVER Char 1 
+
+10
+CONVERTIND Char 1 
+
+11
+DEALERID Char 8 
+
+12
+MANAGERID Char 8 
+
+13
+CUSTICKETNO Char 13 
+
+14
+BRANCH Char 3 
+
+15
+PRODUCT Char 3 
+
+16
+INVCURR Char 3 
+
+17
+ALTCURR Char 3 
+
+18
+INVAMT Num 8 
+
+19
+ALTAMT Num 8 
+
+20
+TENOR Num 8 
+
+21
+STRIKERT Num 8 
+
+22
+SPOTRT Num 8 
+
+23
+DCIRT Num 8 
+
+24
+MMRT Num 8 
+
+25
+PREMREC Num 8 
+
+26
+PREMPAID Num 8 
+
+27
+UNWINDCOST Num 8 
+
+28
+NEWDEAL Char 1 
+
+29
+STATUSIND Char 20 
+
+30
+TRADEDT Num 8 
+
+31
+STARTDT Num 8 
+
+32
+FIXINGDT Num 8 
+
+33
+MATDT Num 8 
+
+
+
+
+The CONTENTS Procedure
+
+
+
+
+
+
+
+
+
+
+Data Set Name
+RNID.RNID261215 
+Observations
+1622 
+
+Member Type
+DATA 
+Variables
+63 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+12/16/2026 05:59:37 
+Observation Length
+500 
+
+Last Modified
+12/16/2026 05:59:37 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+CHAR 
+
+Data Set Type
+  
+Reuse Space
+NO 
+
+Label
+  
+Point to Observations
+YES 
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+Sorted
+NO 
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+8 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/dwh/rnid/rnid261215.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+12885007521 
+
+Access Permission
+rw-r----- 
+
+Owner Name
+sasdemo_edw 
+
+File Size
+576KB 
+
+File Size (bytes)
+589824 
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+
+
+1
+NID_ACCTNO Num 8 
+
+2
+NID_REFNO Char 20 
+
+3
+ACCTNO Num 8 
+
+4
+NID_CDNO Char 20 
+
+5
+BRANCH Num 8 
+
+6
+CUSTCODE Num 8 
+
+7
+TRANCHENO Char 20 
+
+8
+STARTDT Num 8 
+
+9
+MATDT Num 8 
+
+10
+INTRATE Num 8 
+
+11
+CURBAL Num 8 
+
+12
+LSTINTPAYDT Num 8 
+
+13
+NXTINTPAYDT Num 8 
+
+14
+INTFRQ Char 1 
+
+15
+TERMID Char 1 
+
+16
+NIDSTAT Char 1 
+
+17
+ACCINT Num 8 
+
+18
+CDSTAT Char 1 
+
+19
+POSTSTAT Char 1 
+
+20
+EARLY_WDDT Num 8 
+
+21
+EARLY_WDPROC Num 8 
+
+22
+EARLY_TELRID Char 8 
+
+23
+EARLY_OFFID1 Char 8 
+
+24
+EARLY_OFFID2 Char 8 
+
+25
+CANCDT Num 8 
+
+26
+CANC_TELRID Char 8 
+
+27
+CANC_OFFID1 Char 8 
+
+28
+CANC_OFFID2 Char 8 
+
+29
+APPL_TELRID Char 8 
+
+30
+APPL_OFFID1 Char 8 
+
+31
+APPL_OFFID2 Char 8 
+
+32
+PRINTDT Num 8 
+
+33
+PRINT_TELRID Char 8 
+
+34
+PRINT_OFFID1 Char 8 
+
+35
+PRINT_OFFID2 Char 8 
+
+36
+MAINTDT Num 8 
+
+37
+MAINT_TELRID Char 8 
+
+38
+MAINT_OFFID1 Char 8 
+
+39
+MAINT_OFFID2 Char 8 
+
+40
+PLEDGESTAT Char 1 
+
+41
+NID_ODACCTNO Num 8 
+
+42
+CCOLLNO Num 8 
+
+43
+PLEDGEDT Num 8 
+
+44
+PLEDGE_TELRID Char 8 
+
+45
+PLEDGE_OFFID1 Char 8 
+
+46
+PLEDGE_OFFID2 Char 8 
+
+47
+CPLEDGEDT Num 8 
+
+48
+CPLEDGE_TELRID Char 8 
+
+49
+CPLEDGE_OFFID1 Char 8 
+
+50
+CPLEDGE_OFFID2 Char 8 
+
+51
+TERM Num 8 
+
+52
+INTPD Num 8 
+
+53
+SUITABILITY_ASSESSMENT_CD Char 20 
+
+54
+SALES_STAFF_ID Char 10 
+
+55
+COSTCTR Num 8 
+
+56
+PRODUCT Num 8 
+
+57
+BRABBR Char 3 
+
+58
+APPLDT Num 8 
+
+59
+TRN_STAT Char 1 
+
+60
+TRN_OFFERSTARTDT Num 8 
+
+61
+TRN_OFFERENDDT Num 8 
+
+62
+INTPLRATE_BID Num 8 
+
+63
+INTPLRATE_OFFER Num 8 
+
+
+
+
+The CONTENTS Procedure
+
+
+
+
+
+
+
+
+
+
+Data Set Name
+IRNID.IRNID261215 
+Observations
+327 
+
+Member Type
+DATA 
+Variables
+63 
+
+Engine
+V9 
+Indexes
+0 
+
+Created
+12/16/2026 05:59:37 
+Observation Length
+500 
+
+Last Modified
+12/16/2026 05:59:37 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+CHAR 
+
+Data Set Type
+  
+Reuse Space
+NO 
+
+Label
+  
+Point to Observations
+YES 
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+Sorted
+NO 
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
+
+
+
+
+
+
+
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+3 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/dwh/irnid/irnid261215.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+47254737642 
+
+Access Permission
+rw-r----- 
+
+Owner Name
+sasdemo_edw 
+
+File Size
+256KB 
+
+File Size (bytes)
+262144 
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+
+
+1
+NID_ACCTNO Num 8 
+
+2
+NID_REFNO Char 20 
+
+3
+ACCTNO Num 8 
+
+4
+NID_CDNO Char 20 
+
+5
+BRANCH Num 8 
+
+6
+CUSTCODE Num 8 
+
+7
+TRANCHENO Char 20 
+
+8
+STARTDT Num 8 
+
+9
+MATDT Num 8 
+
+10
+INTRATE Num 8 
+
+11
+CURBAL Num 8 
+
+12
+LSTINTPAYDT Num 8 
+
+13
+NXTINTPAYDT Num 8 
+
+14
+INTFRQ Char 1 
+
+15
+NIDSTAT Char 1 
+
+16
+ACCINT Num 8 
+
+17
+CDSTAT Char 1 
+
+18
+POSTSTAT Char 1 
+
+19
+EARLY_WDDT Num 8 
+
+20
+EARLY_WDPROC Num 8 
+
+21
+EARLY_TELRID Char 8 
+
+22
+EARLY_OFFID1 Char 8 
+
+23
+EARLY_OFFID2 Char 8 
+
+24
+CANCDT Num 8 
+
+25
+CANC_TELRID Char 8 
+
+26
+CANC_OFFID1 Char 8 
+
+27
+CANC_OFFID2 Char 8 
+
+28
+APPLDT Num 8 
+
+29
+APPL_TELRID Char 8 
+
+30
+APPL_OFFID1 Char 8 
+
+31
+APPL_OFFID2 Char 8 
+
+32
+PRINTDT Num 8 
+
+33
+PRINT_TELRID Char 8 
+
+34
+PRINT_OFFID1 Char 8 
+
+35
+PRINT_OFFID2 Char 8 
+
+36
+MAINTDT Num 8 
+
+37
+MAINT_TELRID Char 8 
+
+38
+MAINT_OFFID1 Char 8 
+
+39
+MAINT_OFFID2 Char 8 
+
+40
+PLEDGESTAT Char 1 
+
+41
+NID_ODACCTNO Num 8 
+
+42
+CCOLLNO Num 8 
+
+43
+PLEDGEDT Num 8 
+
+44
+PLEDGE_TELRID Char 8 
+
+45
+PLEDGE_OFFID1 Char 8 
+
+46
+PLEDGE_OFFID2 Char 8 
+
+47
+CPLEDGEDT Num 8 
+
+48
+CPLEDGE_TELRID Char 8 
+
+49
+CPLEDGE_OFFID1 Char 8 
+
+50
+CPLEDGE_OFFID2 Char 8 
+
+51
+TERM Num 8 
+
+52
+SUITABILITY_ASSESSMENT_CD Char 20 
+
+53
+SALES_STAFF_ID Char 10 
+
+54
+TERMID Char 1 
+
+55
+INTPD Num 8 
+
+56
+COSTCTR Num 8 
+
+57
+PRODUCT Num 8 
+
+58
+BRABBR Char 3 
+
+59
+TRN_STAT Char 1 
+
+60
+TRN_OFFERSTARTDT Num 8 
+
+61
+TRN_OFFERENDDT Num 8 
+
+62
+INTPLRATE_BID Num 8 
+
+63
+INTPLRATE_OFFER Num 8 
