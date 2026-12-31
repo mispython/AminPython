@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# WOFPIBB - Full PIBB annual write-off from EIIWOF02 through EIIWOF14.
-# Keep PBBELF.py beside this file. No HD or SFTP steps.
-# EIIWOF00 prepares Parquet inputs automatically. Job 14 publishes x tables in pythonpas/polars/final.
+# WOFPBB - EIAWOF01 backup, EIAWOF00 conversion, EIAWOF02 through EIAWOF14.
+# WOFPBB_FINAL - embedded PBBELF. No HD or SFTP steps.
+# EIAWOF00 prepares Parquet inputs automatically. Job 14 publishes x tables in pythonpas/polars_pbb/final.
 import argparse
 from datetime import date, datetime
 import json
@@ -13,17 +13,17 @@ import tempfile
 import traceback
 
 LOG_DIR = Path('/host_pq/logs')
-DEFAULT_START = 0
+DEFAULT_START = 1
 DEFAULT_LIMIT = 0  # All input rows
-JOBS = tuple(f'EIIWOF{i:02}' for i in range(2, 15))
+JOBS = tuple(f'EIAWOF{i:02}' for i in range(1, 15))
 
 
-POLARS_ROOT = Path('/stgsrcsys/host/holding/pythonpas/polars')
+POLARS_ROOT = Path('/stgsrcsys/host/holding/pythonpas/polars_pbb')
 NOTE_ROOT = POLARS_ROOT / 'temp'
-REFERENCE = POLARS_ROOT.parent / 'sas_reference'
+REFERENCE = POLARS_ROOT.parent / 'sas_reference_pbb'
 
 DATA_DATE = date(2026, 12, 26)
-BANK = Path('/exdwh/host/ln/npl_hp_sasdata/pibb')
+BANK = Path('/exdwh/host/ln/npl_hp_sasdata/pbb')
 SAS_INPUTS = {k: BANK / (k+'.sas7bdat') for k in
            'nplobal wiis waq wsp2 iis aq sp2 wofftot iis11 sp211'.split()}
 SAS_INPUTS['loan114'] = Path('/dwh/ln_ln/ln11426.sas7bdat')
@@ -111,54 +111,75 @@ def prepare_inputs(report):
         progress(report, 'START %s', path)
         convert(key, path, stamps[key], report)
     if any(signature(p)!=stamps[k] for k,p in paths.items()):
-        raise RuntimeError('Source changed during conversion. Rerun WOFPIBB_PARQUET.')
+        raise RuntimeError('Source changed during conversion. Rerun WOFPBB_FINAL.')
     ready.write_text(str(DATA_DATE))
     progress(report, 'DONE %d inputs', len(paths))
 
+def backup_pbb(report):
+    import shutil
+    files = sorted(p for p in BANK.iterdir() if p.is_file() and not p.is_symlink())
+    if not files:
+        raise FileNotFoundError(f'No PBB source files in {BANK}')
+    target = POLARS_ROOT / 'backup' / datetime.now().strftime('%Y%m%d_%H%M%S_%f')
+    staging = target.with_suffix('.partial')
+    staging.mkdir(parents=True)
+    report(f'START EIAWOF01 copying {len(files)} files from {BANK} to {staging}')
+    for source in files:
+        before = signature(source)
+        copy = staging / source.name
+        shutil.copy2(source, copy)
+        if before != signature(source) or copy.stat().st_size != source.stat().st_size:
+            raise RuntimeError(f'Backup incomplete or source changed: {source}')
+        report(f'EIAWOF01 copied {source.name}')
+    staging.rename(target)
+    report(f'DONE EIAWOF01 backup: {target}')
+
+
 def run(folder, log, dry_run, start=DEFAULT_START, stop=14, row_limit=DEFAULT_LIMIT):
-    jobs = JOBS[start-2:stop-1]
+    jobs = JOBS[max(start,2)-1:stop]
     def report(message):
         line = f'{datetime.now():%Y-%m-%d %H:%M:%S} {message}'
         print(line, flush=True)
         print(line, file=log, flush=True)
 
-    env = dict(os.environ, WOFPIBB_ROW_LIMIT=str(row_limit or 0))
+    env = dict(os.environ, WOFPBB_ROW_LIMIT=str(row_limit or 0))
     if row_limit:
         subdir = 'test_20k' if row_limit == 20000 else 'test_1m'
-        report(f'TEST ONLY: first {row_limit:,} rows per input. Outputs under /stgsrcsys/host/holding/pythonpas/polars/woff/{subdir}/')
+        report(f'TEST ONLY: first {row_limit:,} rows per input. Outputs under /stgsrcsys/host/holding/pythonpas/polars_pbb/woff/{subdir}/')
     else:
         report('FULL RUN: no input limit')
-    catalog = Path(__file__).resolve().with_name('PBBELF.py')
-    external = catalog.read_text(encoding='utf-8-sig')
-    compile(external, str(catalog), 'exec')
-    (folder / catalog.name).write_text(external, encoding='utf-8')
-    subprocess.run([sys.executable, '-B', '-c',
-                    'import PBBELF; PBBELF.put(1, "BRCHCD.")'],
-                   cwd=folder, stdout=log, stderr=subprocess.STDOUT, check=True)
+    if start == 1 and not dry_run:
+        backup_pbb(report)
+    if stop == 1:
+        if dry_run: report('DRY RUN: EIAWOF01 backup only')
+        return 0
     for name, source in SOURCES.items():
         path = folder / (name + '.py')
         compile(source, str(path), 'exec')
         path.write_text(source, encoding='utf-8')
+    subprocess.run([sys.executable, '-B', '-c',
+                    'import PBBELF; PBBELF.put(1, "BRCHCD.")'],
+                   cwd=folder, stdout=log, stderr=subprocess.STDOUT, check=True)
     if dry_run:
         report('DRY RUN: checked programs and PBBELF. No business data accessed.')
-        report('EIIWOF00 -> ' + ' -> '.join(jobs))
+        report(('EIAWOF01 -> ' if start == 1 else '') + 'EIAWOF00 -> ' + ' -> '.join(jobs))
         return 0
 
     import pyarrow.parquet as pq
-    report('START EIIWOF00')
+    report('START EIAWOF00')
     prepare_inputs(report)
     stamp = str(DATA_DATE)
     month = stamp[:7].replace('-', '')
     ready = NOTE_ROOT / f'inputs_{month}.ready'
     if not ready.is_file() or ready.read_text().strip()!=stamp:
-        raise RuntimeError('EIIWOF00 incomplete')
+        raise RuntimeError('EIAWOF00 incomplete')
     for member in SAS_INPUTS:
         file = NOTE_ROOT / f'{member}_{month}.parquet'
         meta = pq.read_schema(file).metadata or {}
         if meta.get(b'data_date')!=stamp.encode() or meta.get(b'member')!=member.encode() or b'sas_schema' not in meta:
             raise ValueError(f'Wrong Parquet input: {file}')
-    env['WOFPIBB_NOTE_DIR'] = str(NOTE_ROOT)
-    report(f'DONE EIIWOF00 - checked 12 Parquet inputs for {stamp}')
+    env['WOFPBB_NOTE_DIR'] = str(NOTE_ROOT)
+    report(f'DONE EIAWOF00 - checked 12 Parquet inputs for {stamp}')
     check = 'import polars, pyarrow, numpy'
     if stop == 14: check += '; import saspy; from pandas.io.sas.sas7bdat import SAS7BDATReader'
     if start <= 12 and stop >= 3:
@@ -174,7 +195,7 @@ def run(folder, log, dry_run, start=DEFAULT_START, stop=14, row_limit=DEFAULT_LI
             report(f'ERROR {job} exit={result.returncode}. Remaining jobs skipped.')
             return 1
         report(f'DONE {job} elapsed={monotonic()-started:.2f}s')
-    report(f'WOFPIBB completed: {jobs[0]} through {jobs[-1]}')
+    report(f'WOFPBB completed: {JOBS[start-1]} through {jobs[-1]}')
     return 0
 
 
@@ -287,7 +308,7 @@ def reconcile(log, reference):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='PIBB annual write-off, default 02-14, all input rows')
+    parser = argparse.ArgumentParser(description='PBB annual write-off, default 01 backup, 00 conversion, 02-14')
     parser.add_argument('--dry-run', action='store_true', help='Check code and show sequence only')
     comparison = parser.add_mutually_exclusive_group()
     comparison.add_argument('--reconcile', action='store_true', help='Compare nine results after Job 14')
@@ -297,8 +318,8 @@ def main():
     parser.set_defaults(row_limit=DEFAULT_LIMIT)
     mode.add_argument('--full', dest='row_limit', action='store_const', const=0, help='Run without sampling in normal output paths')
     mode.add_argument('--test-1m', dest='row_limit', action='store_const', const=1000000, help='Test jobs 02-14 with up to 1 million rows per input and separate outputs')
-    parser.add_argument('--start', type=int, choices=range(2,15))
-    parser.add_argument('--stop', type=int, choices=range(2,15), default=14)
+    parser.add_argument('--start', type=int, choices=range(1,15), help='Default 1. Use 2 or later to skip backup on resume.')
+    parser.add_argument('--stop', type=int, choices=range(1,15), default=14)
     args = parser.parse_args()
     if args.start is None:
         args.start = DEFAULT_START
@@ -306,28 +327,27 @@ def main():
         parser.error('--stop must be at least --start')
     if (args.reconcile or args.check_only) and (args.row_limit or args.dry_run or args.stop!=14):
         parser.error('Reconciliation needs full outputs through Job 14')
-    path = LOG_DIR / f'WOFPIBB_POLARS_{datetime.now():%Y%m%d_%H%M%S_%f}.log'
+    path = LOG_DIR / f'WOFPBB_FINAL_{datetime.now():%Y%m%d_%H%M%S_%f}.log'
     print(f'Log: {path}', flush=True)
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     with path.open('x', encoding='utf-8') as log:
         try:
             if args.check_only:
                 return reconcile(log, args.reference)
-            with tempfile.TemporaryDirectory(prefix='wofpibb_') as folder:
+            with tempfile.TemporaryDirectory(prefix='wofpbb_') as folder:
                 status = run(Path(folder), log, args.dry_run, args.start, args.stop, args.row_limit)
             return reconcile(log, args.reference) if args.reconcile and status==0 else status
         except Exception:
             traceback.print_exc(file=log)
-            print(f'WOFPIBB failed. See {path}', flush=True)
+            print(f'WOFPBB failed. See {path}', flush=True)
             return 1
 
 
 # Shared source blocks are stored once. Each job still runs independently.
 _SHARED_SETUP_1 = r'''
-OUTPUT_ROOT = '/stgsrcsys/host/holding/pythonpas/polars/woff'
+OUTPUT_ROOT = '/stgsrcsys/host/holding/pythonpas/polars_pbb/woff'
 SASDATA_PATHS = {
     'SAP.PBB.NPL.HP.SASDATA': '/exdwh/host/ln/npl_hp_sasdata/pbb',
-    'SAP.PIBB.NPL.HP.SASDATA': '/exdwh/host/ln/npl_hp_sasdata/pibb',
 }
 '''
 
@@ -651,7 +671,7 @@ def keep(row, columns):
     return {k: row.get(k) for k in columns.split()}
 
 
-# Confirmed input types/lengths; PBB and PIBB share this schema.
+# Confirmed input types/lengths; PBB uses the supplied field definitions.
 '''
 
 _SHARED_OUTPUT_SCHEMA_10 = r'''
@@ -695,7 +715,7 @@ def output_schema(context, name, columns):
                      'DAYS': ('Num', 8), 'TERMCHG': ('Num', 8),
                      'CENSUS7': ('Char', 8), 'LOANTYP': ('Char', 20),
                      'RISK': ('Char', 13), 'CHKNPL': ('Num', 8)}
-        for field in 'SUSPEND RECOVER RECC IISPW WOIW'.split():
+        for field in 'SUSPEND RECOVER RECC IISPW WOISUSP WOIRECV WOIRECC WOIW WSPPL WRECOVER WSPPW'.split():
             additions[field] = ('Num', 8)
         for field, definition in additions.items():
             schema.setdefault(field, definition)
@@ -774,7 +794,7 @@ class Context:
     def assert_output_path(self, path):
         if ROW_LIMIT and TEST_ROOT.resolve() not in Path(path).resolve().parents:
             raise ValueError(f'Test output outside {TEST_ROOT}: {path}')
-        report_root = Path(self.cfg.get('reports', '/stgsrcsys/host/holding/pythonpas/polars/reports')).resolve()
+        report_root = Path(self.cfg.get('reports', '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports')).resolve()
         report_target = Path(path).resolve()
         if report_root in report_target.parents:
             return
@@ -1003,7 +1023,7 @@ def output_schema(context, name, columns):
                      'DAYS': ('Num', 8), 'TERMCHG': ('Num', 8),
                      'CENSUS7': ('Char', 8), 'LOANTYP': ('Char', 20),
                      'RISK': ('Char', 13), 'CHKNPL': ('Num', 8)}
-        for field in 'SUSPEND RECOVER RECC IISPW WOIW'.split():
+        for field in 'SUSPEND RECOVER RECC IISPW WOISUSP WOIRECV WOIRECC WOIW WSPPL WRECOVER WSPPW'.split():
             additions[field] = ('Num', 8)
         for field, definition in additions.items():
             schema.setdefault(field, definition)
@@ -1287,9 +1307,9 @@ def risk(row):
     if row['DAYS']>N(273):return S('DOUBTFUL')
     if row['DAYS']>N(182):return S('SUBSTANDARD 2')
     return S('SUBSTANDARD-1')
-@timed('Islamic selection and risk')
-def islamic(rows):
-    selected = _bank_selection(rows, islamic=True)
+@timed('Conventional selection and risk')
+def conventional(rows):
+    selected = _bank_selection(rows, islamic=False)
     if not selected:return []
     days = _numeric_series('days',[r['DAYS'].value for r in selected]+[182,273,364])
     low,mid,high = days.tail(3).to_list()
@@ -1328,14 +1348,14 @@ def reports(c,program,rows,measures,dt):
     print(f'Report summaries {monotonic()-summary_start:.3f}s',flush=True)
     detail_start=monotonic()
     detail_totals=[]
-    sumcols=list(dict.fromkeys((['NETPROC'] if program!='EIIMNP07' else [])+measures))
+    sumcols=list(dict.fromkeys((['NETPROC'] if program!='EIFMNP07' else [])+measures))
     for key,group in _report_groups(rows, ('LOANTYP','BRANCH','RISK')):
         detail_totals.append({**dict(zip(('LOANTYP','BRANCH','RISK'),key)),
                               **{col:group_total(group,col) for col in sumcols}})
     c.report(program+'_detail_totals',detail_totals,['LOANTYP','BRANCH','RISK',*sumcols])
     print(f'Report detail totals {monotonic()-detail_start:.3f}s',flush=True)
     # Include the report date separately so it does not alter data-table schemas.
-    c.report(program+'_report_info',[{'PROGRAM':program,'AS_AT':dt.isoformat(),'BANK':'PUBLIC ISLAMIC BANK','ACCOUNTS':len(rows)}])
+    c.report(program+'_report_info',[{'PROGRAM':program,'AS_AT':dt.isoformat(),'BANK':'PUBLIC BANK','ACCOUNTS':len(rows)}])
 
 
 # Original program logic follows.
@@ -1346,8 +1366,8 @@ def put(value,fmt):
     fmt=str(fmt).upper();v=S(value).value
     if fmt=='BRCHCD.':return S(PBBELF.put(v,'BRCHCD.'))
     if fmt=='LNTYP.':
-        if v in (128,130,983,131,132):return S('HPD AITAB')
-        if v in (700,705,380,381,993,996):return S('HPD CONVENTIONAL')
+        if v in (128,130,983):return S('HPD AITAB')
+        if v in (700,705,380,381,993,996,720,725):return S('HPD CONVENTIONAL')
         if v is not None and 200<=v<=299:return S('HOUSING LOANS')
         return S('OTHERS')
     if fmt.startswith('Z'):
@@ -1428,9 +1448,9 @@ def risk(row):
     if row['DAYS']>N(273):return S('DOUBTFUL')
     if row['DAYS']>N(182):return S('SUBSTANDARD 2')
     return S('SUBSTANDARD-1')
-@timed('Islamic selection and risk')
-def islamic(rows):
-    selected = _bank_selection(rows, islamic=True)
+@timed('Conventional selection and risk')
+def conventional(rows):
+    selected = _bank_selection(rows, islamic=False)
     if not selected:return []
     days = _numeric_series('days',[r['DAYS'].value for r in selected]+[182,273,364])
     low,mid,high = days.tail(3).to_list()
@@ -1469,14 +1489,14 @@ def reports(c,program,rows,measures,dt):
     print(f'Report summaries {monotonic()-summary_start:.3f}s',flush=True)
     detail_start=monotonic()
     detail_totals=[]
-    sumcols=list(dict.fromkeys((['NETPROC'] if program!='EIIMNP07' else [])+measures))
+    sumcols=list(dict.fromkeys((['NETPROC'] if program!='EIFMNP07' else [])+measures))
     for key,group in _report_groups(rows, ('LOANTYP','BRANCH','RISK')):
         detail_totals.append({**dict(zip(('LOANTYP','BRANCH','RISK'),key)),
                               **{col:group_total(group,col) for col in sumcols}})
     c.report(program+'_detail_totals',detail_totals,['LOANTYP','BRANCH','RISK',*sumcols])
     print(f'Report detail totals {monotonic()-detail_start:.3f}s',flush=True)
     # Include the report date separately so it does not alter data-table schemas.
-    c.report(program+'_report_info',[{'PROGRAM':program,'AS_AT':dt.isoformat(),'BANK':'PUBLIC ISLAMIC BANK','ACCOUNTS':len(rows)}])
+    c.report(program+'_report_info',[{'PROGRAM':program,'AS_AT':dt.isoformat(),'BANK':'PUBLIC BANK','ACCOUNTS':len(rows)}])
 
 
 # Original program logic follows.
@@ -1699,8 +1719,8 @@ _RUN_MODE = r'''
 import os
 from itertools import islice
 from pathlib import Path
-ROW_LIMIT = int(os.environ.get('WOFPIBB_ROW_LIMIT','0')) or None
-TEST_ROOT = Path('/stgsrcsys/host/holding/pythonpas/polars/woff') / ('test_20k' if ROW_LIMIT == 20000 else 'test_1m')
+ROW_LIMIT = int(os.environ.get('WOFPBB_ROW_LIMIT','0')) or None
+TEST_ROOT = Path('/stgsrcsys/host/holding/pythonpas/polars_pbb/woff') / ('test_20k' if ROW_LIMIT == 20000 else 'test_1m')
 
 def write_work(path, rows, columns, spec, batch_size=65536):
     """Write typed Parquet batches and retain SAS storage widths for Job 14."""
@@ -1799,7 +1819,7 @@ class PlainRows:
 def snapshot(context, member):
     from pathlib import Path
     month = context.reporting_date().strftime('%Y%m')
-    path = Path(os.environ['WOFPIBB_NOTE_DIR']) / f'{member.lower()}_{month}.parquet'
+    path = Path(os.environ['WOFPBB_NOTE_DIR']) / f'{member.lower()}_{month}.parquet'
     if not path.is_file(): raise FileNotFoundError(path)
     return path
 
@@ -1814,11 +1834,11 @@ def test_paths(cfg):
 '''
 
 SOURCES = {
-    'EIIWOF02': "".join((
+    'EIAWOF02': "".join((
         _RUN_MODE,
         r'''
 #!/usr/bin/env python3
-"""EIIWOF02 - Select Islamic write-off accounts; output TXT and Parquet."""
+"""EIAWOF02 - Select conventional write-off accounts; output TXT and Parquet."""
 ''',
         r'''
 from decimal import Decimal
@@ -1831,8 +1851,8 @@ import re
 ''',
         r'''
 INPUT_FILE = Path("/host_pq/loan/input/WRI2OFF_MIS.txt")
-TEXT_FILE = Path("/stgsrcsys/host/holding/pythonpas/polars/reports/woffhpx.txt")
-WORK_FOLDER = Path("/stgsrcsys/host/holding/pythonpas/polars/woff")
+TEXT_FILE = Path("/stgsrcsys/host/holding/pythonpas/polars_pbb/reports/woffhpx.txt")
+WORK_FOLDER = Path("/stgsrcsys/host/holding/pythonpas/polars_pbb/woff")
 if ROW_LIMIT:
     WORK_FOLDER = TEST_ROOT
     TEXT_FILE = TEST_ROOT/'reports'/TEXT_FILE.name
@@ -1843,7 +1863,7 @@ SAS_MEMBER = "woffhpx"
 import polars as pl
 ''',
         r'''
-def select_accounts(source, encoding, parse_number, islamic=True):
+def select_accounts(source, encoding, parse_number, islamic=False):
     # Parse exactly the original fixed positions, then filter/sort using Polars.
     with Path(source).open(encoding=encoding) as handle:
         lines = [line.rstrip('\r\n') for line in islice(handle,ROW_LIMIT)]
@@ -1881,7 +1901,7 @@ def number(field):
         return None
     return Decimal(value.replace(",", ""))
 def main():
-    accounts = select_accounts(INPUT_FILE, "utf-8", number, islamic=True)
+    accounts = select_accounts(INPUT_FILE, "utf-8", number, islamic=False)
     TEXT_FILE.parent.mkdir(parents=True, exist_ok=True)
     temporary = TEXT_FILE.with_suffix(".txt.tmp")
     with temporary.open("w", encoding="utf-8", newline="") as target:
@@ -1894,18 +1914,18 @@ def main():
 
     count = len(accounts)
     write_work(WORK_FOLDER / (SAS_MEMBER + '.parquet'), accounts, ['ACCTNO'], {'ACCTNO': ('Num',8)})
-    print(f"EIIWOF02 completed. Records: {count}")
+    print(f"EIAWOF02 completed. Records: {count}")
 ''',
         r'''
 if __name__ == "__main__":
     main()
 ''',
     )),
-    'EIIWOF03': "".join((
+    'EIAWOF03': "".join((
         _RUN_MODE,
         r'''
-# Settings for EIIWOF03; edit these paths in this file.
-INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pibb'
+# Settings for EIAWOF03; edit these paths in this file.
+INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pbb'
 ''',
         _SHARED_SETUP_1,
         r'''
@@ -1915,21 +1935,21 @@ LNNOTE_ROOT = '/sas/ln/dwh/enrichment'
 SEED_INPUTS = ['NPLOBAL', 'IIS11', 'SP211', 'WIIS', 'WAQ', 'WSP2']
 def job_settings():
     return {
-        '_job_name': 'EIIWOF03', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
+        '_job_name': 'EIAWOF03', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
         'lnnote_root': LNNOTE_ROOT,
         'output_format': 'parquet', 'output_suffix': 'x', 'batch_rows': 65536,
         'encoding': 'utf-8', 'output_encoding': 'utf-8', 'sas_encoding': 'infer',
         'run_date': '2026-12-27', 'sas_export': False, 'seed_inputs': list(SEED_INPUTS),
         'libraries': {
-            'NPLA': SASDATA_PATHS['SAP.PIBB.NPL.HP.SASDATA'],
+            'NPLA': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
             'PBB': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
             'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
             'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
         },
-        'reports': '/stgsrcsys/host/holding/pythonpas/polars/reports',
+        'reports': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports',
         'files': {},  # This job reads SAS datasets only.
     }
-"""EIIWOF03: initialize this job, then call the original MNP program sequence."""
+"""EIAWOF03: initialize this job, then call the original MNP program sequence."""
 ''',
         r'''
 import argparse
@@ -1950,7 +1970,7 @@ def initialize(settings=None, run_date=None, context_type=Context):
     from copy import deepcopy
     cfg = job_settings()
     if settings is not None: cfg.update(deepcopy(settings))
-    cfg['_job_name'] = 'EIIWOF03'
+    cfg['_job_name'] = 'EIAWOF03'
     cfg['seed_inputs'] = list(SEED_INPUTS)
     test_paths(cfg)
     context = context_type(cfg, run_date=run_date)
@@ -1958,14 +1978,14 @@ def initialize(settings=None, run_date=None, context_type=Context):
         path = Path(value)
         return (path if path.is_absolute() else context.base / path).resolve()
     try:
-        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/polars/woff'))
+        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pbb'))
+        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/polars_pbb/woff'))
         context.cfg['input_root'] = str(input_root)
         context.cfg['output_root'] = str(output_root)
         libraries = context.cfg.setdefault('libraries', {})
         libraries['LOAN'] = str(local_path(context.cfg['lnnote_root']))
         libraries['NPL6'] = str(output_root)  # Working x datasets
-        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/polars/reports')
+        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports')
         context.cfg.setdefault('output_format', 'parquet')
         context.cfg.setdefault('output_suffix', 'x')
         context.reporting_date()  # 27 December run; 26 December data.
@@ -1983,7 +2003,7 @@ def initialize(settings=None, run_date=None, context_type=Context):
         context.close()
         raise
 def main():
-    parser = argparse.ArgumentParser(description='EIIWOF03: initialize inputs and run')
+    parser = argparse.ArgumentParser(description='EIAWOF03: initialize inputs and run')
     parser.add_argument('--run-date', help='Scheduled date YYYY-12-27; defaults to configured run_date')
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
@@ -1998,11 +2018,11 @@ if __name__ == '__main__':
     main()
 ''',
     )),
-    'EIIWOF04': "".join((
+    'EIAWOF04': "".join((
         _RUN_MODE,
         r'''
-# Settings for EIIWOF04; edit these paths in this file.
-INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pibb'
+# Settings for EIAWOF04; edit these paths in this file.
+INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pbb'
 ''',
         _SHARED_SETUP_1,
         r'''
@@ -2011,20 +2031,20 @@ SEED_INPUTS = ['NPLOBAL', 'IIS11', 'SP211']
         r'''
 def job_settings():
     return {
-        '_job_name': 'EIIWOF04', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
+        '_job_name': 'EIAWOF04', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
         'output_format': 'parquet', 'output_suffix': 'x', 'batch_rows': 65536,
         'encoding': 'utf-8', 'output_encoding': 'utf-8', 'sas_encoding': 'infer',
         'run_date': '2026-12-27', 'sas_export': False, 'seed_inputs': list(SEED_INPUTS),
         'libraries': {
-            'NPLA': SASDATA_PATHS['SAP.PIBB.NPL.HP.SASDATA'],
+            'NPLA': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
             'PBB': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
             'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
             'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
         },
-        'reports': '/stgsrcsys/host/holding/pythonpas/polars/reports',
+        'reports': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports',
         'files': {},  # IIS processing reads SAS datasets only.
     }
-"""EIIWOF04: initialize this job, then call the original MNP program sequence."""
+"""EIAWOF04: initialize this job, then call the original MNP program sequence."""
 ''',
         r'''
 import argparse
@@ -2036,12 +2056,12 @@ import logging
 from pathlib import Path
 ''',
         r'''
-import EIIMNP03
-from EIIMNP03 import Context
+import EIFMNP03
+from EIFMNP03 import Context
 ''',
         r'''
 def run(context):
-    EIIMNP03.run(context)
+    EIFMNP03.run(context)
 
 
 # Input libraries and datasets for THIS job (equivalent to its JCL DD bindings).
@@ -2056,7 +2076,7 @@ def initialize(settings=None, run_date=None, context_type=Context):
     from copy import deepcopy
     cfg = job_settings()
     if settings is not None: cfg.update(deepcopy(settings))
-    cfg['_job_name'] = 'EIIWOF04'
+    cfg['_job_name'] = 'EIAWOF04'
     cfg['seed_inputs'] = list(SEED_INPUTS)
     test_paths(cfg)
     context = context_type(cfg, run_date=run_date)
@@ -2064,13 +2084,13 @@ def initialize(settings=None, run_date=None, context_type=Context):
         path = Path(value)
         return (path if path.is_absolute() else context.base / path).resolve()
     try:
-        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/polars/woff'))
+        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pbb'))
+        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/polars_pbb/woff'))
         context.cfg['input_root'] = str(input_root)
         context.cfg['output_root'] = str(output_root)
         libraries = context.cfg.setdefault('libraries', {})
         libraries['NPL'] = str(output_root)  # Working x datasets
-        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/polars/reports')
+        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports')
         context.cfg.setdefault('output_format', 'parquet')
         context.cfg.setdefault('output_suffix', 'x')
         context.reporting_date()  # Data date comes from this main job's scheduled date.
@@ -2088,7 +2108,7 @@ def initialize(settings=None, run_date=None, context_type=Context):
         context.close()
         raise
 def main():
-    parser = argparse.ArgumentParser(description='EIIWOF04: initialize inputs and run')
+    parser = argparse.ArgumentParser(description='EIAWOF04: initialize inputs and run')
     parser.add_argument('--run-date', help='Scheduled date YYYY-12-27; defaults to configured run_date')
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
@@ -2103,11 +2123,11 @@ if __name__ == '__main__':
     main()
 ''',
     )),
-    'EIIWOF05': "".join((
+    'EIAWOF05': "".join((
         _RUN_MODE,
         r'''
-# Settings for EIIWOF05; edit these paths in this file.
-INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pibb'
+# Settings for EIAWOF05; edit these paths in this file.
+INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pbb'
 ''',
         _SHARED_SETUP_1,
         r'''
@@ -2116,26 +2136,26 @@ SEED_INPUTS = ['NPLOBAL', 'IIS11', 'SP211']
         r'''
 def job_settings():
     return {
-        '_job_name': 'EIIWOF05', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
+        '_job_name': 'EIAWOF05', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
         'output_format': 'parquet', 'output_suffix': 'x', 'batch_rows': 65536,
         'encoding': 'utf-8', 'output_encoding': 'utf-8', 'sas_encoding': 'infer',
         'run_date': '2026-12-27', 'sas_export': False, 'seed_inputs': list(SEED_INPUTS),
         'libraries': {
-            'NPLA': SASDATA_PATHS['SAP.PIBB.NPL.HP.SASDATA'],
+            'NPLA': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
             'PBB': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
             'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
             'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
         },
-        'reports': '/stgsrcsys/host/holding/pythonpas/polars/reports',
+        'reports': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports',
         'files': {
             'WOFF': '/host_pq/loan/input/WRI2OFF_MIS.txt',
             'WOFFC': '/host_pq/loan/input/woff02.txt',
             'PATCH': '/host_pq/loan/input/woff03.txt',
-            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/polars/reports/HPTXT1x.txt',
-            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/polars/reports/HPTXT2x.txt',
+            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports/HPTXT1x.txt',
+            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports/HPTXT2x.txt',
         },
     }
-"""EIIWOF05: initialize this job, then call the original MNP program sequence."""
+"""EIAWOF05: initialize this job, then call the original MNP program sequence."""
 ''',
         r'''
 import argparse
@@ -2147,12 +2167,12 @@ import logging
 from pathlib import Path
 ''',
         r'''
-import EIIMNP06
+import EIFMNP06
 ''',
         r'''
-from EIIMNP06 import Context
+from EIFMNP06 import Context
 def run(context):
-    EIIMNP06.run(context)
+    EIFMNP06.run(context)
 
 
 # Input libraries and datasets for THIS job (equivalent to its JCL DD bindings).
@@ -2167,7 +2187,7 @@ def initialize(settings=None, run_date=None, context_type=Context):
     from copy import deepcopy
     cfg = job_settings()
     if settings is not None: cfg.update(deepcopy(settings))
-    cfg['_job_name'] = 'EIIWOF05'
+    cfg['_job_name'] = 'EIAWOF05'
     cfg['seed_inputs'] = list(SEED_INPUTS)
     test_paths(cfg)
     context = context_type(cfg, run_date=run_date)
@@ -2175,13 +2195,13 @@ def initialize(settings=None, run_date=None, context_type=Context):
         path = Path(value)
         return (path if path.is_absolute() else context.base / path).resolve()
     try:
-        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/polars/woff'))
+        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pbb'))
+        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/polars_pbb/woff'))
         context.cfg['input_root'] = str(input_root)
         context.cfg['output_root'] = str(output_root)
         libraries = context.cfg.setdefault('libraries', {})
         libraries['NPL'] = str(output_root)  # Working x datasets
-        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/polars/reports')
+        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports')
         context.cfg.setdefault('output_format', 'parquet')
         context.cfg.setdefault('output_suffix', 'x')
         context.reporting_date()  # 27 December run; 26 December data.
@@ -2199,7 +2219,7 @@ def initialize(settings=None, run_date=None, context_type=Context):
         context.close()
         raise
 def main():
-    parser = argparse.ArgumentParser(description='EIIWOF05: initialize inputs and run')
+    parser = argparse.ArgumentParser(description='EIAWOF05: initialize inputs and run')
     parser.add_argument('--run-date', help='Scheduled date YYYY-12-27; defaults to configured run_date')
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
@@ -2214,11 +2234,11 @@ if __name__ == '__main__':
     main()
 ''',
     )),
-    'EIIWOF06': "".join((
+    'EIAWOF06': "".join((
         _RUN_MODE,
         r'''
-# Settings for EIIWOF06; edit these paths in this file.
-INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pibb'
+# Settings for EIAWOF06; edit these paths in this file.
+INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pbb'
 ''',
         _SHARED_SETUP_1,
         r'''
@@ -2227,26 +2247,26 @@ SEED_INPUTS = ['NPLOBAL', 'IIS11', 'SP211']
         r'''
 def job_settings():
     return {
-        '_job_name': 'EIIWOF06', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
+        '_job_name': 'EIAWOF06', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
         'output_format': 'parquet', 'output_suffix': 'x', 'batch_rows': 65536,
         'encoding': 'utf-8', 'output_encoding': 'utf-8', 'sas_encoding': 'infer',
         'run_date': '2026-12-27', 'sas_export': False, 'seed_inputs': list(SEED_INPUTS),
         'libraries': {
-            'NPLA': SASDATA_PATHS['SAP.PIBB.NPL.HP.SASDATA'],
+            'NPLA': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
             'PBB': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
             'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
             'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
         },
-        'reports': '/stgsrcsys/host/holding/pythonpas/polars/reports',
+        'reports': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports',
         'files': {
             'WOFF': '/host_pq/loan/input/WRI2OFF_MIS.txt',
             'WOFFC': '/host_pq/loan/input/woff02.txt',
             'PATCH': '/host_pq/loan/input/woff03.txt',
-            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/polars/reports/HPTXT1x.txt',
-            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/polars/reports/HPTXT2x.txt',
+            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports/HPTXT1x.txt',
+            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports/HPTXT2x.txt',
         },
     }
-"""EIIWOF06: initialize this job, then call the original MNP program sequence."""
+"""EIAWOF06: initialize this job, then call the original MNP program sequence."""
 ''',
         r'''
 import argparse
@@ -2258,12 +2278,12 @@ import logging
 from pathlib import Path
 ''',
         r'''
-import EIIMNP07
+import EIFMNP07
 ''',
         r'''
-from EIIMNP07 import Context
+from EIFMNP07 import Context
 def run(context):
-    EIIMNP07.run(context)
+    EIFMNP07.run(context)
 
 
 # Input libraries and datasets for THIS job (equivalent to its JCL DD bindings).
@@ -2278,7 +2298,7 @@ def initialize(settings=None, run_date=None, context_type=Context):
     from copy import deepcopy
     cfg = job_settings()
     if settings is not None: cfg.update(deepcopy(settings))
-    cfg['_job_name'] = 'EIIWOF06'
+    cfg['_job_name'] = 'EIAWOF06'
     cfg['seed_inputs'] = list(SEED_INPUTS)
     test_paths(cfg)
     context = context_type(cfg, run_date=run_date)
@@ -2286,13 +2306,13 @@ def initialize(settings=None, run_date=None, context_type=Context):
         path = Path(value)
         return (path if path.is_absolute() else context.base / path).resolve()
     try:
-        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/polars/woff'))
+        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pbb'))
+        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/polars_pbb/woff'))
         context.cfg['input_root'] = str(input_root)
         context.cfg['output_root'] = str(output_root)
         libraries = context.cfg.setdefault('libraries', {})
         libraries['NPL'] = str(output_root)  # Working x datasets
-        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/polars/reports')
+        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports')
         context.cfg.setdefault('output_format', 'parquet')
         context.cfg.setdefault('output_suffix', 'x')
         context.reporting_date()  # 27 December run; 26 December data.
@@ -2310,7 +2330,7 @@ def initialize(settings=None, run_date=None, context_type=Context):
         context.close()
         raise
 def main():
-    parser = argparse.ArgumentParser(description='EIIWOF06: initialize inputs and run')
+    parser = argparse.ArgumentParser(description='EIAWOF06: initialize inputs and run')
     parser.add_argument('--run-date', help='Scheduled date YYYY-12-27; defaults to configured run_date')
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
@@ -2325,12 +2345,12 @@ if __name__ == '__main__':
     main()
 ''',
     )),
-    'EIIWOF07': "".join((
+    'EIAWOF07': "".join((
         _RUN_MODE,
         _NOTE_CACHE,
         r'''
-# Settings for EIIWOF07; edit these paths in this file.
-INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pibb'
+# Settings for EIAWOF07; edit these paths in this file.
+INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pbb'
 ''',
         _SHARED_SETUP_1,
         r'''
@@ -2345,25 +2365,25 @@ SEED_INPUTS = ['NPLOBAL', 'IIS11', 'SP211']
         r'''
 def job_settings():
     return {
-        '_job_name': 'EIIWOF07', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
+        '_job_name': 'EIAWOF07', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
         'lnnote_root': LNNOTE_ROOT,
         'previous_loan_file': PREVIOUS_LOAN_FILE,
         'output_format': 'parquet', 'output_suffix': 'x', 'batch_rows': 65536,
         'encoding': 'utf-8', 'output_encoding': 'utf-8', 'sas_encoding': 'infer',
         'run_date': '2026-12-27', 'sas_export': False, 'seed_inputs': list(SEED_INPUTS),
         'libraries': {
-            'NPLA': SASDATA_PATHS['SAP.PIBB.NPL.HP.SASDATA'],
+            'NPLA': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
             'PBB': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
             'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
             'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
         },
-        'reports': '/stgsrcsys/host/holding/pythonpas/polars/reports',
+        'reports': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports',
         'files': {
             'WOFF': '/host_pq/loan/input/WRI2OFF_MIS.txt',
             'WOFFC': '/host_pq/loan/input/woff02.txt',
             'PATCH': '/host_pq/loan/input/woff03.txt',
-            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/polars/reports/HPTXT1x.txt',
-            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/polars/reports/HPTXT2x.txt',
+            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports/HPTXT1x.txt',
+            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports/HPTXT2x.txt',
         },
     }
 
@@ -2472,7 +2492,7 @@ class Context:
     def assert_output_path(self, path):
         if ROW_LIMIT and TEST_ROOT.resolve() not in Path(path).resolve().parents:
             raise ValueError(f'Test output outside {TEST_ROOT}: {path}')
-        report_root = Path(self.cfg.get('reports', '/stgsrcsys/host/holding/pythonpas/polars/reports')).resolve()
+        report_root = Path(self.cfg.get('reports', '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports')).resolve()
         report_target = Path(path).resolve()
         if report_root in report_target.parents:
             return
@@ -2662,7 +2682,7 @@ class Context:
         _SHARED_HP_11,
         _SHARED_REPORT_DATE_12,
         r'''
-"""EIIWOF07: independently runnable job with its own processing logic."""
+"""EIAWOF07: independently runnable job with its own processing logic."""
 ''',
         r'''
 from pathlib import Path
@@ -2803,9 +2823,9 @@ def run(c):
                 raise ValueError('Semicolon output contains an ambiguous delimiter in data')
             f.write(';'.join(values)+';\n')
     printcols = 'BRANCH NAME ACCTNO NOTENO BORSTAT IIS OI TOTIIS SP TOTAL CURBAL PREVBAL PAYMENT FEEAMT3 FEEAMT4 MATDATE LOANTYPE INTAMT POSTNTRN MARKETVL INTEARN4 DAYS BALANCE'.split()
-    c.report('EIIWOF07',rows,printcols)
+    c.report('EIAWOF07',rows,printcols)
     sums = {k:sas_sum(*(r.get(k) for r in rows)) for k in 'IIS OI TOTIIS SP TOTAL CURBAL PREVBAL PAYMENT FEEAMT3 FEEAMT4'.split()}
-    c.report('EIIWOF07_totals',[{'AS_AT':dt.strftime('%d/%m/%y'),**sums}])
+    c.report('EIAWOF07_totals',[{'AS_AT':dt.strftime('%d/%m/%y'),**sums}])
 
 
 
@@ -2821,7 +2841,7 @@ def initialize(settings=None, run_date=None, context_type=Context):
     from copy import deepcopy
     cfg = job_settings()
     if settings is not None: cfg.update(deepcopy(settings))
-    cfg['_job_name'] = 'EIIWOF07'
+    cfg['_job_name'] = 'EIAWOF07'
     cfg['seed_inputs'] = list(SEED_INPUTS)
     test_paths(cfg)
     context = context_type(cfg, run_date=run_date)
@@ -2829,15 +2849,15 @@ def initialize(settings=None, run_date=None, context_type=Context):
         path = Path(value)
         return (path if path.is_absolute() else context.base / path).resolve()
     try:
-        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/polars/woff'))
+        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pbb'))
+        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/polars_pbb/woff'))
         context.cfg['input_root'] = str(input_root)
         context.cfg['output_root'] = str(output_root)
         libraries = context.cfg.setdefault('libraries', {})
         libraries['NPL'] = str(output_root)  # Working x datasets
         libraries['LOAN'] = str(local_path(context.cfg['lnnote_root']))
         libraries['SASLN'] = str(local_path(libraries.get('SASLN', str(input_root))))
-        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/polars/reports')
+        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports')
         context.cfg.setdefault('output_format', 'parquet')
         context.cfg.setdefault('output_suffix', 'x')
         context.reporting_date()  # 27 December run; 26 December data.
@@ -2855,7 +2875,7 @@ def initialize(settings=None, run_date=None, context_type=Context):
         context.close()
         raise
 def main():
-    parser = argparse.ArgumentParser(description='EIIWOF07: initialize inputs and run')
+    parser = argparse.ArgumentParser(description='EIAWOF07: initialize inputs and run')
     parser.add_argument('--run-date', help='Scheduled date YYYY-12-27; defaults to configured run_date')
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
@@ -2870,11 +2890,11 @@ if __name__ == '__main__':
     main()
 ''',
     )),
-    'EIIWOF08': "".join((
+    'EIAWOF08': "".join((
         _RUN_MODE,
         r'''
-# Settings for EIIWOF08; edit these paths in this file.
-INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pibb'
+# Settings for EIAWOF08; edit these paths in this file.
+INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pbb'
 ''',
         _SHARED_SETUP_1,
         r'''
@@ -2883,23 +2903,23 @@ SEED_INPUTS = ['NPLOBAL', 'IIS11', 'SP211']
         r'''
 def job_settings():
     return {
-        '_job_name': 'EIIWOF08', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
+        '_job_name': 'EIAWOF08', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
         'output_format': 'parquet', 'output_suffix': 'x', 'batch_rows': 65536,
         'encoding': 'utf-8', 'output_encoding': 'utf-8', 'sas_encoding': 'infer',
         'run_date': '2026-12-27', 'sas_export': False, 'seed_inputs': list(SEED_INPUTS),
         'libraries': {
-            'NPLA': SASDATA_PATHS['SAP.PIBB.NPL.HP.SASDATA'],
+            'NPLA': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
             'PBB': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
             'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
             'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
         },
-        'reports': '/stgsrcsys/host/holding/pythonpas/polars/reports',
+        'reports': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports',
         'files': {
             'WOFF': '/host_pq/loan/input/WRI2OFF_MIS.txt',
             'WOFFC': '/host_pq/loan/input/woff02.txt',
             'PATCH': '/host_pq/loan/input/woff03.txt',
-            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/polars/reports/HPTXT1x.txt',
-            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/polars/reports/HPTXT2x.txt',
+            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports/HPTXT1x.txt',
+            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports/HPTXT2x.txt',
         },
     }
 
@@ -2969,7 +2989,7 @@ import polars as pl
         _SHARED_HP_11,
         _SHARED_REPORT_DATE_12,
         r'''
-"""EIIWOF08: independently runnable job with its own processing logic."""
+"""EIAWOF08: independently runnable job with its own processing logic."""
 ''',
         r'''
 from pathlib import Path
@@ -2994,7 +3014,7 @@ def run(c):
     rows = [r for r, flags in merge([original, exclusions]) if not flags[1]]
     columns = list(dict.fromkeys([k for r in original for k in r] + ['ACCTNO','WNAME']))
     c.write('NPL','WOFFHP', rows, columns)
-    c.report('EIIWOF08', sorted_rows(exclusions), ['WNAME','ACCTNO'])
+    c.report('EIAWOF08', sorted_rows(exclusions), ['WNAME','ACCTNO'])
 
 
 
@@ -3006,7 +3026,7 @@ def initialize(settings=None, run_date=None, context_type=Context):
     from copy import deepcopy
     cfg = job_settings()
     if settings is not None: cfg.update(deepcopy(settings))
-    cfg['_job_name'] = 'EIIWOF08'
+    cfg['_job_name'] = 'EIAWOF08'
     cfg['seed_inputs'] = list(SEED_INPUTS)
     test_paths(cfg)
     context = context_type(cfg, run_date=run_date)
@@ -3014,13 +3034,13 @@ def initialize(settings=None, run_date=None, context_type=Context):
         path = Path(value)
         return (path if path.is_absolute() else context.base / path).resolve()
     try:
-        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/polars/woff'))
+        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pbb'))
+        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/polars_pbb/woff'))
         context.cfg['input_root'] = str(input_root)
         context.cfg['output_root'] = str(output_root)
         libraries = context.cfg.setdefault('libraries', {})
         libraries['NPL'] = str(output_root)  # Working x datasets
-        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/polars/reports')
+        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports')
         context.cfg.setdefault('output_format', 'parquet')
         context.cfg.setdefault('output_suffix', 'x')
         context.reporting_date()  # 27 December run; 26 December data.
@@ -3038,7 +3058,7 @@ def initialize(settings=None, run_date=None, context_type=Context):
         context.close()
         raise
 def main():
-    parser = argparse.ArgumentParser(description='EIIWOF08: initialize inputs and run')
+    parser = argparse.ArgumentParser(description='EIAWOF08: initialize inputs and run')
     parser.add_argument('--run-date', help='Scheduled date YYYY-12-27; defaults to configured run_date')
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
@@ -3053,11 +3073,11 @@ if __name__ == '__main__':
     main()
 ''',
     )),
-    'EIIWOF09': "".join((
+    'EIAWOF09': "".join((
         _RUN_MODE,
         r'''
-# Settings for EIIWOF09; edit these paths in this file.
-INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pibb'
+# Settings for EIAWOF09; edit these paths in this file.
+INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pbb'
 ''',
         _SHARED_SETUP_1,
         r'''
@@ -3066,23 +3086,23 @@ SEED_INPUTS = ['NPLOBAL', 'IIS11', 'SP211']
         r'''
 def job_settings():
     return {
-        '_job_name': 'EIIWOF09', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
+        '_job_name': 'EIAWOF09', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
         'output_format': 'parquet', 'output_suffix': 'x', 'batch_rows': 65536,
         'encoding': 'utf-8', 'output_encoding': 'utf-8', 'sas_encoding': 'infer',
         'run_date': '2026-12-27', 'sas_export': False, 'seed_inputs': list(SEED_INPUTS),
         'libraries': {
-            'NPLA': SASDATA_PATHS['SAP.PIBB.NPL.HP.SASDATA'],
+            'NPLA': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
             'PBB': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
             'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
             'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
         },
-        'reports': '/stgsrcsys/host/holding/pythonpas/polars/reports',
+        'reports': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports',
         'files': {
             'WOFF': '/host_pq/loan/input/WRI2OFF_MIS.txt',
             'WOFFC': '/host_pq/loan/input/woff02.txt',
             'PATCH': '/host_pq/loan/input/woff03.txt',
-            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/polars/reports/HPTXT1x.txt',
-            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/polars/reports/HPTXT2x.txt',
+            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports/HPTXT1x.txt',
+            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports/HPTXT2x.txt',
         },
     }
 
@@ -3152,7 +3172,7 @@ import polars as pl
         _SHARED_HP_11,
         _SHARED_REPORT_DATE_12,
         r'''
-"""EIIWOF09: independently runnable job with its own processing logic."""
+"""EIAWOF09: independently runnable job with its own processing logic."""
 ''',
         r'''
 from pathlib import Path
@@ -3193,7 +3213,7 @@ def run(c):
                 rows.append(out)
         cols = ['ACCTNO','NOTENO',*mapping,'WDATE']
         c.write('NPL',target,rows,cols)
-        c.report('EIIWOF09_' + target, rows, cols)
+        c.report('EIAWOF09_' + target, rows, cols)
 
 
 
@@ -3209,7 +3229,7 @@ def initialize(settings=None, run_date=None, context_type=Context):
     from copy import deepcopy
     cfg = job_settings()
     if settings is not None: cfg.update(deepcopy(settings))
-    cfg['_job_name'] = 'EIIWOF09'
+    cfg['_job_name'] = 'EIAWOF09'
     cfg['seed_inputs'] = list(SEED_INPUTS)
     test_paths(cfg)
     context = context_type(cfg, run_date=run_date)
@@ -3217,14 +3237,14 @@ def initialize(settings=None, run_date=None, context_type=Context):
         path = Path(value)
         return (path if path.is_absolute() else context.base / path).resolve()
     try:
-        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/polars/woff'))
+        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pbb'))
+        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/polars_pbb/woff'))
         context.cfg['input_root'] = str(input_root)
         context.cfg['output_root'] = str(output_root)
         libraries = context.cfg.setdefault('libraries', {})
         libraries['NPLA'] = str(local_path(libraries.get('NPLA', str(input_root))))
         libraries['NPL'] = str(output_root)  # Working x datasets
-        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/polars/reports')
+        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports')
         context.cfg.setdefault('output_format', 'parquet')
         context.cfg.setdefault('output_suffix', 'x')
         context.reporting_date()  # 27 December run; 26 December data.
@@ -3242,7 +3262,7 @@ def initialize(settings=None, run_date=None, context_type=Context):
         context.close()
         raise
 def main():
-    parser = argparse.ArgumentParser(description='EIIWOF09: initialize inputs and run')
+    parser = argparse.ArgumentParser(description='EIAWOF09: initialize inputs and run')
     parser.add_argument('--run-date', help='Scheduled date YYYY-12-27; defaults to configured run_date')
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
@@ -3257,11 +3277,11 @@ if __name__ == '__main__':
     main()
 ''',
     )),
-    'EIIWOF10': "".join((
+    'EIAWOF10': "".join((
         _RUN_MODE,
         r'''
-# Settings for EIIWOF10; edit these paths in this file.
-INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pibb'
+# Settings for EIAWOF10; edit these paths in this file.
+INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pbb'
 ''',
         _SHARED_SETUP_1,
         r'''
@@ -3270,23 +3290,23 @@ SEED_INPUTS = ['NPLOBAL', 'IIS11', 'SP211']
         r'''
 def job_settings():
     return {
-        '_job_name': 'EIIWOF10', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
+        '_job_name': 'EIAWOF10', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
         'output_format': 'parquet', 'output_suffix': 'x', 'batch_rows': 65536,
         'encoding': 'utf-8', 'output_encoding': 'utf-8', 'sas_encoding': 'infer',
         'run_date': '2026-12-27', 'sas_export': False, 'seed_inputs': list(SEED_INPUTS),
         'libraries': {
-            'NPLA': SASDATA_PATHS['SAP.PIBB.NPL.HP.SASDATA'],
+            'NPLA': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
             'PBB': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
             'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
             'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
         },
-        'reports': '/stgsrcsys/host/holding/pythonpas/polars/reports',
+        'reports': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports',
         'files': {
             'WOFF': '/host_pq/loan/input/WRI2OFF_MIS.txt',
             'WOFFC': '/host_pq/loan/input/woff02.txt',
             'PATCH': '/host_pq/loan/input/woff03.txt',
-            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/polars/reports/HPTXT1x.txt',
-            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/polars/reports/HPTXT2x.txt',
+            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports/HPTXT1x.txt',
+            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports/HPTXT2x.txt',
         },
     }
 
@@ -3356,7 +3376,7 @@ import polars as pl
         _SHARED_HP_11,
         _SHARED_REPORT_DATE_12,
         r'''
-"""EIIWOF10: independently runnable job with its own processing logic."""
+"""EIAWOF10: independently runnable job with its own processing logic."""
 ''',
         r'''
 from pathlib import Path
@@ -3396,7 +3416,7 @@ def initialize(settings=None, run_date=None, context_type=Context):
     from copy import deepcopy
     cfg = job_settings()
     if settings is not None: cfg.update(deepcopy(settings))
-    cfg['_job_name'] = 'EIIWOF10'
+    cfg['_job_name'] = 'EIAWOF10'
     cfg['seed_inputs'] = list(SEED_INPUTS)
     test_paths(cfg)
     context = context_type(cfg, run_date=run_date)
@@ -3404,14 +3424,14 @@ def initialize(settings=None, run_date=None, context_type=Context):
         path = Path(value)
         return (path if path.is_absolute() else context.base / path).resolve()
     try:
-        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/polars/woff'))
+        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pbb'))
+        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/polars_pbb/woff'))
         context.cfg['input_root'] = str(input_root)
         context.cfg['output_root'] = str(output_root)
         libraries = context.cfg.setdefault('libraries', {})
         libraries['NPLA'] = str(local_path(libraries.get('NPLA', str(input_root))))
         libraries['NPL'] = str(output_root)  # Working x datasets
-        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/polars/reports')
+        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports')
         context.cfg.setdefault('output_format', 'parquet')
         context.cfg.setdefault('output_suffix', 'x')
         context.reporting_date()  # 27 December run; 26 December data.
@@ -3429,7 +3449,7 @@ def initialize(settings=None, run_date=None, context_type=Context):
         context.close()
         raise
 def main():
-    parser = argparse.ArgumentParser(description='EIIWOF10: initialize inputs and run')
+    parser = argparse.ArgumentParser(description='EIAWOF10: initialize inputs and run')
     parser.add_argument('--run-date', help='Scheduled date YYYY-12-27; defaults to configured run_date')
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
@@ -3444,11 +3464,11 @@ if __name__ == '__main__':
     main()
 ''',
     )),
-    'EIIWOF11': "".join((
+    'EIAWOF11': "".join((
         _RUN_MODE,
         r'''
-# Settings for EIIWOF11; edit these paths in this file.
-INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pibb'
+# Settings for EIAWOF11; edit these paths in this file.
+INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pbb'
 ''',
         _SHARED_SETUP_1,
         r'''
@@ -3457,23 +3477,23 @@ SEED_INPUTS = ['NPLOBAL', 'IIS11', 'SP211']
         r'''
 def job_settings():
     return {
-        '_job_name': 'EIIWOF11', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
+        '_job_name': 'EIAWOF11', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
         'output_format': 'parquet', 'output_suffix': 'x', 'batch_rows': 65536,
         'encoding': 'utf-8', 'output_encoding': 'utf-8', 'sas_encoding': 'infer',
         'run_date': '2026-12-27', 'sas_export': False, 'seed_inputs': list(SEED_INPUTS),
         'libraries': {
-            'NPLA': SASDATA_PATHS['SAP.PIBB.NPL.HP.SASDATA'],
+            'NPLA': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
             'PBB': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
             'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
             'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
         },
-        'reports': '/stgsrcsys/host/holding/pythonpas/polars/reports',
+        'reports': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports',
         'files': {
             'WOFF': '/host_pq/loan/input/WRI2OFF_MIS.txt',
             'WOFFC': '/host_pq/loan/input/woff02.txt',
             'PATCH': '/host_pq/loan/input/woff03.txt',
-            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/polars/reports/HPTXT1x.txt',
-            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/polars/reports/HPTXT2x.txt',
+            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports/HPTXT1x.txt',
+            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports/HPTXT2x.txt',
         },
     }
 
@@ -3543,7 +3563,7 @@ import polars as pl
         _SHARED_HP_11,
         _SHARED_REPORT_DATE_12,
         r'''
-"""EIIWOF11: independently runnable job with its own processing logic."""
+"""EIAWOF11: independently runnable job with its own processing logic."""
 ''',
         r'''
 from pathlib import Path
@@ -3562,25 +3582,29 @@ import shutil
 ''',
         r'''
 def run(c):
-    fields = ['ACCTNO', 'WSPPL', 'WRECOVER', 'WSPPW']
-    patch = [r for r in c.fixed('PATCH', [('ACCTNO',91,10,'num'), ('WSPPL',121,13,'money'), ('WRECOVER',151,13,'money'), ('WSPPW',181,13,'money')]) if (num(r['ACCTNO']) or 0)>0]
-    old = c.read('NPL','WSP2')
-    rows = [r for r,flags in merge([old,patch]) if flags[0]]
-    columns = list(dict.fromkeys([k for r in old for k in r] + fields))
-    c.write('NPL','WSP2',rows,columns)
-    c.report('EIIWOF11',sorted_rows(patch),fields)
-
+    sp_fields = 'ACCTNO WSPPL WRECOVER WSPPW'.split()
+    iis_fields = 'ACCTNO SUSPEND RECOVER RECC IISPW WOISUSP WOIRECV WOIRECC WOIW'.split()
+    # Parse both original fixed-width layouts before updating either dataset.
+    sp_patch = [r for r in c.fixed('PATCH', [('ACCTNO',6,10,'num'), ('WSPPL',292,13,'money'), ('WRECOVER',317,13,'money'), ('WSPPW',342,13,'money')], firstobs=12) if (num(r['ACCTNO']) or 0) > 0]
+    iis_patch = [r for r in c.fixed('PATCH', [('ACCTNO',6,10,'num'), ('SUSPEND',92,13,'money'), ('RECOVER',117,13,'money'), ('RECC',142,13,'money'), ('IISPW',167,13,'money'), ('WOISUSP',192,13,'money'), ('WOIRECV',217,13,'money'), ('WOIRECC',242,13,'money'), ('WOIW',267,13,'money')], firstobs=12) if (num(r['ACCTNO']) or 0) > 0]
+    originals = {name: c.read('NPL', name) for name in ('WSP2', 'WIIS')}
+    for name, patch, fields in [('WSP2', sp_patch, sp_fields), ('WIIS', iis_patch, iis_fields)]:
+        old = originals[name]
+        rows = [r for r, flags in merge([old, patch]) if flags[0]]
+        columns = list(dict.fromkeys(c.schema('NPL', name) + fields))
+        c.write('NPL', name, rows, columns)
+        c.report('EIAWOF11_' + name, sorted_rows(patch), fields)
 
 
 # Input libraries and datasets for THIS job (equivalent to its JCL DD bindings).
-INPUT_DATASETS = [('NPL', 'WSP2')]
+INPUT_DATASETS = [('NPL', 'WSP2'), ('NPL', 'WIIS')]
 INPUT_FILES = ['PATCH']
 def initialize(settings=None, run_date=None, context_type=Context):
     """This job owns its paths, reporting date and input preflight."""
     from copy import deepcopy
     cfg = job_settings()
     if settings is not None: cfg.update(deepcopy(settings))
-    cfg['_job_name'] = 'EIIWOF11'
+    cfg['_job_name'] = 'EIAWOF11'
     cfg['seed_inputs'] = list(SEED_INPUTS)
     test_paths(cfg)
     context = context_type(cfg, run_date=run_date)
@@ -3588,13 +3612,13 @@ def initialize(settings=None, run_date=None, context_type=Context):
         path = Path(value)
         return (path if path.is_absolute() else context.base / path).resolve()
     try:
-        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/polars/woff'))
+        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pbb'))
+        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/polars_pbb/woff'))
         context.cfg['input_root'] = str(input_root)
         context.cfg['output_root'] = str(output_root)
         libraries = context.cfg.setdefault('libraries', {})
         libraries['NPL'] = str(output_root)  # Working x datasets
-        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/polars/reports')
+        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports')
         context.cfg.setdefault('output_format', 'parquet')
         context.cfg.setdefault('output_suffix', 'x')
         context.reporting_date()  # 27 December run; 26 December data.
@@ -3612,7 +3636,7 @@ def initialize(settings=None, run_date=None, context_type=Context):
         context.close()
         raise
 def main():
-    parser = argparse.ArgumentParser(description='EIIWOF11: initialize inputs and run')
+    parser = argparse.ArgumentParser(description='EIAWOF11: initialize inputs and run')
     parser.add_argument('--run-date', help='Scheduled date YYYY-12-27; defaults to configured run_date')
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
@@ -3627,11 +3651,11 @@ if __name__ == '__main__':
     main()
 ''',
     )),
-    'EIIWOF12': "".join((
+    'EIAWOF12': "".join((
         _RUN_MODE,
         r'''
-# Settings for EIIWOF12; edit these paths in this file.
-INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pibb'
+# Settings for EIAWOF12; edit these paths in this file.
+INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pbb'
 ''',
         _SHARED_SETUP_1,
         r'''
@@ -3643,27 +3667,27 @@ SEED_INPUTS = ['NPLOBAL', 'IIS11', 'SP211']
         r'''
 def job_settings():
     return {
-        '_job_name': 'EIIWOF12', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
+        '_job_name': 'EIAWOF12', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
         'lnnote_root': LNNOTE_ROOT,
         'output_format': 'parquet', 'output_suffix': 'x', 'batch_rows': 65536,
         'encoding': 'utf-8', 'output_encoding': 'utf-8', 'sas_encoding': 'infer',
         'run_date': '2026-12-27', 'sas_export': False, 'seed_inputs': list(SEED_INPUTS),
         'libraries': {
-            'NPLA': SASDATA_PATHS['SAP.PIBB.NPL.HP.SASDATA'],
+            'NPLA': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
             'PBB': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
             'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
             'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
         },
-        'reports': '/stgsrcsys/host/holding/pythonpas/polars/reports',
+        'reports': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports',
         'files': {
             'WOFF': '/host_pq/loan/input/WRI2OFF_MIS.txt',
             'WOFFC': '/host_pq/loan/input/woff02.txt',
             'PATCH': '/host_pq/loan/input/woff03.txt',
-            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/polars/reports/HPTXT1x.txt',
-            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/polars/reports/HPTXT2x.txt',
+            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports/HPTXT1x.txt',
+            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports/HPTXT2x.txt',
         },
     }
-"""EIIWOF12: initialize this job, then call the original MNP program sequence."""
+"""EIAWOF12: initialize this job, then call the original MNP program sequence."""
 ''',
         r'''
 import argparse
@@ -3684,7 +3708,7 @@ def initialize(settings=None, run_date=None, context_type=Context):
     from copy import deepcopy
     cfg = job_settings()
     if settings is not None: cfg.update(deepcopy(settings))
-    cfg['_job_name'] = 'EIIWOF12'
+    cfg['_job_name'] = 'EIAWOF12'
     cfg['seed_inputs'] = list(SEED_INPUTS)
     test_paths(cfg)
     context = context_type(cfg, run_date=run_date)
@@ -3692,14 +3716,14 @@ def initialize(settings=None, run_date=None, context_type=Context):
         path = Path(value)
         return (path if path.is_absolute() else context.base / path).resolve()
     try:
-        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/polars/woff'))
+        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pbb'))
+        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/polars_pbb/woff'))
         context.cfg['input_root'] = str(input_root)
         context.cfg['output_root'] = str(output_root)
         libraries = context.cfg.setdefault('libraries', {})
         libraries['LOAN'] = str(local_path(context.cfg['lnnote_root']))
         libraries['NPL6'] = str(output_root)  # Working x datasets
-        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/polars/reports')
+        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports')
         context.cfg.setdefault('output_format', 'parquet')
         context.cfg.setdefault('output_suffix', 'x')
         context.reporting_date()  # 27 December run; 26 December data.
@@ -3717,7 +3741,7 @@ def initialize(settings=None, run_date=None, context_type=Context):
         context.close()
         raise
 def main():
-    parser = argparse.ArgumentParser(description='EIIWOF12: initialize inputs and run')
+    parser = argparse.ArgumentParser(description='EIAWOF12: initialize inputs and run')
     parser.add_argument('--run-date', help='Scheduled date YYYY-12-27; defaults to configured run_date')
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
@@ -3732,11 +3756,11 @@ if __name__ == '__main__':
     main()
 ''',
     )),
-    'EIIWOF13': "".join((
+    'EIAWOF13': "".join((
         _RUN_MODE,
         r'''
-# Settings for EIIWOF13; edit these paths in this file.
-INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pibb'
+# Settings for EIAWOF13; edit these paths in this file.
+INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pbb'
 ''',
         _SHARED_SETUP_1,
         r'''
@@ -3745,26 +3769,26 @@ SEED_INPUTS = ['NPLOBAL', 'IIS11', 'SP211']
         r'''
 def job_settings():
     return {
-        '_job_name': 'EIIWOF13', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
+        '_job_name': 'EIAWOF13', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
         'output_format': 'parquet', 'output_suffix': 'x', 'batch_rows': 65536,
         'encoding': 'utf-8', 'output_encoding': 'utf-8', 'sas_encoding': 'infer',
         'run_date': '2026-12-27', 'sas_export': False, 'seed_inputs': list(SEED_INPUTS),
         'libraries': {
-            'NPLA': SASDATA_PATHS['SAP.PIBB.NPL.HP.SASDATA'],
+            'NPLA': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
             'PBB': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
             'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
             'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
         },
-        'reports': '/stgsrcsys/host/holding/pythonpas/polars/reports',
+        'reports': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports',
         'files': {
             'WOFF': '/host_pq/loan/input/WRI2OFF_MIS.txt',
             'WOFFC': '/host_pq/loan/input/woff02.txt',
             'PATCH': '/host_pq/loan/input/woff03.txt',
-            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/polars/reports/HPTXT1x.txt',
-            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/polars/reports/HPTXT2x.txt',
+            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports/HPTXT1x.txt',
+            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports/HPTXT2x.txt',
         },
     }
-"""EIIWOF13: initialize this job, then call the original MNP program sequence."""
+"""EIAWOF13: initialize this job, then call the original MNP program sequence."""
 ''',
         r'''
 import argparse
@@ -3776,22 +3800,22 @@ import logging
 from pathlib import Path
 ''',
         r'''
-import EIIMNP03
+import EIFMNP03
 ''',
         r'''
-import EIIMNP06
+import EIFMNP06
 ''',
         r'''
-import EIIMNP07
+import EIFMNP07
 ''',
         r'''
-from EIIMNP03 import Context
+from EIFMNP03 import Context
 ''',
         r'''
 def run(context):
-    EIIMNP03.run(context)
-    EIIMNP06.run(context)
-    EIIMNP07.run(context)
+    EIFMNP03.run(context)
+    EIFMNP06.run(context)
+    EIFMNP07.run(context)
 
 
 # Input libraries and datasets for THIS job (equivalent to its JCL DD bindings).
@@ -3806,7 +3830,7 @@ def initialize(settings=None, run_date=None, context_type=Context):
     from copy import deepcopy
     cfg = job_settings()
     if settings is not None: cfg.update(deepcopy(settings))
-    cfg['_job_name'] = 'EIIWOF13'
+    cfg['_job_name'] = 'EIAWOF13'
     cfg['seed_inputs'] = list(SEED_INPUTS)
     test_paths(cfg)
     context = context_type(cfg, run_date=run_date)
@@ -3814,13 +3838,13 @@ def initialize(settings=None, run_date=None, context_type=Context):
         path = Path(value)
         return (path if path.is_absolute() else context.base / path).resolve()
     try:
-        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/polars/woff'))
+        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pbb'))
+        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/polars_pbb/woff'))
         context.cfg['input_root'] = str(input_root)
         context.cfg['output_root'] = str(output_root)
         libraries = context.cfg.setdefault('libraries', {})
         libraries['NPL'] = str(output_root)  # Working x datasets
-        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/polars/reports')
+        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports')
         context.cfg.setdefault('output_format', 'parquet')
         context.cfg.setdefault('output_suffix', 'x')
         context.reporting_date()  # 27 December run; 26 December data.
@@ -3838,7 +3862,7 @@ def initialize(settings=None, run_date=None, context_type=Context):
         context.close()
         raise
 def main():
-    parser = argparse.ArgumentParser(description='EIIWOF13: initialize inputs and run')
+    parser = argparse.ArgumentParser(description='EIAWOF13: initialize inputs and run')
     parser.add_argument('--run-date', help='Scheduled date YYYY-12-27; defaults to configured run_date')
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
@@ -3853,11 +3877,11 @@ if __name__ == '__main__':
     main()
 ''',
     )),
-    'EIIWOF14': "".join((
+    'EIAWOF14': "".join((
         _RUN_MODE,
         r'''
-# Settings for EIIWOF14; edit these paths in this file.
-INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pibb'
+# Settings for EIAWOF14; edit these paths in this file.
+INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pbb'
 ''',
         _SHARED_SETUP_1,
         r'''
@@ -3866,23 +3890,23 @@ SEED_INPUTS = ['NPLOBAL', 'IIS11', 'SP211']
         r'''
 def job_settings():
     return {
-        '_job_name': 'EIIWOF14', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
+        '_job_name': 'EIAWOF14', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
         'output_format': 'parquet', 'output_suffix': 'x', 'batch_rows': 65536,
         'encoding': 'utf-8', 'output_encoding': 'utf-8', 'sas_encoding': 'infer',
         'run_date': '2026-12-27', 'sas_export': False, 'seed_inputs': list(SEED_INPUTS),
         'libraries': {
-            'NPLA': SASDATA_PATHS['SAP.PIBB.NPL.HP.SASDATA'],
+            'NPLA': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
             'PBB': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
             'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
             'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
         },
-        'reports': '/stgsrcsys/host/holding/pythonpas/polars/reports',
+        'reports': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports',
         'files': {
             'WOFF': '/host_pq/loan/input/WRI2OFF_MIS.txt',
             'WOFFC': '/host_pq/loan/input/woff02.txt',
             'PATCH': '/host_pq/loan/input/woff03.txt',
-            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/polars/reports/HPTXT1x.txt',
-            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/polars/reports/HPTXT2x.txt',
+            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports/HPTXT1x.txt',
+            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports/HPTXT2x.txt',
         },
     }
 
@@ -3997,7 +4021,7 @@ class Context:
     def assert_output_path(self, path):
         if ROW_LIMIT and TEST_ROOT.resolve() not in Path(path).resolve().parents:
             raise ValueError(f'Test output outside {TEST_ROOT}: {path}')
-        report_root = Path(self.cfg.get('reports', '/stgsrcsys/host/holding/pythonpas/polars/reports')).resolve()
+        report_root = Path(self.cfg.get('reports', '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports')).resolve()
         report_target = Path(path).resolve()
         if report_root in report_target.parents:
             return
@@ -4216,7 +4240,7 @@ class Context:
         _SHARED_HP_11,
         _SHARED_REPORT_DATE_12,
         r'''
-"""EIIWOF14: independently runnable job with its own processing logic."""
+"""EIAWOF14: independently runnable job with its own processing logic."""
 ''',
         r'''
 from pathlib import Path
@@ -4238,7 +4262,7 @@ def run(c):
     fields = [('ACCTNO',142,10,'num'),('NOTENO',152,5,'num'),('IISWOFF',162,16,'money'),('SPWOFF',178,16,'money'),('DDWOFF',210,2,'num'),('MMWOFF',213,2,'num'),('YYWOFF',216,4,'num'),('CAPBAL',220,16,'money'),('COSTCTR',236,4,'num')]
     new = []
     for r in c.fixed('WOFF',fields):
-        if hp(r):
+        if not hp(r):
             r['WOFFDT'] = f"{int(r['MMWOFF']):02d}/{int(r['YYWOFF']):04d}"
             r['SPWOFF'] = r['CAPBAL']
             new.append(keep(r,'ACCTNO NOTENO IISWOFF SPWOFF CAPBAL WOFFDT'))
@@ -4252,7 +4276,7 @@ def run(c):
         table = BridgeRows(c.input_table('NPL',name), schema, c.cfg.get('batch_rows',65536))
         c.write('NPLA',name,table,schema)
     c.write('NPLA','WOFFTOT',rows,columns)
-    c.report('EIIWOF14',new,'ACCTNO NOTENO IISWOFF SPWOFF CAPBAL WOFFDT'.split())
+    c.report('EIAWOF14',new,'ACCTNO NOTENO IISWOFF SPWOFF CAPBAL WOFFDT'.split())
 
 
 
@@ -4264,7 +4288,7 @@ def initialize(settings=None, run_date=None, context_type=Context):
     from copy import deepcopy
     cfg = job_settings()
     if settings is not None: cfg.update(deepcopy(settings))
-    cfg['_job_name'] = 'EIIWOF14'
+    cfg['_job_name'] = 'EIAWOF14'
     cfg['seed_inputs'] = list(SEED_INPUTS)
     test_paths(cfg)
     context = context_type(cfg, run_date=run_date)
@@ -4272,14 +4296,14 @@ def initialize(settings=None, run_date=None, context_type=Context):
         path = Path(value)
         return (path if path.is_absolute() else context.base / path).resolve()
     try:
-        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/polars/woff'))
+        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pbb'))
+        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/polars_pbb/woff'))
         context.cfg['input_root'] = str(input_root)
         context.cfg['output_root'] = str(output_root)
         libraries = context.cfg.setdefault('libraries', {})
         libraries['NPL'] = str(output_root)  # Working x datasets
         libraries['NPLA'] = str(local_path(libraries.get('NPLA', str(input_root))))
-        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/polars/reports')
+        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports')
         context.cfg.setdefault('output_format', 'parquet')
         context.cfg.setdefault('output_suffix', 'x')
         context.reporting_date()  # 27 December run; 26 December data.
@@ -4297,7 +4321,7 @@ def initialize(settings=None, run_date=None, context_type=Context):
         context.close()
         raise
 def main():
-    parser = argparse.ArgumentParser(description='EIIWOF14: initialize inputs and run')
+    parser = argparse.ArgumentParser(description='EIAWOF14: initialize inputs and run')
     parser.add_argument('--run-date', help='Scheduled date YYYY-12-27; defaults to configured run_date')
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
@@ -4386,7 +4410,7 @@ class Context:
         from copy import deepcopy
         self.base = Path(__file__).resolve().parent
         if settings is None:
-            raise ValueError('Run through EIIWOF03/12 or EIAWOF03/12; caller settings are required')
+            raise ValueError('Run through EIAWOF03/12; caller settings are required')
         self.cfg = deepcopy(settings)
         self._written_outputs = set()
         self._exported_members = set()
@@ -4954,13 +4978,13 @@ def run(c):
             timed_call('export '+member,c.write,library,member,parts,OUTPUT_COLUMNS)
             print(f'Done writing {member}',flush=True)
 if __name__ == '__main__':
-    raise SystemExit('Run EIIWOF03/12 or EIAWOF03/12; EIFMNP02 receives settings from its caller.')
+    raise SystemExit('Run EIAWOF03/12; EIFMNP02 receives settings from its caller.')
 ''',
     )),
-    'EIIMNP03': "".join((
+    'EIFMNP03': "".join((
         _RUN_MODE,
         r'''
-"""EIIMNP03 - IIS processing; paths and dates come from the calling WOF job."""
+"""EIFMNP03 - IIS processing; paths and dates come from the calling WOF job."""
 
 # Support functions are embedded; no INC folder or extra Python job is required.
 ''',
@@ -5030,7 +5054,7 @@ class Context:
         from copy import deepcopy
         self.base = Path(__file__).resolve().parent
         if settings is None:
-            raise ValueError('Run through EIIWOF04 or EIIWOF13; caller settings are required')
+            raise ValueError('Run through EIAWOF04 or EIAWOF13; caller settings are required')
         self.cfg = deepcopy(settings)
         self._written_outputs = set()
         self._exported_members = set()
@@ -5286,7 +5310,7 @@ def apply_nplntb(row,c):return NPLNTB.apply(row)
         _SHARED_PARAMETERS_22,
         _SHARED_MNP_INPUT,
         r'''
-"""EIIMNP03: individual conversion of the supplied SAS program."""
+"""EIFMNP03: individual conversion of the supplied SAS program."""
 def stage_1_loanwoff(r, c):
     out = []
     if r['LOANTYPE'] in ( N('380') , N('381') ):
@@ -5305,6 +5329,7 @@ def stage_1_loanwoff(r, c):
         r['EARNTERM'] = r['NOTETERM']
     out.append(('', r.copy()))
     return out
+
 def stage_2_loan1(r, c):
     out = []
     if not (r['EXIST'] == S('Y')): return []
@@ -5337,9 +5362,9 @@ def stage_2_loan1(r, c):
             else:
                 r['REMMTH1'] = r['REMMTH1'] - N('1')
             if r['REMMTH1'] >= r['REMMTH2']:
-                monthly_sum(r,'REMMTH1','IIS')
+                monthly_sum(r, 'REMMTH1', 'IIS')
             r['OI'] = ssum ( r['FEETOT2'] , ( - N('1') ) * r['FEEAMTA'] , r['FEEAMT5'] )
-            monthly_sum(r,'REMMTHS','SUSPEND')
+            monthly_sum(r, 'REMMTHS', 'SUSPEND')
             if r['LOANTYPE'] not in ( N('128') , N('130') ):
                 r['OISUSP'] = ssum ( r['FEEAMT'] , ( - N('1') ) * r['FEEAMTA'] , r['FEEAMT5'] )
             if r['REMMTH2'] > N('0'):
@@ -5385,7 +5410,7 @@ def stage_2_loan1(r, c):
             r['RECOVER'] = N('0')
             r['OI'] = ssum ( r['FEETOT2'] , ( - N('1') ) * r['FEEAMTA'] , r['FEEAMT5'] )
             r['OIRECV'] = N('0')
-    if r['LOANTYPE'] in ( N('131') , N('132') ):
+    if r['LOANTYPE'] in ( N('720') , N('725') ):
         r['IIS'] = r['ACCRUAL']
     r['OISUSP'] = r['OIRECV'] + r['OIRECC'] + r['OIW'] - r['OIP'] + r['OI']
     if r['OISUSP'] < N('0'):
@@ -5450,6 +5475,7 @@ def stage_2_loan1(r, c):
         r['TOTIIS'] = r['IIS'] + r['OI']
     out.append(('', r.copy()))
     return out
+
 def stage_3_loan2(r, c):
     out = []
     if not (r['EXIST'] != S('Y')): return []
@@ -5468,7 +5494,7 @@ def stage_3_loan2(r, c):
         else:
             r['REMMTH1'] = r['REMMTH1'] - N('1')
         if r['REMMTH1'] >= r['REMMTH2']:
-            monthly_sum(r,'REMMTH1','IIS')
+            monthly_sum(r, 'REMMTH1', 'IIS')
         if r['REMMTH2'] > N('0'):
             r['UHC'] = r['REMMTH2'] * ( r['REMMTH2'] + N('1') ) * r['TERMCHG'] / ( r['EARNTERM'] * ( r['EARNTERM'] + N('1') ) )
     else:
@@ -5478,7 +5504,7 @@ def stage_3_loan2(r, c):
         if r['REMMTH2'] > N('0'):
             r['UHC'] = r['REMMTH2'] * ( r['REMMTH2'] + N('1') ) * r['TERMCHG'] / ( r['EARNTERM'] * ( r['EARNTERM'] + N('1') ) )
     r['OI'] = ssum ( r['FEETOT2'] , ( - N('1') ) * r['FEEAMTA'] , r['FEEAMT5'] )
-    if r['LOANTYPE'] in ( N('131') , N('132') ):
+    if r['LOANTYPE'] in ( N('720') , N('725') ):
         r['IIS'] = r['ACCRUAL']
     r['SUSPEND'] = r['IIS']
     r['OISUSP'] = r['OI']
@@ -5539,6 +5565,7 @@ def stage_3_loan2(r, c):
         r['TOTIIS'] = r['IIS'] + r['OI']
     out.append(('', r.copy()))
     return out
+
 def stage_4_loan1(r, c):
     out = []
     r['IISPCUM'] = N('0')
@@ -5546,6 +5573,7 @@ def stage_4_loan1(r, c):
     r['POI'] = N('0')
     out.append(('', r.copy()))
     return out
+
 def stage_5_loan2(r, c):
     out = []
     r['IISPCUM'] = N('0')
@@ -5553,6 +5581,7 @@ def stage_5_loan2(r, c):
     r['POI'] = N('0')
     out.append(('', r.copy()))
     return out
+
 def stage_6_iisprev(r, c):
     out = []
     if r['LOANTYPE'] in ( N('128') , N('130') , N('131') , N('132') , N('380') , N('381') , N('390') , N('700') , N('705') , N('720') , N('725') , N('983') , N('993') , N('996') ) and r['PAIDIND'] == S('P'):
@@ -5572,6 +5601,7 @@ def stage_6_iisprev(r, c):
         r['POI'] = N('0')
     out.append(('', r.copy()))
     return out
+
 def stage_7_loan1_drop_pdays(r, c):
     out = []
     if not (( ( r['A'] and r['B'] ) or ( r['B'] and not r['A'] ) ) and r['EXIST'] == S('Y')): return []
@@ -5597,6 +5627,7 @@ def stage_7_loan1_drop_pdays(r, c):
         else:
             if ( r['A'] and r['B'] ):
                 if ( r['DAYS'] < N('90') and r['PDAYS'] < N('90') ):
+                    r['SUSPEND'] = r['IIS']
                     if r['USER5'] == S('N') and r['IIS'] < r['IISP']:
                         r['SUSPEND'] = N('0')
                         r['RECOVER'] = r['IISP'] - r['IIS']
@@ -5620,7 +5651,7 @@ def stage_7_loan1_drop_pdays(r, c):
                         r['OISUSP'] = r['OI']
                         r['OIRECC'] = r['OI'] - r['OISUSP']
                     out.append(('', r.copy()))
-                if r['DAYS'] < N('90') and r['PDAYS'] >= N('90'):
+                if ( r['DAYS'] < N('90') and r['PDAYS'] >= N('90') ):
                     if r['BORSTAT'] not in ( S('F') , S('I') , S('R') ):
                         r['SUSPEND'] = r['PSUSPEND']
                         r['RECC'] = r['PSUSPEND']
@@ -5712,15 +5743,15 @@ def stage_7_loan1_drop_pdays(r, c):
                                 r['OIRECC'] = ssum ( r['OIRECC'] , r['OIRECV'] , ( - N('1') ) * r['OIP'] )
                         r['TOTIIS'] = r['IIS'] + r['OI']
                     out.append(('', r.copy()))
-                if r['USER5'] == S('N') and r['IIS'] == N('0') and r['IISP'] == N('0'):
-                    r['SUSPEND'] = r['IIS']
     return out
+
 def stage_8_iisprev(r, c):
     out = []
     if not (r['PIISP'] == N('0') and r['POIP'] == N('0') and r['EXIST'] != S('Y')): return []
     r['BRANCH'] = branch_label(c, r['NTBRCH'])
     out.append(('', r.copy()))
     return out
+
 def stage_9_loan2_drop_pdays(r, c):
     out = []
     if ( r['B'] and not r['A'] ):
@@ -5744,7 +5775,7 @@ def stage_9_loan2_drop_pdays(r, c):
     if r['BORSTAT'] in ( S('W') , ) or r['RESCHEIND'] == S('Y'):
         out.append(('', r.copy()))
     if ( r['A'] and r['B'] ) and r['BORSTAT'] not in ( S('W') , ):
-        if r['DAYS'] < N('90') and r['PDAYS'] < N('90'):
+        if ( r['DAYS'] < N('90') and r['PDAYS'] < N('90') ):
             if r['BORSTAT'] not in ( S('F') , S('I') , S('R') ):
                 r['SUSPEND'] = r['PSUSPEND']
                 r['RECC'] = r['PSUSPEND']
@@ -5777,7 +5808,7 @@ def stage_9_loan2_drop_pdays(r, c):
                 r['SUSPEND'] = ssum ( r['SUSPEND'] , r['RECC'] )
                 r['OISUSP'] = ssum ( r['OISUSP'] , r['OIRECC'] )
             out.append(('', r.copy()))
-        if r['DAYS'] < N('90') and r['PDAYS'] >= N('90'):
+        if ( r['DAYS'] < N('90') and r['PDAYS'] >= N('90') ):
             if r['BORSTAT'] not in ( S('F') , S('I') , S('R') ):
                 r['SUSPEND'] = r['PSUSPEND']
                 r['RECC'] = r['PSUSPEND']
@@ -5847,13 +5878,13 @@ def stage_9_loan2_drop_pdays(r, c):
                 r['OISUSP'] = ssum ( r['OISUSP'] , r['OIRECC'] )
                 r['TOTIIS'] = r['IIS'] + r['OI']
             out.append(('', r.copy()))
-        if r['USER5'] == S('N') and r['IIS'] == N('0') and r['IISP'] == N('0'):
-            r['SUSPEND'] = r['IIS']
     return out
+
+
 IIS_COLUMNS = ['BRANCH', 'NTBRCH', 'ACCTNO', 'NOTENO', 'NAME', 'NETPROC', 'CURBAL', 'BORSTAT', 'DAYS', 'IIS', 'UHC', 'NETBAL', 'IISP', 'SUSPEND', 'RECOVER', 'RECC', 'IISPW', 'OIP', 'OISUSP', 'OI', 'OIRECV', 'OIRECC', 'OIW', 'TOTIIS', 'LOANTYP', 'EXIST', 'COSTCTR', 'PENDBRH', 'USER5', 'WDOWNIND', 'RESCHEIND', 'ACCRUAL']
 PREVIOUS_NAMES = dict(DAYS='PDAYS',SUSPEND='PSUSPEND',OISUSP='POISUSP',IISP='PIISP',OIP='POIP',OI='POI',RECC='PRECC',OIRECC='POIRECC',RECOVER='PRECOVER',OIRECV='POIRECV')
 PREVIOUS_DROP = 'PDAYS PSUSPEND POISUSP PIISP POIP PRECC POIRECC PRECOVER POIRECV'.split()
-@timed('EIIMNP03 total')
+@timed('EIFMNP03 total')
 def run(c):
     dt,params=parameters(c);mm=f'{dt.month:02d}';prev=f'{(dt.month-2)%12+1:02d}'
     frame=loan_frame(c,mm,'WIIS')
@@ -5882,22 +5913,22 @@ def run(c):
         del performing
         current=sort(current,('ACCTNO','NOTENO'))
         current=step(stage_9_loan2_drop_pdays,match([previous,current],['B','A']),c,drop=PREVIOUS_DROP)
-    combined=sort(islamic(existing+current),('ACCTNO','NOTENO'),True)
+    combined=sort(conventional(existing+current),('ACCTNO','NOTENO'),True)
     del existing, current
     print(f'IIS output: {len(combined):,} rows', flush=True)
     columns=list(dict.fromkeys(IIS_COLUMNS+['RISK']))
     columns=list(dict.fromkeys([*columns, *dict.fromkeys(k for r in combined for k in r)]))
     for name in ('IIS'+mm,'IIS'):save(c,'NPL',name,combined,columns)
-    reports(c,'EIIMNP03',combined,'CURBAL UHC NETBAL IISP SUSPEND RECOVER RECC IISPW IIS OIP OISUSP OIRECV OIRECC OIW OI TOTIIS'.split(),dt)
+    reports(c,'EIFMNP03',combined,'CURBAL UHC NETBAL IISP SUSPEND RECOVER RECC IISPW IIS OIP OISUSP OIRECV OIRECC OIW OI TOTIIS'.split(),dt)
 if __name__ == '__main__':
-    raise SystemExit('Run EIIWOF04 or EIIWOF13; EIIMNP03 receives settings from its caller.')
+    raise SystemExit('Run EIAWOF04 or EIAWOF13; EIFMNP03 receives settings from its caller.')
 ''',
     )),
-    'EIIMNP06': "".join((
+    'EIFMNP06': "".join((
         _RUN_MODE,
         r'''
-# Settings for EIIMNP06; edit these paths in this file.
-INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pibb'
+# Settings for EIFMNP06; edit these paths in this file.
+INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pbb'
 ''',
         _SHARED_SETUP_1,
         r'''
@@ -5906,23 +5937,23 @@ SEED_INPUTS = ['NPLOBAL', 'IIS11', 'SP211']
         r'''
 def job_settings():
     return {
-        '_job_name': 'EIIMNP06', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
+        '_job_name': 'EIFMNP06', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
         'output_format': 'parquet', 'output_suffix': 'x', 'batch_rows': 65536,
         'encoding': 'utf-8', 'output_encoding': 'utf-8', 'sas_encoding': 'infer',
         'run_date': '2026-12-27', 'sas_export': False, 'seed_inputs': list(SEED_INPUTS),
         'libraries': {
-            'NPLA': SASDATA_PATHS['SAP.PIBB.NPL.HP.SASDATA'],
+            'NPLA': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
             'PBB': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
             'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
             'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
         },
-        'reports': '/stgsrcsys/host/holding/pythonpas/polars/reports',
+        'reports': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports',
         'files': {
             'WOFF': '/host_pq/loan/input/WRI2OFF_MIS.txt',
             'WOFFC': '/host_pq/loan/input/woff02.txt',
             'PATCH': '/host_pq/loan/input/woff03.txt',
-            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/polars/reports/HPTXT1x.txt',
-            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/polars/reports/HPTXT2x.txt',
+            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports/HPTXT1x.txt',
+            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports/HPTXT2x.txt',
         },
     }
 
@@ -6021,7 +6052,7 @@ def apply_nplntb(row,c):return NPLNTB.apply(row)
         _SHARED_PARAMETERS_22,
         _SHARED_MNP_INPUT,
         r'''
-"""EIIMNP06: individual conversion of the supplied SAS program."""
+"""EIFMNP06: individual conversion of the supplied SAS program."""
 def stage_1_loanwoff(r, c):
     out = []
     if r['LOANTYPE'] in ( N('983') , N('993') ):
@@ -6034,11 +6065,13 @@ def stage_1_loanwoff(r, c):
         r['EARNTERM'] = r['NOTETERM']
     out.append(('', r.copy()))
     return out
+
 def stage_2_loanwoff(r, c):
     out = []
     if not (r['A']): return []
     out.append(('', r.copy()))
     return out
+
 def stage_3_loan1(r, c):
     out = []
     if not (r['EXIST'] == S('Y')): return []
@@ -6070,7 +6103,7 @@ def stage_3_loan1(r, c):
         r['OTHERFEE'] = N('0')
     if r['LOANTYPE'] in ( N('983') , N('993') ):
         r['OTHERFEE'] = N('0')
-    if r['APPVALUE'] > N('0') and ( r['LOANTYPE'] in ( N('705') , N('128') , N('700') , N('130') , N('380') , N('381') ) or r['CENSUS7'] == S('9') ) and ( r['DAYS'] > N('89') or r['USER5'] == S('N') ) and r['BORSTAT'] not in ( S('F') , S('R') , S('I') , S('Y') , S('W') ) and r['LOANTYPE'] not in ( N('983') , N('993') ):
+    if r['APPVALUE'] > N('0') and ( r['LOANTYPE'] in ( N('705') , N('128') , N('700') , N('130') , N('380') , N('381') , N('720') , N('725') ) or r['CENSUS7'] == S('9') ) and ( r['DAYS'] > N('89') or r['USER5'] == S('N') ) and r['BORSTAT'] not in ( S('F') , S('R') , S('I') , S('Y') , S('W') ) and r['LOANTYPE'] not in ( N('983') , N('993') ):
         r['AGE'] = sint ( year ( r['REPTDATE'] ) - year ( r['ISSDTE'] ) + ( month ( r['REPTDATE'] ) - month ( r['ISSDTE'] ) ) / N('12') )
         if r['CENSUS7'] != S('9'):
             r['MARKETVL'] = r['APPVALUE'] - r['APPVALUE'] * r['AGE'] * N('0.2')
@@ -6150,6 +6183,7 @@ def stage_3_loan1(r, c):
         r['SP'] = ssum ( r['SPP2'] , r['SPPL'] , ( - N('1') ) * r['RECOVER'] , ( - N('1') ) * r['SPPW'] )
     out.append(('', r.copy()))
     return out
+
 def stage_4_loan2(r, c):
     out = []
     if not (r['EXIST'] != S('Y')): return []
@@ -6182,7 +6216,9 @@ def stage_4_loan2(r, c):
         r['OTHERFEE'] = ssum ( r['FEEAMT8'] , ( - N('1') ) * r['FEETOT2'] , r['FEEAMTA'] , ( - N('1') ) * r['FEEAMT5'] )
     if r['OTHERFEE'] < N('0'):
         r['OTHERFEE'] = N('0')
-    if r['APPVALUE'] > N('0') and ( r['LOANTYPE'] in ( N('705') , N('130') , N('700') , N('128') , N('380') , N('381') ) or r['CENSUS7'] == S('9') ) and ( r['DAYS'] > N('89') or r['USER5'] == S('N') ) and r['BORSTAT'] not in ( S('F') , S('R') , S('I') , S('Y') , S('W') ) and r['LOANTYPE'] not in ( N('983') , N('993') ):
+    if r['LOANTYPE'] in ( N('983') , N('993') ):
+        r['OTHERFEE'] = N('0')
+    if r['APPVALUE'] > N('0') and ( r['LOANTYPE'] in ( N('705') , N('130') , N('700') , N('128') , N('380') , N('381') , N('720') , N('725') ) or r['CENSUS7'] == S('9') ) and ( r['DAYS'] > N('89') or r['USER5'] == S('N') ) and r['BORSTAT'] not in ( S('F') , S('R') , S('I') , S('Y') , S('W') ) and r['LOANTYPE'] not in ( N('983') , N('993') ):
         r['AGE'] = sint ( year ( r['REPTDATE'] ) - year ( r['ISSDTE'] ) + ( month ( r['REPTDATE'] ) - month ( r['ISSDTE'] ) ) / N('12') )
         if r['CENSUS7'] != S('9'):
             r['MARKETVL'] = r['APPVALUE'] - r['APPVALUE'] * r['AGE'] * N('0.2')
@@ -6252,16 +6288,19 @@ def stage_4_loan2(r, c):
         r['SP'] = ssum ( r['SPP2'] , r['SPPL'] , ( - N('1') ) * r['RECOVER'] , ( - N('1') ) * r['SPPW'] )
     out.append(('', r.copy()))
     return out
+
 def stage_5_loan1(r, c):
     out = []
     r['SPPLCUM'] = N('0')
     out.append(('', r.copy()))
     return out
+
 def stage_6_loan2(r, c):
     out = []
     r['SPPLCUM'] = N('0')
     out.append(('', r.copy()))
     return out
+
 def stage_7_sp2prev(r, c):
     out = []
     if r['LOANTYPE'] in ( N('128') , N('130') , N('131') , N('132') , N('380') , N('381') , N('390') , N('700') , N('705') , N('720') , N('725') , N('983') , N('993') , N('996') ) and r['PAIDIND'] == S('P'):
@@ -6279,6 +6318,7 @@ def stage_7_sp2prev(r, c):
         r['PRECOVER'] = N('0')
     out.append(('', r.copy()))
     return out
+
 def stage_8_loan1_drop_pdays(r, c):
     out = []
     if not (( ( r['A'] and r['B'] ) or ( r['B'] and not r['A'] ) ) and r['EXIST'] == S('Y')): return []
@@ -6300,7 +6340,7 @@ def stage_8_loan1_drop_pdays(r, c):
             out.append(('', r.copy()))
         else:
             if ( r['A'] and r['B'] ):
-                if r['DAYS'] < N('90') and r['PDAYS'] < N('90'):
+                if ( r['DAYS'] < N('90') and r['PDAYS'] < N('90') ):
                     if r['BORSTAT'] not in ( S('F') , S('I') , S('R') ):
                         r['SPPL'] = r['PSPPL']
                         r['RECOVER'] = ssum ( r['PSPP2'] , r['PSPPL'] )
@@ -6311,7 +6351,7 @@ def stage_8_loan1_drop_pdays(r, c):
                         r['SPPL'] = r['SP'] - r['SPP2']
                         r['RECOVER'] = N('0')
                     out.append(('', r.copy()))
-                if r['DAYS'] < N('90') and r['PDAYS'] >= N('90'):
+                if ( r['DAYS'] < N('90') and r['PDAYS'] >= N('90') ):
                     if r['BORSTAT'] not in ( S('F') , S('I') , S('R') ):
                         r['IIS'] = N('0')
                         if r['USER5'] != S('N'):
@@ -6346,12 +6386,14 @@ def stage_8_loan1_drop_pdays(r, c):
                             r['SPPL'] = N('0')
                     out.append(('', r.copy()))
     return out
+
 def stage_9_sp2prev(r, c):
     out = []
     if not (r['PSPP2'] == N('0') and r['EXIST'] != S('Y')): return []
     r['BRANCH'] = branch_label(c, r['NTBRCH'])
     out.append(('', r.copy()))
     return out
+
 def stage_10_loan2_drop_pdays(r, c):
     out = []
     if ( r['B'] and not r['A'] ):
@@ -6373,7 +6415,7 @@ def stage_10_loan2_drop_pdays(r, c):
         if r['BORSTAT'] in ( S('W') , ) or r['RESCHEIND'] == S('Y'):
             out.append(('', r.copy()))
         else:
-            if r['DAYS'] < N('90') and r['PDAYS'] < N('90'):
+            if ( r['DAYS'] < N('90') and r['PDAYS'] < N('90') ):
                 if r['BORSTAT'] not in ( S('F') , S('I') , S('R') ):
                     r['SPPL'] = r['PSPPL']
                     r['RECOVER'] = r['PRECOVER']
@@ -6387,7 +6429,7 @@ def stage_10_loan2_drop_pdays(r, c):
                     r['SPPL'] = r['SP'] - r['SPP2']
                     r['RECOVER'] = N('0')
                 out.append(('', r.copy()))
-            if r['DAYS'] < N('90') and r['PDAYS'] >= N('90'):
+            if ( r['DAYS'] < N('90') and r['PDAYS'] >= N('90') ):
                 if r['BORSTAT'] not in ( S('F') , S('I') , S('R') ):
                     r['IIS'] = N('0')
                     r['MARKETVL'] = N('0')
@@ -6418,10 +6460,12 @@ def stage_10_loan2_drop_pdays(r, c):
                 r['SPPL'] = ssum ( r['SP'] , r['RECOVER'] )
                 out.append(('', r.copy()))
     return out
+
+
 SP_COLUMNS = ['BRANCH', 'NTBRCH', 'ACCTNO', 'NOTENO', 'NAME', 'DAYS', 'BORSTAT', 'NETPROC', 'CURBAL', 'UHC', 'NETBAL', 'IIS', 'OSPRIN', 'MARKETVL', 'NETEXP', 'SPP2', 'SPPL', 'RECOVER', 'SPPW', 'SP', 'LOANTYP', 'VINNO', 'CENSUS7', 'OTHERFEE', 'EXIST', 'COSTCTR', 'USER5', 'PENDBRH', 'WDOWNIND', 'RESCHEIND']
 PREVIOUS_NAMES = dict(DAYS='PDAYS',SPP2='PSPP2',SPPL='PSPPL',SP='PSP',RECOVER='PRECOVER',BORSTAT='PBORSTAT')
 PREVIOUS_DROP = 'PDAYS PSPPL PSP PSPP2 PRECOVER PBORSTAT'.split()
-@timed('EIIMNP06 total')
+@timed('EIFMNP06 total')
 def run(c):
     dt,params=parameters(c);mm=f'{dt.month:02d}';prev=f'{(dt.month-2)%12+1:02d}'
     merged=loan_frame(c,mm,'WSP2')
@@ -6453,13 +6497,13 @@ def run(c):
         del performing
         current=sort(current,('ACCTNO','NOTENO'))
         current=step(stage_10_loan2_drop_pdays,match([previous,current],['B','A']),c,drop=PREVIOUS_DROP)
-    combined=islamic(existing+current)
+    combined=conventional(existing+current)
     del existing,current
     print(f'Output: {len(combined):,} rows',flush=True)
     columns=list(dict.fromkeys(SP_COLUMNS+['RISK']+[k for r in combined for k in r]))
     # Source deduplicates LOAN3 for reports, but does not deduplicate NPL.SP2.
     for name in ('SP2'+mm,'SP2'):save(c,'NPL',name,combined,columns)
-    reports(c,'EIIMNP06',sort(combined,('ACCTNO','NOTENO'),True),'CURBAL UHC NETBAL IIS OSPRIN MARKETVL NETEXP SPP2 SPPL RECOVER SPPW SP OTHERFEE'.split(),dt)
+    reports(c,'EIFMNP06',sort(combined,('ACCTNO','NOTENO'),True),'CURBAL UHC NETBAL IIS OSPRIN MARKETVL NETEXP SPP2 SPPL RECOVER SPPW SP OTHERFEE'.split(),dt)
 
 
 
@@ -6476,7 +6520,7 @@ def initialize(settings=None, run_date=None, context_type=Context):
     from copy import deepcopy
     cfg = job_settings()
     if settings is not None: cfg.update(deepcopy(settings))
-    cfg['_job_name'] = 'EIIMNP06'
+    cfg['_job_name'] = 'EIFMNP06'
     cfg['seed_inputs'] = list(SEED_INPUTS)
     test_paths(cfg)
     context = context_type(cfg, run_date=run_date)
@@ -6484,13 +6528,13 @@ def initialize(settings=None, run_date=None, context_type=Context):
         path = Path(value)
         return (path if path.is_absolute() else context.base / path).resolve()
     try:
-        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/polars/woff'))
+        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pbb'))
+        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/polars_pbb/woff'))
         context.cfg['input_root'] = str(input_root)
         context.cfg['output_root'] = str(output_root)
         libraries = context.cfg.setdefault('libraries', {})
         libraries['NPL'] = str(output_root)  # Working x datasets
-        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/polars/reports')
+        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports')
         context.cfg.setdefault('output_format', 'parquet')
         context.cfg.setdefault('output_suffix', 'x')
         context.reporting_date()  # 27 December run; 26 December data.
@@ -6508,7 +6552,7 @@ def initialize(settings=None, run_date=None, context_type=Context):
         context.close()
         raise
 def main():
-    parser = argparse.ArgumentParser(description='EIIMNP06: initialize inputs and run')
+    parser = argparse.ArgumentParser(description='EIFMNP06: initialize inputs and run')
     parser.add_argument('--run-date', help='Scheduled date YYYY-12-27; defaults to configured run_date')
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
@@ -6523,11 +6567,11 @@ if __name__ == '__main__':
     main()
 ''',
     )),
-    'EIIMNP07': "".join((
+    'EIFMNP07': "".join((
         _RUN_MODE,
         r'''
-# Settings for EIIMNP07; edit these paths in this file.
-INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pibb'
+# Settings for EIFMNP07; edit these paths in this file.
+INPUT_ROOT = '/exdwh/host/ln/npl_hp_sasdata/pbb'
 ''',
         _SHARED_SETUP_1,
         r'''
@@ -6536,23 +6580,23 @@ SEED_INPUTS = ['NPLOBAL', 'IIS11', 'SP211']
         r'''
 def job_settings():
     return {
-        '_job_name': 'EIIMNP07', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
+        '_job_name': 'EIFMNP07', 'input_root': INPUT_ROOT, 'output_root': OUTPUT_ROOT,
         'output_format': 'parquet', 'output_suffix': 'x', 'batch_rows': 65536,
         'encoding': 'utf-8', 'output_encoding': 'utf-8', 'sas_encoding': 'infer',
         'run_date': '2026-12-27', 'sas_export': False, 'seed_inputs': list(SEED_INPUTS),
         'libraries': {
-            'NPLA': SASDATA_PATHS['SAP.PIBB.NPL.HP.SASDATA'],
+            'NPLA': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
             'PBB': SASDATA_PATHS['SAP.PBB.NPL.HP.SASDATA'],
             'LOAN': '/sas/ln/dwh/enrichment', 'SASLN': '/dwh/ln_ln', 'HD': INPUT_ROOT,
             'NPL': OUTPUT_ROOT, 'NPL6': OUTPUT_ROOT,
         },
-        'reports': '/stgsrcsys/host/holding/pythonpas/polars/reports',
+        'reports': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports',
         'files': {
             'WOFF': '/host_pq/loan/input/WRI2OFF_MIS.txt',
             'WOFFC': '/host_pq/loan/input/woff02.txt',
             'PATCH': '/host_pq/loan/input/woff03.txt',
-            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/polars/reports/HPTXT1x.txt',
-            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/polars/reports/HPTXT2x.txt',
+            'WOFFACCT': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports/HPTXT1x.txt',
+            'WOFFACC2': '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports/HPTXT2x.txt',
         },
     }
 
@@ -6651,7 +6695,7 @@ def apply_nplntb(row,c):return NPLNTB.apply(row)
         _SHARED_PARAMETERS_22,
         _SHARED_MNP_INPUT,
         r'''
-"""EIIMNP07: individual conversion of the supplied SAS program."""
+"""EIFMNP07: individual conversion of the supplied SAS program."""
 def stage_1_loanwoff(r, c):
     out = []
     if r['AA']:
@@ -6664,6 +6708,7 @@ def stage_1_loanwoff(r, c):
         r['EARNTERM'] = r['NOTETERM']
     out.append(('', r.copy()))
     return out
+
 def stage_2_loan1(r, c):
     out = []
     if not (r['EXIST'] == S('Y')): return []
@@ -6701,7 +6746,9 @@ def stage_2_loan1(r, c):
                 r['REMMTH2'] = N('0')
             r['REMMTH1'] = r['REMMTH1'] - N('1')
             if r['REMMTHS'] >= r['REMMTH2']:
-                monthly_sum(r,'REMMTHS','ACCRINT')
+                for _index in sas_range(r['REMMTHS'], r['REMMTH2'], - N('1')):
+                    r['REMMTH'] = _index
+                    r['ACCRINT'] = ssum(r['ACCRINT'], N('2') * ( r['REMMTH'] + N('1') ) * r['TERMCHG'] / ( r['EARNTERM'] * ( r['EARNTERM'] + N('1') ) ))
             if r['REMMTH2'] > N('0'):
                 r['UHC'] = r['REMMTH2'] * ( r['REMMTH2'] + N('1') ) * r['TERMCHG'] / ( r['EARNTERM'] * ( r['EARNTERM'] + N('1') ) )
         if r['BORSTAT'] == S('W'):
@@ -6730,6 +6777,7 @@ def stage_2_loan1(r, c):
             r['NPL'] = ssum ( r['NETBALP'] , r['NEWNPL'] , r['ACCRINT'] , ( - N('1') ) * r['RECOVER'] , ( - N('1') ) * r['NPLW'] , ( - N('1') ) * r['PL'] )
     out.append(('', r.copy()))
     return out
+
 def stage_3_loan2(r, c):
     out = []
     r['REMMTH1'] = N('0')
@@ -6774,8 +6822,10 @@ def stage_3_loan2(r, c):
             r['NPL'] = ssum ( r['NETBALP'] , r['NEWNPL'] , r['ACCRINT'] , ( - N('1') ) * r['RECOVER'] , ( - N('1') ) * r['NPLW'] , ( - N('1') ) * r['PL'] )
     out.append(('', r.copy()))
     return out
+
+
 AQ_COLUMNS = ['BRANCH', 'ACCTNO', 'NOTENO', 'NAME', 'DAYS', 'CURBALP', 'CURBAL', 'NETBALP', 'NEWNPL', 'ACCRINT', 'RECOVER', 'PL', 'NPLW', 'NPL', 'LOANTYPE', 'LOANTYP', 'OIP', 'ADJUST', 'USER5', 'BORSTAT', 'COSTCTR', 'PENDBRH']
-@timed('EIIMNP07 total')
+@timed('EIFMNP07 total')
 def run(c):
     dt,params=parameters(c);mm=f'{dt.month:02d}'
     merged=loan_frame(c,mm,'WAQ')
@@ -6785,7 +6835,7 @@ def run(c):
     del merged
     current=step(stage_3_loan2,decimal_rows(new_rows),c,params=params,keep=AQ_COLUMNS)
     del new_rows
-    combined=islamic(existing+current)
+    combined=conventional(existing+current)
     del existing,current
     print(f'Output: {len(combined):,} rows',flush=True)
     check_start=monotonic()
@@ -6795,7 +6845,7 @@ def run(c):
         r['CHKNPL']=r['NETBALP']+r['NEWNPL']+r['ACCRINT']-r['RECOVER']-r['PL']-r['NPLW']
     print(f'AQ CHKNPL {monotonic()-check_start:.3f}s',flush=True)
     save(c,'NPL','AQ',combined,AQ_COLUMNS+['RISK','CHKNPL'])
-    reports(c,'EIIMNP07',combined,'CURBALP CURBAL NETBALP NEWNPL PL ACCRINT RECOVER NPLW NPL ADJUST'.split(),dt)
+    reports(c,'EIFMNP07',combined,'CURBALP CURBAL NETBALP NEWNPL PL ACCRINT RECOVER NPLW NPL ADJUST'.split(),dt)
 
 
 
@@ -6812,7 +6862,7 @@ def initialize(settings=None, run_date=None, context_type=Context):
     from copy import deepcopy
     cfg = job_settings()
     if settings is not None: cfg.update(deepcopy(settings))
-    cfg['_job_name'] = 'EIIMNP07'
+    cfg['_job_name'] = 'EIFMNP07'
     cfg['seed_inputs'] = list(SEED_INPUTS)
     test_paths(cfg)
     context = context_type(cfg, run_date=run_date)
@@ -6820,13 +6870,13 @@ def initialize(settings=None, run_date=None, context_type=Context):
         path = Path(value)
         return (path if path.is_absolute() else context.base / path).resolve()
     try:
-        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pibb'))
-        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/polars/woff'))
+        input_root = local_path(context.cfg.get('input_root', '/exdwh/host/ln/npl_hp_sasdata/pbb'))
+        output_root = local_path(context.cfg.get('output_root', '/stgsrcsys/host/holding/pythonpas/polars_pbb/woff'))
         context.cfg['input_root'] = str(input_root)
         context.cfg['output_root'] = str(output_root)
         libraries = context.cfg.setdefault('libraries', {})
         libraries['NPL'] = str(output_root)  # Working x datasets
-        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/polars/reports')
+        context.cfg.setdefault('reports', '/stgsrcsys/host/holding/pythonpas/polars_pbb/reports')
         context.cfg.setdefault('output_format', 'parquet')
         context.cfg.setdefault('output_suffix', 'x')
         context.reporting_date()  # 27 December run; 26 December data.
@@ -6844,7 +6894,7 @@ def initialize(settings=None, run_date=None, context_type=Context):
         context.close()
         raise
 def main():
-    parser = argparse.ArgumentParser(description='EIIMNP07: initialize inputs and run')
+    parser = argparse.ArgumentParser(description='EIFMNP07: initialize inputs and run')
     parser.add_argument('--run-date', help='Scheduled date YYYY-12-27; defaults to configured run_date')
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
@@ -8595,6 +8645,872 @@ if __name__ == '__main__':
 ''',
     )),
 }
+
+SOURCES['PBBELF'] = r'''
+"""Separate PBBELF format catalog recovered from the earlier conversion.
+Only the BRCHCD lookup is required by these four MNP jobs.
+"""
+
+from decimal import Decimal
+
+import argparse
+
+FORMATS = {'BRCHCD': {'kind': 'value', 'character': False, 'rules': [{'values': [1],
+                       'ranges': [[7000, 9000], [9994, 9996], [9998, 9999]], 'other': False,
+                       'result': 'HOE'},
+                      {'values': [3999], 'ranges': [[3000, 3001]], 'other': False, 'result': 'IBU'},
+                      {'values': [], 'ranges': [[4000, 4999]], 'other': False, 'result': 'IBU'},
+                      {'values': [800, 3800], 'ranges': [], 'other': False, 'result': 'H01'},
+                      {'values': [801, 3801], 'ranges': [], 'other': False, 'result': 'H02'},
+                      {'values': [802, 3802], 'ranges': [], 'other': False, 'result': 'H03'},
+                      {'values': [803, 3803], 'ranges': [], 'other': False, 'result': 'H04'},
+                      {'values': [804, 3804], 'ranges': [], 'other': False, 'result': 'H05'},
+                      {'values': [805, 3805], 'ranges': [], 'other': False, 'result': 'H06'},
+                      {'values': [806, 3806], 'ranges': [], 'other': False, 'result': 'H07'},
+                      {'values': [807, 3807], 'ranges': [], 'other': False, 'result': 'H08'},
+                      {'values': [808, 3808], 'ranges': [], 'other': False, 'result': 'H09'},
+                      {'values': [809, 3809], 'ranges': [], 'other': False, 'result': 'H10'},
+                      {'values': [811, 3811], 'ranges': [], 'other': False, 'result': 'H11'},
+                      {'values': [812, 3812], 'ranges': [], 'other': False, 'result': 'H12'},
+                      {'values': [813, 3813], 'ranges': [], 'other': False, 'result': 'H13'},
+                      {'values': [814, 3814], 'ranges': [], 'other': False, 'result': 'H14'},
+                      {'values': [815, 3815], 'ranges': [], 'other': False, 'result': 'H15'},
+                      {'values': [816, 3816], 'ranges': [], 'other': False, 'result': 'H16'},
+                      {'values': [817, 3817], 'ranges': [], 'other': False, 'result': 'H17'},
+                      {'values': [818, 3818], 'ranges': [], 'other': False, 'result': 'H18'},
+                      {'values': [819, 3819], 'ranges': [], 'other': False, 'result': 'H19'},
+                      {'values': [820, 3820], 'ranges': [], 'other': False, 'result': 'H20'},
+                      {'values': [821, 3821], 'ranges': [], 'other': False, 'result': 'H21'},
+                      {'values': [822, 3822], 'ranges': [], 'other': False, 'result': 'H22'},
+                      {'values': [823, 3823], 'ranges': [], 'other': False, 'result': 'H23'},
+                      {'values': [824, 3824], 'ranges': [], 'other': False, 'result': 'H24'},
+                      {'values': [825, 3825], 'ranges': [], 'other': False, 'result': 'H25'},
+                      {'values': [826, 3826], 'ranges': [], 'other': False, 'result': 'H26'},
+                      {'values': [827, 3827], 'ranges': [], 'other': False, 'result': 'H27'},
+                      {'values': [828, 3828], 'ranges': [], 'other': False, 'result': 'H28'},
+                      {'values': [844, 3844], 'ranges': [], 'other': False, 'result': 'H44'},
+                      {'values': [845, 3845], 'ranges': [], 'other': False, 'result': 'H45'},
+                      {'values': [846, 3846], 'ranges': [], 'other': False, 'result': 'H46'},
+                      {'values': [847, 3847], 'ranges': [], 'other': False, 'result': 'H47'},
+                      {'values': [848, 3848], 'ranges': [], 'other': False, 'result': 'H48'},
+                      {'values': [849, 3849], 'ranges': [], 'other': False, 'result': 'H49'},
+                      {'values': [850, 3850], 'ranges': [], 'other': False, 'result': 'H50'},
+                      {'values': [851, 3851], 'ranges': [], 'other': False, 'result': 'H51'},
+                      {'values': [852, 3852], 'ranges': [], 'other': False, 'result': 'H52'},
+                      {'values': [853, 3853], 'ranges': [], 'other': False, 'result': 'H53'},
+                      {'values': [854, 3854], 'ranges': [], 'other': False, 'result': 'H54'},
+                      {'values': [855, 3855], 'ranges': [], 'other': False, 'result': 'H55'},
+                      {'values': [856, 3856], 'ranges': [], 'other': False, 'result': 'H56'},
+                      {'values': [857, 3857], 'ranges': [], 'other': False, 'result': 'H57'},
+                      {'values': [858, 3858], 'ranges': [], 'other': False, 'result': 'H58'},
+                      {'values': [859, 3859], 'ranges': [], 'other': False, 'result': 'H59'},
+                      {'values': [860, 3860], 'ranges': [], 'other': False, 'result': 'H60'},
+                      {'values': [861, 3861], 'ranges': [], 'other': False, 'result': 'H61'},
+                      {'values': [862, 3862], 'ranges': [], 'other': False, 'result': 'H62'},
+                      {'values': [863, 3863], 'ranges': [], 'other': False, 'result': 'H63'},
+                      {'values': [2, 3002], 'ranges': [], 'other': False, 'result': 'JSS'},
+                      {'values': [3, 3003], 'ranges': [], 'other': False, 'result': 'JRC'},
+                      {'values': [4, 3004], 'ranges': [], 'other': False, 'result': 'MLK'},
+                      {'values': [5, 3005], 'ranges': [], 'other': False, 'result': 'IMO'},
+                      {'values': [6, 3006], 'ranges': [], 'other': False, 'result': 'PPG'},
+                      {'values': [7, 3007], 'ranges': [], 'other': False, 'result': 'JBU'},
+                      {'values': [8, 3008], 'ranges': [], 'other': False, 'result': 'KTN'},
+                      {'values': [9, 3009], 'ranges': [], 'other': False, 'result': 'JYK'},
+                      {'values': [10, 3010], 'ranges': [], 'other': False, 'result': 'ASR'},
+                      {'values': [11, 3011], 'ranges': [], 'other': False, 'result': 'GRN'},
+                      {'values': [12, 3012], 'ranges': [], 'other': False, 'result': 'PPH'},
+                      {'values': [13, 3013], 'ranges': [], 'other': False, 'result': 'KBU'},
+                      {'values': [14, 3014], 'ranges': [], 'other': False, 'result': 'TMH'},
+                      {'values': [15, 3015], 'ranges': [], 'other': False, 'result': 'KPG'},
+                      {'values': [16, 3016], 'ranges': [], 'other': False, 'result': 'NLI'},
+                      {'values': [17, 3017], 'ranges': [], 'other': False, 'result': 'TPN'},
+                      {'values': [18, 3018], 'ranges': [], 'other': False, 'result': 'PJN'},
+                      {'values': [19, 3019], 'ranges': [], 'other': False, 'result': 'DUA'},
+                      {'values': [20, 3020], 'ranges': [], 'other': False, 'result': 'TCL'},
+                      {'values': [21, 3021], 'ranges': [], 'other': False, 'result': 'BPT'},
+                      {'values': [22, 3022], 'ranges': [], 'other': False, 'result': 'SMY'},
+                      {'values': [23, 3023], 'ranges': [], 'other': False, 'result': 'KMT'},
+                      {'values': [24, 3024], 'ranges': [], 'other': False, 'result': 'RSH'},
+                      {'values': [25, 3025], 'ranges': [], 'other': False, 'result': 'SAM'},
+                      {'values': [26, 3026], 'ranges': [], 'other': False, 'result': 'SPG'},
+                      {'values': [27, 3027], 'ranges': [], 'other': False, 'result': 'NTL'},
+                      {'values': [28, 3028], 'ranges': [], 'other': False, 'result': 'MUA'},
+                      {'values': [29, 3029], 'ranges': [], 'other': False, 'result': 'JRL'},
+                      {'values': [30, 3030], 'ranges': [], 'other': False, 'result': 'KTU'},
+                      {'values': [31, 3031], 'ranges': [], 'other': False, 'result': 'SKC'},
+                      {'values': [32, 3032], 'ranges': [], 'other': False, 'result': 'WSS'},
+                      {'values': [33, 3033], 'ranges': [], 'other': False, 'result': 'KKU'},
+                      {'values': [34, 3034], 'ranges': [], 'other': False, 'result': 'KGR'},
+                      {'values': [35, 3035], 'ranges': [], 'other': False, 'result': 'SSA'},
+                      {'values': [36, 3036], 'ranges': [], 'other': False, 'result': 'SS2'},
+                      {'values': [37, 3037], 'ranges': [], 'other': False, 'result': 'TSA'},
+                      {'values': [38, 3038], 'ranges': [], 'other': False, 'result': 'JKL'},
+                      {'values': [39, 3039], 'ranges': [], 'other': False, 'result': 'KKG'},
+                      {'values': [40, 3040], 'ranges': [], 'other': False, 'result': 'JSB'},
+                      {'values': [41, 3041], 'ranges': [], 'other': False, 'result': 'JIH'},
+                      {'values': [42, 3042], 'ranges': [], 'other': False, 'result': 'BMM'},
+                      {'values': [43, 3043], 'ranges': [], 'other': False, 'result': 'BTG'},
+                      {'values': [44, 3044], 'ranges': [], 'other': False, 'result': 'TWU'},
+                      {'values': [45, 3045], 'ranges': [], 'other': False, 'result': 'SRB'},
+                      {'values': [46, 3046], 'ranges': [], 'other': False, 'result': 'APG'},
+                      {'values': [47, 3047], 'ranges': [], 'other': False, 'result': 'SGM'},
+                      {'values': [48, 3048], 'ranges': [], 'other': False, 'result': 'MTK'},
+                      {'values': [49, 3049], 'ranges': [], 'other': False, 'result': 'JLP'},
+                      {'values': [50, 3050], 'ranges': [], 'other': False, 'result': 'MRI'},
+                      {'values': [51, 3051], 'ranges': [], 'other': False, 'result': 'SMG'},
+                      {'values': [52, 3052], 'ranges': [], 'other': False, 'result': 'UTM'},
+                      {'values': [53, 3053], 'ranges': [], 'other': False, 'result': 'TMI'},
+                      {'values': [54, 3054], 'ranges': [], 'other': False, 'result': 'BBB'},
+                      {'values': [55, 3055], 'ranges': [], 'other': False, 'result': 'LBN'},
+                      {'values': [56, 3056], 'ranges': [], 'other': False, 'result': 'KJG'},
+                      {'values': [57, 3057], 'ranges': [], 'other': False, 'result': 'SPI'},
+                      {'values': [58, 3058], 'ranges': [], 'other': False, 'result': 'SBU'},
+                      {'values': [59, 3059], 'ranges': [], 'other': False, 'result': 'PKL'},
+                      {'values': [60, 3060], 'ranges': [], 'other': False, 'result': 'BAM'},
+                      {'values': [61, 3061], 'ranges': [], 'other': False, 'result': 'KLI'},
+                      {'values': [62, 3062], 'ranges': [], 'other': False, 'result': 'SDK'},
+                      {'values': [63, 3063], 'ranges': [], 'other': False, 'result': 'GMS'},
+                      {'values': [64, 3064], 'ranges': [], 'other': False, 'result': 'PDN'},
+                      {'values': [65, 3065], 'ranges': [], 'other': False, 'result': 'BHU'},
+                      {'values': [66, 3066], 'ranges': [], 'other': False, 'result': 'BDA'},
+                      {'values': [67, 3067], 'ranges': [], 'other': False, 'result': 'CMR'},
+                      {'values': [68, 3068], 'ranges': [], 'other': False, 'result': 'SAT'},
+                      {'values': [69, 3069], 'ranges': [], 'other': False, 'result': 'BKI'},
+                      {'values': [70, 3070], 'ranges': [], 'other': False, 'result': 'PSA'},
+                      {'values': [71, 3071], 'ranges': [], 'other': False, 'result': 'BCG'},
+                      {'values': [72, 3072], 'ranges': [], 'other': False, 'result': 'PPR'},
+                      {'values': [73, 3073], 'ranges': [], 'other': False, 'result': 'SPK'},
+                      {'values': [74, 3074], 'ranges': [], 'other': False, 'result': 'SIK'},
+                      {'values': [75, 3075], 'ranges': [], 'other': False, 'result': 'CAH'},
+                      {'values': [76, 3076], 'ranges': [], 'other': False, 'result': 'PRS'},
+                      {'values': [77, 3077], 'ranges': [], 'other': False, 'result': 'PLI'},
+                      {'values': [78, 3078], 'ranges': [], 'other': False, 'result': 'SJA'},
+                      {'values': [79, 3079], 'ranges': [], 'other': False, 'result': 'MSI'},
+                      {'values': [80, 3080], 'ranges': [], 'other': False, 'result': 'MLB'},
+                      {'values': [81, 3081], 'ranges': [], 'other': False, 'result': 'SBH'},
+                      {'values': [82, 3082], 'ranges': [], 'other': False, 'result': 'MCG'},
+                      {'values': [83, 3083], 'ranges': [], 'other': False, 'result': 'JBB'},
+                      {'values': [84, 3084], 'ranges': [], 'other': False, 'result': 'PMS'},
+                      {'values': [85, 3085], 'ranges': [], 'other': False, 'result': 'SST'},
+                      {'values': [86, 3086], 'ranges': [], 'other': False, 'result': 'CLN'},
+                      {'values': [87, 3087], 'ranges': [], 'other': False, 'result': 'MSG'},
+                      {'values': [88, 3088], 'ranges': [], 'other': False, 'result': 'KUM'},
+                      {'values': [89, 3089], 'ranges': [], 'other': False, 'result': 'TPI'},
+                      {'values': [90, 3090], 'ranges': [], 'other': False, 'result': 'BTL'},
+                      {'values': [91, 3091], 'ranges': [], 'other': False, 'result': 'KUG'},
+                      {'values': [92, 3092], 'ranges': [], 'other': False, 'result': 'KLG'},
+                      {'values': [93, 3093], 'ranges': [], 'other': False, 'result': 'EDU'},
+                      {'values': [94, 3094], 'ranges': [], 'other': False, 'result': 'STP'},
+                      {'values': [95, 3095], 'ranges': [], 'other': False, 'result': 'TIN'},
+                      {'values': [96, 3096], 'ranges': [], 'other': False, 'result': 'SGK'},
+                      {'values': [97, 3097], 'ranges': [], 'other': False, 'result': 'HSL'},
+                      {'values': [98, 3098], 'ranges': [], 'other': False, 'result': 'TCY'},
+                      {'values': [102, 3102], 'ranges': [], 'other': False, 'result': 'PRJ'},
+                      {'values': [103, 3103], 'ranges': [], 'other': False, 'result': 'JJG'},
+                      {'values': [104, 3104], 'ranges': [], 'other': False, 'result': 'KKL'},
+                      {'values': [105, 3105], 'ranges': [], 'other': False, 'result': 'KTI'},
+                      {'values': [106, 3106], 'ranges': [], 'other': False, 'result': 'CKI'},
+                      {'values': [107, 3107], 'ranges': [], 'other': False, 'result': 'JLT'},
+                      {'values': [108, 3108], 'ranges': [], 'other': False, 'result': 'BSI'},
+                      {'values': [109, 3109], 'ranges': [], 'other': False, 'result': 'KSR'},
+                      {'values': [110, 3110], 'ranges': [], 'other': False, 'result': 'TJJ'},
+                      {'values': [111, 3111], 'ranges': [], 'other': False, 'result': 'AKH'},
+                      {'values': [112, 3112], 'ranges': [], 'other': False, 'result': 'LDO'},
+                      {'values': [113, 3113], 'ranges': [], 'other': False, 'result': 'TML'},
+                      {'values': [114, 3114], 'ranges': [], 'other': False, 'result': 'BBA'},
+                      {'values': [115, 3115], 'ranges': [], 'other': False, 'result': 'KNG'},
+                      {'values': [116, 3116], 'ranges': [], 'other': False, 'result': 'TRI'},
+                      {'values': [117, 3117], 'ranges': [], 'other': False, 'result': 'KKI'},
+                      {'values': [118, 3118], 'ranges': [], 'other': False, 'result': 'TMW'},
+                      {'values': [120, 3120], 'ranges': [], 'other': False, 'result': 'PIH'},
+                      {'values': [121, 3121], 'ranges': [], 'other': False, 'result': 'PRA'},
+                      {'values': [122, 3122], 'ranges': [], 'other': False, 'result': 'SKN'},
+                      {'values': [123, 3123], 'ranges': [], 'other': False, 'result': 'IGN'},
+                      {'values': [124, 3124], 'ranges': [], 'other': False, 'result': 'S14'},
+                      {'values': [125, 3125], 'ranges': [], 'other': False, 'result': 'KJA'},
+                      {'values': [126, 3126], 'ranges': [], 'other': False, 'result': 'PTS'},
+                      {'values': [127, 3127], 'ranges': [], 'other': False, 'result': 'TSM'},
+                      {'values': [128, 3128], 'ranges': [], 'other': False, 'result': 'SGB'},
+                      {'values': [129, 3129], 'ranges': [], 'other': False, 'result': 'BSR'},
+                      {'values': [130, 3130], 'ranges': [], 'other': False, 'result': 'PDG'},
+                      {'values': [131, 3131], 'ranges': [], 'other': False, 'result': 'TMG'},
+                      {'values': [132, 3132], 'ranges': [], 'other': False, 'result': 'CKT'},
+                      {'values': [133, 3133], 'ranges': [], 'other': False, 'result': 'PKG'},
+                      {'values': [134, 3134], 'ranges': [], 'other': False, 'result': 'RPG'},
+                      {'values': [135, 3135], 'ranges': [], 'other': False, 'result': 'BSY'},
+                      {'values': [136, 3136], 'ranges': [], 'other': False, 'result': 'TCS'},
+                      {'values': [137, 3137], 'ranges': [], 'other': False, 'result': 'JPP'},
+                      {'values': [138, 3138], 'ranges': [], 'other': False, 'result': 'WMU'},
+                      {'values': [139, 3139], 'ranges': [], 'other': False, 'result': 'JRT'},
+                      {'values': [140, 3140], 'ranges': [], 'other': False, 'result': 'CPE'},
+                      {'values': [141, 3141], 'ranges': [], 'other': False, 'result': 'STL'},
+                      {'values': [142, 3142], 'ranges': [], 'other': False, 'result': 'KBD'},
+                      {'values': [143, 3143], 'ranges': [], 'other': False, 'result': 'LDU'},
+                      {'values': [144, 3144], 'ranges': [], 'other': False, 'result': 'KHG'},
+                      {'values': [145, 3145], 'ranges': [], 'other': False, 'result': 'BSD'},
+                      {'values': [146, 3146], 'ranges': [], 'other': False, 'result': 'PSG'},
+                      {'values': [147, 3147], 'ranges': [], 'other': False, 'result': 'PNS'},
+                      {'values': [148, 3148], 'ranges': [], 'other': False, 'result': 'PJO'},
+                      {'values': [149, 3149], 'ranges': [], 'other': False, 'result': 'BFT'},
+                      {'values': [150, 3150], 'ranges': [], 'other': False, 'result': 'LMM'},
+                      {'values': [151, 3151], 'ranges': [], 'other': False, 'result': 'SLY'},
+                      {'values': [152, 3152], 'ranges': [], 'other': False, 'result': 'ATR'},
+                      {'values': [153, 3153], 'ranges': [], 'other': False, 'result': 'USJ'},
+                      {'values': [154, 3154], 'ranges': [], 'other': False, 'result': 'BSJ'},
+                      {'values': [155, 3155], 'ranges': [], 'other': False, 'result': 'TTJ'},
+                      {'values': [156, 3156], 'ranges': [], 'other': False, 'result': 'TMR'},
+                      {'values': [157, 3157], 'ranges': [], 'other': False, 'result': 'BPJ'},
+                      {'values': [158, 3158], 'ranges': [], 'other': False, 'result': 'SPL'},
+                      {'values': [159, 3159], 'ranges': [], 'other': False, 'result': 'RLU'},
+                      {'values': [160, 3160], 'ranges': [], 'other': False, 'result': 'MTH'},
+                      {'values': [161, 3161], 'ranges': [], 'other': False, 'result': 'DGG'},
+                      {'values': [162, 3162], 'ranges': [], 'other': False, 'result': 'SEA'},
+                      {'values': [163, 3163], 'ranges': [], 'other': False, 'result': 'JKA'},
+                      {'values': [164, 3164], 'ranges': [], 'other': False, 'result': 'KBS'},
+                      {'values': [165, 3165], 'ranges': [], 'other': False, 'result': 'TKA'},
+                      {'values': [166, 3166], 'ranges': [], 'other': False, 'result': 'PGG'},
+                      {'values': [167, 3167], 'ranges': [], 'other': False, 'result': 'BBG'},
+                      {'values': [168, 3168], 'ranges': [], 'other': False, 'result': 'KLC'},
+                      {'values': [169, 3169], 'ranges': [], 'other': False, 'result': 'CTD'},
+                      {'values': [170, 3170], 'ranges': [], 'other': False, 'result': 'PJA'},
+                      {'values': [171, 3171], 'ranges': [], 'other': False, 'result': 'JMR'},
+                      {'values': [172, 3172], 'ranges': [], 'other': False, 'result': 'TMJ'},
+                      {'values': [173, 3173], 'ranges': [], 'other': False, 'result': 'SCA'},
+                      {'values': [174, 3174], 'ranges': [], 'other': False, 'result': 'BBP'},
+                      {'values': [175, 3175], 'ranges': [], 'other': False, 'result': 'LBG'},
+                      {'values': [176, 3176], 'ranges': [], 'other': False, 'result': 'TPG'},
+                      {'values': [177, 3177], 'ranges': [], 'other': False, 'result': 'JRU'},
+                      {'values': [178, 3178], 'ranges': [], 'other': False, 'result': 'MIN'},
+                      {'values': [179, 3179], 'ranges': [], 'other': False, 'result': 'OUG'},
+                      {'values': [180, 3180], 'ranges': [], 'other': False, 'result': 'KBG'},
+                      {'values': [181, 3181], 'ranges': [], 'other': False, 'result': 'SRO'},
+                      {'values': [182, 3182], 'ranges': [], 'other': False, 'result': 'JPU'},
+                      {'values': [183, 3183], 'ranges': [], 'other': False, 'result': 'JCL'},
+                      {'values': [184, 3184], 'ranges': [], 'other': False, 'result': 'JPN'},
+                      {'values': [185, 3185], 'ranges': [], 'other': False, 'result': 'KCY'},
+                      {'values': [186, 3186], 'ranges': [], 'other': False, 'result': 'JTZ'},
+                      {'values': [188, 3188], 'ranges': [], 'other': False, 'result': 'PLT'},
+                      {'values': [189, 3189], 'ranges': [], 'other': False, 'result': 'BNH'},
+                      {'values': [190, 3190], 'ranges': [], 'other': False, 'result': 'BTR'},
+                      {'values': [191, 3191], 'ranges': [], 'other': False, 'result': 'KPT'},
+                      {'values': [192, 3192], 'ranges': [], 'other': False, 'result': 'MRD'},
+                      {'values': [193, 3193], 'ranges': [], 'other': False, 'result': 'MKH'},
+                      {'values': [194, 3194], 'ranges': [], 'other': False, 'result': 'SRK'},
+                      {'values': [195, 3195], 'ranges': [], 'other': False, 'result': 'BWK'},
+                      {'values': [196, 3196], 'ranges': [], 'other': False, 'result': 'JHL'},
+                      {'values': [197, 3197], 'ranges': [], 'other': False, 'result': 'TNM'},
+                      {'values': [198, 3198], 'ranges': [], 'other': False, 'result': 'TDA'},
+                      {'values': [199, 3199], 'ranges': [], 'other': False, 'result': 'JTH'},
+                      {'values': [201, 3201], 'ranges': [], 'other': False, 'result': 'PDA'},
+                      {'values': [202, 3202], 'ranges': [], 'other': False, 'result': 'RWG'},
+                      {'values': [203, 3203], 'ranges': [], 'other': False, 'result': 'SJM'},
+                      {'values': [204, 3204], 'ranges': [], 'other': False, 'result': 'BTW'},
+                      {'values': [205, 3205], 'ranges': [], 'other': False, 'result': 'SNG'},
+                      {'values': [206, 3206], 'ranges': [], 'other': False, 'result': 'TBM'},
+                      {'values': [207, 3207], 'ranges': [], 'other': False, 'result': 'BCM'},
+                      {'values': [208, 3208], 'ranges': [], 'other': False, 'result': 'JSI'},
+                      {'values': [209, 3209], 'ranges': [], 'other': False, 'result': 'STW'},
+                      {'values': [210, 3210], 'ranges': [], 'other': False, 'result': 'TMM'},
+                      {'values': [211, 3211], 'ranges': [], 'other': False, 'result': 'TPD'},
+                      {'values': [212, 3212], 'ranges': [], 'other': False, 'result': 'JMA'},
+                      {'values': [213, 3213], 'ranges': [], 'other': False, 'result': 'JKB'},
+                      {'values': [214, 3214], 'ranges': [], 'other': False, 'result': 'JGA'},
+                      {'values': [215, 3215], 'ranges': [], 'other': False, 'result': 'JKP'},
+                      {'values': [216, 3216], 'ranges': [], 'other': False, 'result': 'SKI'},
+                      {'values': [217, 3217], 'ranges': [], 'other': False, 'result': 'TMB'},
+                      {'values': [220, 3220], 'ranges': [], 'other': False, 'result': 'GHS'},
+                      {'values': [221, 3221], 'ranges': [], 'other': False, 'result': 'TSK'},
+                      {'values': [222, 3222], 'ranges': [], 'other': False, 'result': 'TDC'},
+                      {'values': [223, 3223], 'ranges': [], 'other': False, 'result': 'TRJ'},
+                      {'values': [224, 3224], 'ranges': [], 'other': False, 'result': 'JAH'},
+                      {'values': [225, 3225], 'ranges': [], 'other': False, 'result': 'TIH'},
+                      {'values': [226, 3226], 'ranges': [], 'other': False, 'result': 'JPR'},
+                      {'values': [227, 3227], 'ranges': [], 'other': False, 'result': 'KSB'},
+                      {'values': [228, 3228], 'ranges': [], 'other': False, 'result': 'INN'},
+                      {'values': [229, 3229], 'ranges': [], 'other': False, 'result': 'TSJ'},
+                      {'values': [230, 3230], 'ranges': [], 'other': False, 'result': 'SSH'},
+                      {'values': [231, 3231], 'ranges': [], 'other': False, 'result': 'BBM'},
+                      {'values': [232, 3232], 'ranges': [], 'other': False, 'result': 'TMD'},
+                      {'values': [233, 3233], 'ranges': [], 'other': False, 'result': 'BEN'},
+                      {'values': [234, 3234], 'ranges': [], 'other': False, 'result': 'SRM'},
+                      {'values': [235, 3235], 'ranges': [], 'other': False, 'result': 'SBM'},
+                      {'values': [236, 3236], 'ranges': [], 'other': False, 'result': 'UYB'},
+                      {'values': [237, 3237], 'ranges': [], 'other': False, 'result': 'KLS'},
+                      {'values': [238, 3238], 'ranges': [], 'other': False, 'result': 'JKT'},
+                      {'values': [239, 3239], 'ranges': [], 'other': False, 'result': 'KMY'},
+                      {'values': [240, 3240], 'ranges': [], 'other': False, 'result': 'KAP'},
+                      {'values': [241, 3241], 'ranges': [], 'other': False, 'result': 'DJA'},
+                      {'values': [242, 3242], 'ranges': [], 'other': False, 'result': 'TKK'},
+                      {'values': [243, 3243], 'ranges': [], 'other': False, 'result': 'KKR'},
+                      {'values': [244, 3244], 'ranges': [], 'other': False, 'result': 'GRT'},
+                      {'values': [245, 3245], 'ranges': [], 'other': False, 'result': 'BDR'},
+                      {'values': [246, 3246], 'ranges': [], 'other': False, 'result': 'BGH'},
+                      {'values': [247, 3247], 'ranges': [], 'other': False, 'result': 'BPR'},
+                      {'values': [249, 3249], 'ranges': [], 'other': False, 'result': 'TAI'},
+                      {'values': [248, 3248], 'ranges': [], 'other': False, 'result': 'JTS'},
+                      {'values': [250, 3250], 'ranges': [], 'other': False, 'result': 'TEA'},
+                      {'values': [251, 3251], 'ranges': [], 'other': False, 'result': 'KPR'},
+                      {'values': [252, 3252], 'ranges': [], 'other': False, 'result': 'TMA'},
+                      {'values': [253, 3253], 'ranges': [], 'other': False, 'result': 'JTT'},
+                      {'values': [254, 3254], 'ranges': [], 'other': False, 'result': 'KPH'},
+                      {'values': [255, 3255], 'ranges': [], 'other': False, 'result': 'SBP'},
+                      {'values': [256, 3256], 'ranges': [], 'other': False, 'result': 'PBR'},
+                      {'values': [257, 3257], 'ranges': [], 'other': False, 'result': 'RAU'},
+                      {'values': [258, 3258], 'ranges': [], 'other': False, 'result': 'JTA'},
+                      {'values': [259, 3259], 'ranges': [], 'other': False, 'result': 'SAN'},
+                      {'values': [260, 3260], 'ranges': [], 'other': False, 'result': 'KDN'},
+                      {'values': [261, 3261], 'ranges': [], 'other': False, 'result': 'GMG'},
+                      {'values': [262, 3262], 'ranges': [], 'other': False, 'result': 'TCT'},
+                      {'values': [263, 3263], 'ranges': [], 'other': False, 'result': 'BTA'},
+                      {'values': [264, 3264], 'ranges': [], 'other': False, 'result': 'JBH'},
+                      {'values': [265, 3265], 'ranges': [], 'other': False, 'result': 'JAI'},
+                      {'values': [266, 3266], 'ranges': [], 'other': False, 'result': 'JDK'},
+                      {'values': [267, 3267], 'ranges': [], 'other': False, 'result': 'TDI'},
+                      {'values': [268, 3268], 'ranges': [], 'other': False, 'result': 'BBT'},
+                      {'values': [269, 3269], 'ranges': [], 'other': False, 'result': 'MKA'},
+                      {'values': [270, 3270], 'ranges': [], 'other': False, 'result': 'BPI'},
+                      {'values': [273, 3273], 'ranges': [], 'other': False, 'result': 'LHA'},
+                      {'values': [277, 3277], 'ranges': [], 'other': False, 'result': 'WSU'},
+                      {'values': [278, 3278], 'ranges': [], 'other': False, 'result': 'JPI'},
+                      {'values': [274, 3274], 'ranges': [], 'other': False, 'result': 'STG'},
+                      {'values': [275, 3275], 'ranges': [], 'other': False, 'result': 'MSL'},
+                      {'values': [276, 3276], 'ranges': [], 'other': False, 'result': 'JAS'},
+                      {'values': [279, 3279], 'ranges': [], 'other': False, 'result': 'PTJ'},
+                      {'values': [280, 3280], 'ranges': [], 'other': False, 'result': 'KDA'},
+                      {'values': [281, 3281], 'ranges': [], 'other': False, 'result': 'PLT'},
+                      {'values': [282, 3282], 'ranges': [], 'other': False, 'result': 'PTT'},
+                      {'values': [283, 3283], 'ranges': [], 'other': False, 'result': 'PSE'},
+                      {'values': [284, 3284], 'ranges': [], 'other': False, 'result': 'BSP'},
+                      {'values': [285, 3285], 'ranges': [], 'other': False, 'result': 'BMC'},
+                      {'values': [286, 3286], 'ranges': [], 'other': False, 'result': 'BIH'},
+                      {'values': [287, 3287], 'ranges': [], 'other': False, 'result': 'SUA'},
+                      {'values': [288, 3288], 'ranges': [], 'other': False, 'result': 'SPT'},
+                      {'values': [289, 3289], 'ranges': [], 'other': False, 'result': 'TEE'},
+                      {'values': [290, 3290], 'ranges': [], 'other': False, 'result': 'TDY'},
+                      {'values': [291, 3291], 'ranges': [], 'other': False, 'result': 'BSL'},
+                      {'values': [292, 3292], 'ranges': [], 'other': False, 'result': 'BMJ'},
+                      {'values': [293, 3293], 'ranges': [], 'other': False, 'result': 'BSA'},
+                      {'values': [294, 3294], 'ranges': [], 'other': False, 'result': 'KKM'},
+                      {'values': [295, 3295], 'ranges': [], 'other': False, 'result': 'BKR'},
+                      {'values': [296, 3296], 'ranges': [], 'other': False, 'result': 'BJL'},
+                      {'values': [701, 3701], 'ranges': [], 'other': False, 'result': 'IKB'},
+                      {'values': [702, 3702], 'ranges': [], 'other': False, 'result': 'IPJ'},
+                      {'values': [703, 3703], 'ranges': [], 'other': False, 'result': 'IWS'},
+                      {'values': [704, 3704], 'ranges': [], 'other': False, 'result': 'IJK'}]},
+ 'CACBRCH': {'kind': 'value', 'character': False, 'rules': [{'values': [2, 18, 35, 38, 40, 41, 53, 66, 120,
+                                   124, 128, 129, 141, 148, 169, 170, 225, 226, 230, 232, 236, 248, 262, 267,
+                                   802, 812, 816, 818], 'ranges': [], 'other': False, 'result': '911'},
+                       {'values': [3, 15, 19, 22, 26, 29, 36, 46, 56, 69, 83, 94, 96, 97, 701, 118, 122, 125,
+                                   131, 132, 136, 138, 145, 151, 155, 157, 162, 163, 270, 167, 168, 173, 178,
+                                   179, 195, 198, 180, 196, 197, 202, 220, 229, 241, 252, 280, 811, 815, 822,
+                                   103, 821, 825, 269, 284, 285, 288, 289, 702], 'ranges': [],
+                        'other': False, 'result': '912'},
+                       {'values': [27, 42, 60, 68, 88, 121, 154, 177, 204, 206, 255, 801, 826], 'ranges': [],
+                        'other': False, 'result': '916'},
+                       {'values': [6, 54, 107, 114, 126, 150, 159, 171, 205, 253, 265, 266, 808, 817],
+                        'ranges': [], 'other': False, 'result': '915'}, {'values': [7, 37, 52, 59, 61, 79,
+                                   89, 105, 110, 147, 174, 176, 216, 217, 222, 286, 804, 805, 287, 290],
+                        'ranges': [], 'other': False, 'result': '914'}, {'values': [20, 25, 43, 78, 81, 92,
+                                   109, 127, 133, 135, 153, 199, 201, 203, 221, 240, 250, 268, 814, 820],
+                        'ranges': [], 'other': False, 'result': '913'},
+                       {'values': [], 'ranges': [], 'other': True, 'result': '000'}]},
+ 'CACNAME': {'kind': 'value', 'character': False, 'rules': [{'values': [2, 18, 35, 38, 40, 41, 53, 66, 120,
+                                   124, 128, 129, 141, 148, 169, 170, 225, 226, 230, 232, 236, 248, 262, 267,
+                                   802, 812, 816, 818], 'ranges': [], 'other': False,
+                        'result': 'CAC-K. LUMPUR '}, {'values': [3, 15, 19, 22, 26, 29, 36, 46, 56, 69, 83,
+                                   94, 96, 97, 701, 118, 122, 125, 131, 132, 136, 138, 145, 151, 155, 157,
+                                   162, 163, 270, 167, 168, 173, 178, 179, 195, 198, 180, 196, 197, 202, 220,
+                                   229, 241, 252, 280, 811, 815, 822, 103, 821, 825, 269, 284, 285, 288, 289,
+                                   702], 'ranges': [], 'other': False, 'result': 'CAC-CITY CENTRE'},
+                       {'values': [27, 42, 60, 68, 88, 121, 154, 177, 204, 206, 255, 801, 826], 'ranges': [],
+                        'other': False, 'result': 'CAC-BUTTERWOTH'},
+                       {'values': [6, 54, 107, 114, 126, 150, 159, 171, 205, 253, 265, 266, 808, 817],
+                        'ranges': [], 'other': False, 'result': 'CAC-PENANG'}, {'values': [7, 37, 52, 59, 61,
+                                   79, 89, 105, 110, 147, 174, 176, 216, 217, 222, 286, 804, 805, 287, 290],
+                        'ranges': [], 'other': False, 'result': 'CAC-JOHOR BAHRU'}, {'values': [20, 25, 43,
+                                   78, 81, 92, 109, 127, 133, 135, 153, 199, 201, 203, 221, 240, 250, 268,
+                                   814, 820], 'ranges': [], 'other': False, 'result': 'CAC-KELANG'},
+                       {'values': [], 'ranges': [], 'other': True, 'result': 'NON CAC'}]},
+ 'REGIOFF': {'kind': 'value', 'character': False, 'rules': [{'values': [3, 22, 40, 46, 53, 56, 120, 122, 129,
+                                   136, 155, 168, 169, 170, 173, 220, 225, 226, 232, 252, 262, 802, 818, 284,
+                                   285], 'ranges': [], 'other': False, 'result': 'SELWP1'}, {'values': [2,
+                                   15, 29, 41, 66, 83, 94, 96, 97, 701, 103, 118, 128, 138, 141, 151, 178,
+                                   195, 196, 197, 248, 821, 822], 'ranges': [], 'other': False,
+                        'result': 'SELWP2'}, {'values': [18, 19, 26, 35, 36, 38, 81, 124, 125, 131, 145, 148,
+                                   157, 162, 163, 167, 179, 198, 230, 241, 267, 269, 270, 280, 825],
+                        'ranges': [], 'other': False, 'result': 'SELWP3'}, {'values': [20, 25, 31, 43, 69,
+                                   73, 78, 92, 109, 127, 133, 135, 153, 180, 199, 201, 202, 203, 221, 235,
+                                   240, 250, 268, 814, 820, 279, 288, 289, 702], 'ranges': [],
+                        'other': False, 'result': 'SELWP4'}, {'values': [7, 21, 28, 37, 47, 52, 59, 61, 75,
+                                   79, 87, 89, 91, 93, 102, 105, 110, 144, 147, 174, 176, 216, 217, 222, 224,
+                                   234, 242, 247, 286, 804, 805, 287, 290], 'ranges': [], 'other': False,
+                        'result': 'JOHOR'}, {'values': [6, 10, 11, 27, 34, 42, 54, 57, 60, 68, 70, 74, 77,
+                                   86, 88, 104, 107, 114, 121, 126, 150, 154, 159, 164, 171, 177, 204, 205,
+                                   206, 213, 238, 253, 255, 258, 265, 266, 801, 806, 808, 817, 826, 704],
+                        'ranges': [], 'other': False, 'result': 'PNGKDHPLS'}, {'values': [5, 9, 23, 49, 51,
+                                   67, 71, 76, 80, 85, 95, 108, 123, 137, 146, 152, 158, 207, 208, 209, 210,
+                                   211, 243, 244, 245, 246, 249, 251, 256, 809], 'ranges': [],
+                        'other': False, 'result': 'PERAK'}, {'values': [4, 16, 17, 24, 39, 45, 63, 64, 65,
+                                   111, 156, 160, 165, 172, 212, 223, 231, 254, 800, 807], 'ranges': [],
+                        'other': False, 'result': 'MLKNSEM'}, {'values': [8, 13, 14, 30, 48, 106, 113, 116,
+                                   117, 139, 233, 237, 239, 257, 260, 261, 263, 264, 277, 827, 819, 703],
+                        'ranges': [], 'other': False, 'result': 'PAHKELTER'}, {'values': [32, 50, 58, 90,
+                                   130, 175, 182, 183, 184, 185, 273, 274, 275, 186, 189, 190, 191, 192, 193,
+                                   194, 259, 813, 281], 'ranges': [], 'other': False, 'result': 'SARAWAK'},
+                       {'values': [33, 44, 55, 62, 72, 112, 115, 140, 142, 143, 149, 161, 228, 803, 278, 276,
+                                   282, 283], 'ranges': [], 'other': False, 'result': 'SABAHLBN'},
+                       {'values': [], 'ranges': [], 'other': True, 'result': 'NON REGION'}]},
+ 'REGNEW': {'kind': 'value', 'character': False, 'rules': [{'values': [2, 3, 22, 46, 53, 56, 120, 129, 136,
+                                  169, 170, 173, 196, 226, 232, 252, 262, 284, 285, 802, 812], 'ranges': [],
+                       'other': False, 'result': 'WS I'}, {'values': [15, 29, 40, 41, 66, 83, 96, 97, 103,
+                                  118, 128, 141, 151, 195, 197, 248, 269, 701, 818, 822], 'ranges': [],
+                       'other': False, 'result': 'WS II'}, {'values': [18, 19, 35, 36, 81, 124, 125, 131,
+                                  135, 145, 148, 162, 167, 180, 220, 241, 267, 280, 815, 816, 820],
+                       'ranges': [], 'other': False, 'result': 'WS III'}, {'values': [26, 38, 94, 122, 138,
+                                  153, 155, 157, 163, 168, 178, 179, 198, 225, 230, 250, 270, 279, 288, 289,
+                                  702, 811, 821, 825], 'ranges': [], 'other': False, 'result': 'WS IV'},
+                      {'values': [20, 25, 31, 43, 69, 73, 78, 92, 109, 127, 133, 199, 201, 202, 203, 221,
+                                  235, 240, 268, 814], 'ranges': [], 'other': False, 'result': 'WS V'},
+                      {'values': [7, 37, 52, 59, 61, 79, 87, 89, 91, 93, 102, 105, 110, 144, 147, 174, 176,
+                                  216, 217, 222, 234, 286, 287, 290, 804, 805], 'ranges': [], 'other': False,
+                       'result': 'S I'}, {'values': [4, 16, 17, 21, 24, 28, 39, 45, 47, 63, 64, 65, 75, 111,
+                                  156, 160, 165, 172, 224, 231, 242, 247, 254, 800, 807], 'ranges': [],
+                       'other': False, 'result': 'S II'}, {'values': [6, 10, 34, 54, 70, 74, 77, 86, 104,
+                                  107, 114, 126, 150, 159, 171, 205, 238, 258, 265, 266, 806, 808, 817, 704],
+                       'ranges': [], 'other': False, 'result': 'N I'}, {'values': [11, 23, 27, 42, 57, 60,
+                                  68, 88, 108, 121, 154, 164, 177, 204, 206, 211, 243, 249, 256, 801, 824,
+                                  826], 'ranges': [], 'other': False, 'result': 'N II'}, {'values': [5, 9,
+                                  49, 51, 67, 71, 76, 80, 85, 95, 123, 137, 146, 152, 158, 207, 208, 209,
+                                  210, 244, 245, 251, 809, 823], 'ranges': [], 'other': False,
+                       'result': 'CTR'}, {'values': [8, 13, 14, 30, 48, 106, 113, 116, 117, 139, 233, 237,
+                                  239, 257, 260, 261, 263, 264, 277, 819, 827, 703], 'ranges': [],
+                       'other': False, 'result': 'EST'}, {'values': [32, 50, 58, 90, 130, 175, 182, 183, 184,
+                                  185, 273, 274, 275, 186, 189, 190, 191, 192, 193, 194, 259, 281, 813],
+                       'ranges': [], 'other': False, 'result': 'SRW'}, {'values': [33, 44, 55, 62, 72, 112,
+                                  115, 140, 142, 143, 149, 161, 228, 278, 276, 282, 283, 803], 'ranges': [],
+                       'other': False, 'result': 'SAB'},
+                      {'values': [], 'ranges': [], 'other': True, 'result': 'OFF'}]},
+ 'CTYPE': {'kind': 'value', 'character': True,
+           'rules': [{'values': ['BP', 'BC'], 'ranges': [], 'other': False, 'result': '01'},
+                     {'values': ['BB'], 'ranges': [], 'other': False, 'result': '02'},
+                     {'values': ['BI'], 'ranges': [], 'other': False, 'result': '03'},
+                     {'values': ['BJ'], 'ranges': [], 'other': False, 'result': '07'},
+                     {'values': ['BQ'], 'ranges': [], 'other': False, 'result': '11'},
+                     {'values': ['BM'], 'ranges': [], 'other': False, 'result': '12'},
+                     {'values': ['BN'], 'ranges': [], 'other': False, 'result': '13'},
+                     {'values': ['BG'], 'ranges': [], 'other': False, 'result': '17'},
+                     {'values': ['BR', 'BF', 'BH', 'BZ', 'BU', 'AD', 'BT', 'BV', 'BS'], 'ranges': [],
+                      'other': False, 'result': '20'},
+                     {'values': ['AC', 'DD', 'CG', 'CA', 'CC', 'CB', 'CD', 'CF'], 'ranges': [],
+                      'other': False, 'result': '60'},
+                     {'values': ['DA'], 'ranges': [], 'other': False, 'result': '71'},
+                     {'values': ['DB'], 'ranges': [], 'other': False, 'result': '72'},
+                     {'values': ['DC'], 'ranges': [], 'other': False, 'result': '74'},
+                     {'values': ['EC', 'EA', 'EJ'], 'ranges': [], 'other': False, 'result': '76'},
+                     {'values': ['FA'], 'ranges': [], 'other': False, 'result': '79'},
+                     {'values': ['BW', 'BA', 'BE'], 'ranges': [], 'other': False, 'result': '81'},
+                     {'values': ['EB', 'CE', 'GA'], 'ranges': [], 'other': False, 'result': '85'}]},
+ 'BRCHRVR': {'kind': 'value', 'character': True,
+             'rules': [{'values': ['PCS'], 'ranges': [], 'other': False, 'result': 1},
+                       {'values': ['JSS'], 'ranges': [], 'other': False, 'result': 2},
+                       {'values': ['JRC'], 'ranges': [], 'other': False, 'result': 3},
+                       {'values': ['MLK'], 'ranges': [], 'other': False, 'result': 4},
+                       {'values': ['IMO'], 'ranges': [], 'other': False, 'result': 5},
+                       {'values': ['PPG'], 'ranges': [], 'other': False, 'result': 6},
+                       {'values': ['JBU'], 'ranges': [], 'other': False, 'result': 7},
+                       {'values': ['KTN'], 'ranges': [], 'other': False, 'result': 8},
+                       {'values': ['JYK'], 'ranges': [], 'other': False, 'result': 9},
+                       {'values': ['ASR'], 'ranges': [], 'other': False, 'result': 10},
+                       {'values': ['GRN'], 'ranges': [], 'other': False, 'result': 11},
+                       {'values': ['PPH'], 'ranges': [], 'other': False, 'result': 12},
+                       {'values': ['KBU'], 'ranges': [], 'other': False, 'result': 13},
+                       {'values': ['TMH'], 'ranges': [], 'other': False, 'result': 14},
+                       {'values': ['KPG'], 'ranges': [], 'other': False, 'result': 15},
+                       {'values': ['NLI'], 'ranges': [], 'other': False, 'result': 16},
+                       {'values': ['TPN'], 'ranges': [], 'other': False, 'result': 17},
+                       {'values': ['PJN'], 'ranges': [], 'other': False, 'result': 18},
+                       {'values': ['DUA'], 'ranges': [], 'other': False, 'result': 19},
+                       {'values': ['TCL'], 'ranges': [], 'other': False, 'result': 20},
+                       {'values': ['BPT'], 'ranges': [], 'other': False, 'result': 21},
+                       {'values': ['SMY'], 'ranges': [], 'other': False, 'result': 22},
+                       {'values': ['KMT'], 'ranges': [], 'other': False, 'result': 23},
+                       {'values': ['RSH'], 'ranges': [], 'other': False, 'result': 24},
+                       {'values': ['SAM'], 'ranges': [], 'other': False, 'result': 25},
+                       {'values': ['SPG'], 'ranges': [], 'other': False, 'result': 26},
+                       {'values': ['NTL'], 'ranges': [], 'other': False, 'result': 27},
+                       {'values': ['MUA'], 'ranges': [], 'other': False, 'result': 28},
+                       {'values': ['JRL'], 'ranges': [], 'other': False, 'result': 29},
+                       {'values': ['KTU'], 'ranges': [], 'other': False, 'result': 30},
+                       {'values': ['SKC'], 'ranges': [], 'other': False, 'result': 31},
+                       {'values': ['WSS'], 'ranges': [], 'other': False, 'result': 32},
+                       {'values': ['KKU'], 'ranges': [], 'other': False, 'result': 33},
+                       {'values': ['KGR'], 'ranges': [], 'other': False, 'result': 34},
+                       {'values': ['SSA'], 'ranges': [], 'other': False, 'result': 35},
+                       {'values': ['SS2'], 'ranges': [], 'other': False, 'result': 36},
+                       {'values': ['TSA'], 'ranges': [], 'other': False, 'result': 37},
+                       {'values': ['JKL'], 'ranges': [], 'other': False, 'result': 38},
+                       {'values': ['KKG'], 'ranges': [], 'other': False, 'result': 39},
+                       {'values': ['JSB'], 'ranges': [], 'other': False, 'result': 40},
+                       {'values': ['JIH'], 'ranges': [], 'other': False, 'result': 41},
+                       {'values': ['BMM'], 'ranges': [], 'other': False, 'result': 42},
+                       {'values': ['BTG'], 'ranges': [], 'other': False, 'result': 43},
+                       {'values': ['TWU'], 'ranges': [], 'other': False, 'result': 44},
+                       {'values': ['SRB'], 'ranges': [], 'other': False, 'result': 45},
+                       {'values': ['APG'], 'ranges': [], 'other': False, 'result': 46},
+                       {'values': ['SGM'], 'ranges': [], 'other': False, 'result': 47},
+                       {'values': ['MTK'], 'ranges': [], 'other': False, 'result': 48},
+                       {'values': ['JLP'], 'ranges': [], 'other': False, 'result': 49},
+                       {'values': ['MRI'], 'ranges': [], 'other': False, 'result': 50},
+                       {'values': ['SMG'], 'ranges': [], 'other': False, 'result': 51},
+                       {'values': ['UTM'], 'ranges': [], 'other': False, 'result': 52},
+                       {'values': ['TMI'], 'ranges': [], 'other': False, 'result': 53},
+                       {'values': ['BBB'], 'ranges': [], 'other': False, 'result': 54},
+                       {'values': ['LBN'], 'ranges': [], 'other': False, 'result': 55},
+                       {'values': ['KJG'], 'ranges': [], 'other': False, 'result': 56},
+                       {'values': ['SPI'], 'ranges': [], 'other': False, 'result': 57},
+                       {'values': ['SBU'], 'ranges': [], 'other': False, 'result': 58},
+                       {'values': ['PKL'], 'ranges': [], 'other': False, 'result': 59},
+                       {'values': ['BAM'], 'ranges': [], 'other': False, 'result': 60},
+                       {'values': ['KLI'], 'ranges': [], 'other': False, 'result': 61},
+                       {'values': ['SDK'], 'ranges': [], 'other': False, 'result': 62},
+                       {'values': ['GMS'], 'ranges': [], 'other': False, 'result': 63},
+                       {'values': ['PDN'], 'ranges': [], 'other': False, 'result': 64},
+                       {'values': ['BHU'], 'ranges': [], 'other': False, 'result': 65},
+                       {'values': ['BDA'], 'ranges': [], 'other': False, 'result': 66},
+                       {'values': ['CMR'], 'ranges': [], 'other': False, 'result': 67},
+                       {'values': ['SAT'], 'ranges': [], 'other': False, 'result': 68},
+                       {'values': ['BKI'], 'ranges': [], 'other': False, 'result': 69},
+                       {'values': ['PSA'], 'ranges': [], 'other': False, 'result': 70},
+                       {'values': ['BCG'], 'ranges': [], 'other': False, 'result': 71},
+                       {'values': ['PPR'], 'ranges': [], 'other': False, 'result': 72},
+                       {'values': ['SPK'], 'ranges': [], 'other': False, 'result': 73},
+                       {'values': ['SIK'], 'ranges': [], 'other': False, 'result': 74},
+                       {'values': ['CAH'], 'ranges': [], 'other': False, 'result': 75},
+                       {'values': ['PRS'], 'ranges': [], 'other': False, 'result': 76},
+                       {'values': ['PLI'], 'ranges': [], 'other': False, 'result': 77},
+                       {'values': ['SJA'], 'ranges': [], 'other': False, 'result': 78},
+                       {'values': ['MSI'], 'ranges': [], 'other': False, 'result': 79},
+                       {'values': ['MLB'], 'ranges': [], 'other': False, 'result': 80},
+                       {'values': ['SBH'], 'ranges': [], 'other': False, 'result': 81},
+                       {'values': ['MCG'], 'ranges': [], 'other': False, 'result': 82},
+                       {'values': ['JBB'], 'ranges': [], 'other': False, 'result': 83},
+                       {'values': ['PMS'], 'ranges': [], 'other': False, 'result': 84},
+                       {'values': ['SST'], 'ranges': [], 'other': False, 'result': 85},
+                       {'values': ['CLN'], 'ranges': [], 'other': False, 'result': 86},
+                       {'values': ['MSG'], 'ranges': [], 'other': False, 'result': 87},
+                       {'values': ['KUM'], 'ranges': [], 'other': False, 'result': 88},
+                       {'values': ['TPI'], 'ranges': [], 'other': False, 'result': 89},
+                       {'values': ['BTL'], 'ranges': [], 'other': False, 'result': 90},
+                       {'values': ['KUG'], 'ranges': [], 'other': False, 'result': 91},
+                       {'values': ['KLG'], 'ranges': [], 'other': False, 'result': 92},
+                       {'values': ['EDU'], 'ranges': [], 'other': False, 'result': 93},
+                       {'values': ['STP'], 'ranges': [], 'other': False, 'result': 94},
+                       {'values': ['TIN'], 'ranges': [], 'other': False, 'result': 95},
+                       {'values': ['SGK'], 'ranges': [], 'other': False, 'result': 96},
+                       {'values': ['HSL'], 'ranges': [], 'other': False, 'result': 97},
+                       {'values': ['TCY'], 'ranges': [], 'other': False, 'result': 98},
+                       {'values': ['XXX'], 'ranges': [], 'other': False, 'result': 99},
+                       {'values': ['YYY'], 'ranges': [], 'other': False, 'result': 100},
+                       {'values': ['KBR'], 'ranges': [], 'other': False, 'result': 101},
+                       {'values': ['PRJ'], 'ranges': [], 'other': False, 'result': 102},
+                       {'values': ['JJG'], 'ranges': [], 'other': False, 'result': 103},
+                       {'values': ['KKL'], 'ranges': [], 'other': False, 'result': 104},
+                       {'values': ['KTI'], 'ranges': [], 'other': False, 'result': 105},
+                       {'values': ['CKI'], 'ranges': [], 'other': False, 'result': 106},
+                       {'values': ['JLT'], 'ranges': [], 'other': False, 'result': 107},
+                       {'values': ['BSI'], 'ranges': [], 'other': False, 'result': 108},
+                       {'values': ['KSR'], 'ranges': [], 'other': False, 'result': 109},
+                       {'values': ['TJJ'], 'ranges': [], 'other': False, 'result': 110},
+                       {'values': ['AKH'], 'ranges': [], 'other': False, 'result': 111},
+                       {'values': ['LDO'], 'ranges': [], 'other': False, 'result': 112},
+                       {'values': ['TML'], 'ranges': [], 'other': False, 'result': 113},
+                       {'values': ['BBA'], 'ranges': [], 'other': False, 'result': 114},
+                       {'values': ['KNG'], 'ranges': [], 'other': False, 'result': 115},
+                       {'values': ['TRI'], 'ranges': [], 'other': False, 'result': 116},
+                       {'values': ['KKI'], 'ranges': [], 'other': False, 'result': 117},
+                       {'values': ['TMW'], 'ranges': [], 'other': False, 'result': 118},
+                       {'values': ['BNV'], 'ranges': [], 'other': False, 'result': 119},
+                       {'values': ['PIH'], 'ranges': [], 'other': False, 'result': 120},
+                       {'values': ['PRA'], 'ranges': [], 'other': False, 'result': 121},
+                       {'values': ['SKN'], 'ranges': [], 'other': False, 'result': 122},
+                       {'values': ['IGN'], 'ranges': [], 'other': False, 'result': 123},
+                       {'values': ['S14'], 'ranges': [], 'other': False, 'result': 124},
+                       {'values': ['KJA'], 'ranges': [], 'other': False, 'result': 125},
+                       {'values': ['PTS'], 'ranges': [], 'other': False, 'result': 126},
+                       {'values': ['TSM'], 'ranges': [], 'other': False, 'result': 127},
+                       {'values': ['SGB'], 'ranges': [], 'other': False, 'result': 128},
+                       {'values': ['BSR'], 'ranges': [], 'other': False, 'result': 129},
+                       {'values': ['PDG'], 'ranges': [], 'other': False, 'result': 130},
+                       {'values': ['TMG'], 'ranges': [], 'other': False, 'result': 131},
+                       {'values': ['CKT'], 'ranges': [], 'other': False, 'result': 132},
+                       {'values': ['PKG'], 'ranges': [], 'other': False, 'result': 133},
+                       {'values': ['RPG'], 'ranges': [], 'other': False, 'result': 134},
+                       {'values': ['BSY'], 'ranges': [], 'other': False, 'result': 135},
+                       {'values': ['TCS'], 'ranges': [], 'other': False, 'result': 136},
+                       {'values': ['JPP'], 'ranges': [], 'other': False, 'result': 137},
+                       {'values': ['WMU'], 'ranges': [], 'other': False, 'result': 138},
+                       {'values': ['JRT'], 'ranges': [], 'other': False, 'result': 139},
+                       {'values': ['CPE'], 'ranges': [], 'other': False, 'result': 140},
+                       {'values': ['STL'], 'ranges': [], 'other': False, 'result': 141},
+                       {'values': ['KBD'], 'ranges': [], 'other': False, 'result': 142},
+                       {'values': ['LDU'], 'ranges': [], 'other': False, 'result': 143},
+                       {'values': ['KHG'], 'ranges': [], 'other': False, 'result': 144},
+                       {'values': ['BSD'], 'ranges': [], 'other': False, 'result': 145},
+                       {'values': ['PSG'], 'ranges': [], 'other': False, 'result': 146},
+                       {'values': ['PNS'], 'ranges': [], 'other': False, 'result': 147},
+                       {'values': ['PJO'], 'ranges': [], 'other': False, 'result': 148},
+                       {'values': ['BFT'], 'ranges': [], 'other': False, 'result': 149},
+                       {'values': ['LMM'], 'ranges': [], 'other': False, 'result': 150},
+                       {'values': ['SLY'], 'ranges': [], 'other': False, 'result': 151},
+                       {'values': ['ATR'], 'ranges': [], 'other': False, 'result': 152},
+                       {'values': ['USJ'], 'ranges': [], 'other': False, 'result': 153},
+                       {'values': ['BSJ'], 'ranges': [], 'other': False, 'result': 154},
+                       {'values': ['TTJ'], 'ranges': [], 'other': False, 'result': 155},
+                       {'values': ['TMR'], 'ranges': [], 'other': False, 'result': 156},
+                       {'values': ['BPJ'], 'ranges': [], 'other': False, 'result': 157},
+                       {'values': ['SPL'], 'ranges': [], 'other': False, 'result': 158},
+                       {'values': ['RLU'], 'ranges': [], 'other': False, 'result': 159},
+                       {'values': ['MTH'], 'ranges': [], 'other': False, 'result': 160},
+                       {'values': ['DGG'], 'ranges': [], 'other': False, 'result': 161},
+                       {'values': ['SEA'], 'ranges': [], 'other': False, 'result': 162},
+                       {'values': ['JKA'], 'ranges': [], 'other': False, 'result': 163},
+                       {'values': ['KBS'], 'ranges': [], 'other': False, 'result': 164},
+                       {'values': ['TKA'], 'ranges': [], 'other': False, 'result': 165},
+                       {'values': ['PGG'], 'ranges': [], 'other': False, 'result': 166},
+                       {'values': ['BBG'], 'ranges': [], 'other': False, 'result': 167},
+                       {'values': ['KLC'], 'ranges': [], 'other': False, 'result': 168},
+                       {'values': ['CTD'], 'ranges': [], 'other': False, 'result': 169},
+                       {'values': ['PJA'], 'ranges': [], 'other': False, 'result': 170},
+                       {'values': ['JMR'], 'ranges': [], 'other': False, 'result': 171},
+                       {'values': ['TMJ'], 'ranges': [], 'other': False, 'result': 172},
+                       {'values': ['SCA'], 'ranges': [], 'other': False, 'result': 173},
+                       {'values': ['BBP'], 'ranges': [], 'other': False, 'result': 174},
+                       {'values': ['LBG'], 'ranges': [], 'other': False, 'result': 175},
+                       {'values': ['TPG'], 'ranges': [], 'other': False, 'result': 176},
+                       {'values': ['JRU'], 'ranges': [], 'other': False, 'result': 177},
+                       {'values': ['MIN'], 'ranges': [], 'other': False, 'result': 178},
+                       {'values': ['OUG'], 'ranges': [], 'other': False, 'result': 179},
+                       {'values': ['KBG'], 'ranges': [], 'other': False, 'result': 180},
+                       {'values': ['SRO'], 'ranges': [], 'other': False, 'result': 181},
+                       {'values': ['JPU'], 'ranges': [], 'other': False, 'result': 182},
+                       {'values': ['JCL'], 'ranges': [], 'other': False, 'result': 183},
+                       {'values': ['JPN'], 'ranges': [], 'other': False, 'result': 184},
+                       {'values': ['KCY'], 'ranges': [], 'other': False, 'result': 185},
+                       {'values': ['JTZ'], 'ranges': [], 'other': False, 'result': 186},
+                       {'values': ['BNH'], 'ranges': [], 'other': False, 'result': 189},
+                       {'values': ['BTR'], 'ranges': [], 'other': False, 'result': 190},
+                       {'values': ['KPT'], 'ranges': [], 'other': False, 'result': 191},
+                       {'values': ['MRD'], 'ranges': [], 'other': False, 'result': 192},
+                       {'values': ['MKH'], 'ranges': [], 'other': False, 'result': 193},
+                       {'values': ['SRK'], 'ranges': [], 'other': False, 'result': 194},
+                       {'values': ['BWK'], 'ranges': [], 'other': False, 'result': 195},
+                       {'values': ['JHL'], 'ranges': [], 'other': False, 'result': 196},
+                       {'values': ['TNM'], 'ranges': [], 'other': False, 'result': 197},
+                       {'values': ['TDA'], 'ranges': [], 'other': False, 'result': 198},
+                       {'values': ['JTH'], 'ranges': [], 'other': False, 'result': 199},
+                       {'values': ['JSK'], 'ranges': [], 'other': False, 'result': 200},
+                       {'values': ['PDA'], 'ranges': [], 'other': False, 'result': 201},
+                       {'values': ['RWG'], 'ranges': [], 'other': False, 'result': 202},
+                       {'values': ['SJM'], 'ranges': [], 'other': False, 'result': 203},
+                       {'values': ['BTW'], 'ranges': [], 'other': False, 'result': 204},
+                       {'values': ['SNG'], 'ranges': [], 'other': False, 'result': 205},
+                       {'values': ['TBM'], 'ranges': [], 'other': False, 'result': 206},
+                       {'values': ['BCM'], 'ranges': [], 'other': False, 'result': 207},
+                       {'values': ['JSI'], 'ranges': [], 'other': False, 'result': 208},
+                       {'values': ['STW'], 'ranges': [], 'other': False, 'result': 209},
+                       {'values': ['TMM'], 'ranges': [], 'other': False, 'result': 210},
+                       {'values': ['TPD'], 'ranges': [], 'other': False, 'result': 211},
+                       {'values': ['JMA'], 'ranges': [], 'other': False, 'result': 212},
+                       {'values': ['JKB'], 'ranges': [], 'other': False, 'result': 213},
+                       {'values': ['JGA'], 'ranges': [], 'other': False, 'result': 214},
+                       {'values': ['JKP'], 'ranges': [], 'other': False, 'result': 215},
+                       {'values': ['SKI'], 'ranges': [], 'other': False, 'result': 216},
+                       {'values': ['TMB'], 'ranges': [], 'other': False, 'result': 217},
+                       {'values': ['ZZZ'], 'ranges': [], 'other': False, 'result': 218},
+                       {'values': ['BC1'], 'ranges': [], 'other': False, 'result': 219},
+                       {'values': ['GHS'], 'ranges': [], 'other': False, 'result': 220},
+                       {'values': ['TSK'], 'ranges': [], 'other': False, 'result': 221},
+                       {'values': ['TDC'], 'ranges': [], 'other': False, 'result': 222},
+                       {'values': ['TRJ'], 'ranges': [], 'other': False, 'result': 223},
+                       {'values': ['JAH'], 'ranges': [], 'other': False, 'result': 224},
+                       {'values': ['TIH'], 'ranges': [], 'other': False, 'result': 225},
+                       {'values': ['JPR'], 'ranges': [], 'other': False, 'result': 226},
+                       {'values': ['KSB'], 'ranges': [], 'other': False, 'result': 227},
+                       {'values': ['INN'], 'ranges': [], 'other': False, 'result': 228},
+                       {'values': ['TSJ'], 'ranges': [], 'other': False, 'result': 229},
+                       {'values': ['SSH'], 'ranges': [], 'other': False, 'result': 230},
+                       {'values': ['BBM'], 'ranges': [], 'other': False, 'result': 231},
+                       {'values': ['TMD'], 'ranges': [], 'other': False, 'result': 232},
+                       {'values': ['BEN'], 'ranges': [], 'other': False, 'result': 233},
+                       {'values': ['SRM'], 'ranges': [], 'other': False, 'result': 234},
+                       {'values': ['SBM'], 'ranges': [], 'other': False, 'result': 235},
+                       {'values': ['UYB'], 'ranges': [], 'other': False, 'result': 236},
+                       {'values': ['KLS'], 'ranges': [], 'other': False, 'result': 237},
+                       {'values': ['JKT'], 'ranges': [], 'other': False, 'result': 238},
+                       {'values': ['KMY'], 'ranges': [], 'other': False, 'result': 239},
+                       {'values': ['KAP'], 'ranges': [], 'other': False, 'result': 240},
+                       {'values': ['DJA'], 'ranges': [], 'other': False, 'result': 241},
+                       {'values': ['TKK'], 'ranges': [], 'other': False, 'result': 242},
+                       {'values': ['KKR'], 'ranges': [], 'other': False, 'result': 243},
+                       {'values': ['GRT'], 'ranges': [], 'other': False, 'result': 244},
+                       {'values': ['BDR'], 'ranges': [], 'other': False, 'result': 245},
+                       {'values': ['BGH'], 'ranges': [], 'other': False, 'result': 246},
+                       {'values': ['BPR'], 'ranges': [], 'other': False, 'result': 247},
+                       {'values': ['JTS'], 'ranges': [], 'other': False, 'result': 248},
+                       {'values': ['TAI'], 'ranges': [], 'other': False, 'result': 249},
+                       {'values': ['TEA'], 'ranges': [], 'other': False, 'result': 250},
+                       {'values': ['KPR'], 'ranges': [], 'other': False, 'result': 251},
+                       {'values': ['TMA'], 'ranges': [], 'other': False, 'result': 252},
+                       {'values': ['JTT'], 'ranges': [], 'other': False, 'result': 253},
+                       {'values': ['KPH'], 'ranges': [], 'other': False, 'result': 254},
+                       {'values': ['SBP'], 'ranges': [], 'other': False, 'result': 255},
+                       {'values': ['PBR'], 'ranges': [], 'other': False, 'result': 256},
+                       {'values': ['RAU'], 'ranges': [], 'other': False, 'result': 257},
+                       {'values': ['JTA'], 'ranges': [], 'other': False, 'result': 258},
+                       {'values': ['SAN'], 'ranges': [], 'other': False, 'result': 259},
+                       {'values': ['KDN'], 'ranges': [], 'other': False, 'result': 260},
+                       {'values': ['GMG'], 'ranges': [], 'other': False, 'result': 261},
+                       {'values': ['TCT'], 'ranges': [], 'other': False, 'result': 262},
+                       {'values': ['BTA'], 'ranges': [], 'other': False, 'result': 263},
+                       {'values': ['JBH'], 'ranges': [], 'other': False, 'result': 264},
+                       {'values': ['JAI'], 'ranges': [], 'other': False, 'result': 265},
+                       {'values': ['JDK'], 'ranges': [], 'other': False, 'result': 266},
+                       {'values': ['TDI'], 'ranges': [], 'other': False, 'result': 267},
+                       {'values': ['BBT'], 'ranges': [], 'other': False, 'result': 268},
+                       {'values': ['MKA'], 'ranges': [], 'other': False, 'result': 269},
+                       {'values': ['BPI'], 'ranges': [], 'other': False, 'result': 270},
+                       {'values': ['LHA'], 'ranges': [], 'other': False, 'result': 273},
+                       {'values': ['STG'], 'ranges': [], 'other': False, 'result': 274},
+                       {'values': ['MSL'], 'ranges': [], 'other': False, 'result': 275},
+                       {'values': ['JAS'], 'ranges': [], 'other': False, 'result': 276},
+                       {'values': ['WSU'], 'ranges': [], 'other': False, 'result': 277},
+                       {'values': ['JPI'], 'ranges': [], 'other': False, 'result': 278},
+                       {'values': ['PTJ'], 'ranges': [], 'other': False, 'result': 279},
+                       {'values': ['KDA'], 'ranges': [], 'other': False, 'result': 280},
+                       {'values': ['PLT'], 'ranges': [], 'other': False, 'result': 281},
+                       {'values': ['PTT'], 'ranges': [], 'other': False, 'result': 282},
+                       {'values': ['PSE'], 'ranges': [], 'other': False, 'result': 283},
+                       {'values': ['BSP'], 'ranges': [], 'other': False, 'result': 284},
+                       {'values': ['BMC'], 'ranges': [], 'other': False, 'result': 285},
+                       {'values': ['BIH'], 'ranges': [], 'other': False, 'result': 286},
+                       {'values': ['SUA'], 'ranges': [], 'other': False, 'result': 287},
+                       {'values': ['SPT'], 'ranges': [], 'other': False, 'result': 288},
+                       {'values': ['TEE'], 'ranges': [], 'other': False, 'result': 289},
+                       {'values': ['TDY'], 'ranges': [], 'other': False, 'result': 290},
+                       {'values': ['BSL'], 'ranges': [], 'other': False, 'result': 291},
+                       {'values': ['BMJ'], 'ranges': [], 'other': False, 'result': 292},
+                       {'values': ['BSA'], 'ranges': [], 'other': False, 'result': 293},
+                       {'values': ['KKM'], 'ranges': [], 'other': False, 'result': 294},
+                       {'values': ['BKR'], 'ranges': [], 'other': False, 'result': 295},
+                       {'values': ['BJL'], 'ranges': [], 'other': False, 'result': 296},
+                       {'values': ['IKB'], 'ranges': [], 'other': False, 'result': 701},
+                       {'values': ['IPJ'], 'ranges': [], 'other': False, 'result': 702},
+                       {'values': ['IWS'], 'ranges': [], 'other': False, 'result': 703},
+                       {'values': ['IJK'], 'ranges': [], 'other': False, 'result': 704},
+                       {'values': ['H01'], 'ranges': [], 'other': False, 'result': 800},
+                       {'values': ['H02'], 'ranges': [], 'other': False, 'result': 801},
+                       {'values': ['H03'], 'ranges': [], 'other': False, 'result': 802},
+                       {'values': ['H04'], 'ranges': [], 'other': False, 'result': 803},
+                       {'values': ['H05'], 'ranges': [], 'other': False, 'result': 804},
+                       {'values': ['H06'], 'ranges': [], 'other': False, 'result': 805},
+                       {'values': ['H07'], 'ranges': [], 'other': False, 'result': 806},
+                       {'values': ['H08'], 'ranges': [], 'other': False, 'result': 807},
+                       {'values': ['H09'], 'ranges': [], 'other': False, 'result': 808},
+                       {'values': ['H10'], 'ranges': [], 'other': False, 'result': 809},
+                       {'values': ['H11'], 'ranges': [], 'other': False, 'result': 811},
+                       {'values': ['H12'], 'ranges': [], 'other': False, 'result': 812},
+                       {'values': ['H13'], 'ranges': [], 'other': False, 'result': 813},
+                       {'values': ['H14'], 'ranges': [], 'other': False, 'result': 814},
+                       {'values': ['H15'], 'ranges': [], 'other': False, 'result': 815},
+                       {'values': ['H16'], 'ranges': [], 'other': False, 'result': 816},
+                       {'values': ['H17'], 'ranges': [], 'other': False, 'result': 817},
+                       {'values': ['H18'], 'ranges': [], 'other': False, 'result': 818},
+                       {'values': ['H19'], 'ranges': [], 'other': False, 'result': 819},
+                       {'values': ['H20'], 'ranges': [], 'other': False, 'result': 820},
+                       {'values': ['H21'], 'ranges': [], 'other': False, 'result': 821},
+                       {'values': ['H22'], 'ranges': [], 'other': False, 'result': 822},
+                       {'values': ['H23'], 'ranges': [], 'other': False, 'result': 823},
+                       {'values': ['H24'], 'ranges': [], 'other': False, 'result': 824},
+                       {'values': ['H25'], 'ranges': [], 'other': False, 'result': 825},
+                       {'values': ['H26'], 'ranges': [], 'other': False, 'result': 826},
+                       {'values': ['H27'], 'ranges': [], 'other': False, 'result': 827},
+                       {'values': ['H28'], 'ranges': [], 'other': False, 'result': 828},
+                       {'values': ['H44'], 'ranges': [], 'other': False, 'result': 844},
+                       {'values': ['H45'], 'ranges': [], 'other': False, 'result': 845},
+                       {'values': ['H46'], 'ranges': [], 'other': False, 'result': 846},
+                       {'values': ['H47'], 'ranges': [], 'other': False, 'result': 847},
+                       {'values': ['H48'], 'ranges': [], 'other': False, 'result': 848},
+                       {'values': ['H49'], 'ranges': [], 'other': False, 'result': 849},
+                       {'values': ['H50'], 'ranges': [], 'other': False, 'result': 850},
+                       {'values': ['H51'], 'ranges': [], 'other': False, 'result': 851},
+                       {'values': ['H52'], 'ranges': [], 'other': False, 'result': 852},
+                       {'values': ['H53'], 'ranges': [], 'other': False, 'result': 853},
+                       {'values': ['H54'], 'ranges': [], 'other': False, 'result': 854},
+                       {'values': ['H55'], 'ranges': [], 'other': False, 'result': 855},
+                       {'values': ['H56'], 'ranges': [], 'other': False, 'result': 856},
+                       {'values': ['H57'], 'ranges': [], 'other': False, 'result': 857},
+                       {'values': ['H58'], 'ranges': [], 'other': False, 'result': 858},
+                       {'values': ['H59'], 'ranges': [], 'other': False, 'result': 859},
+                       {'values': ['H60'], 'ranges': [], 'other': False, 'result': 860},
+                       {'values': ['H61'], 'ranges': [], 'other': False, 'result': 861},
+                       {'values': ['H62'], 'ranges': [], 'other': False, 'result': 862},
+                       {'values': ['H63'], 'ranges': [], 'other': False, 'result': 863},
+                       {'values': ['HOE'], 'ranges': [], 'other': False, 'result': 884},
+                       {'values': ['CBR'], 'ranges': [], 'other': False, 'result': 902},
+                       {'values': ['CCC'], 'ranges': [], 'other': False, 'result': 903},
+                       {'values': ['SCD'], 'ranges': [], 'other': False, 'result': 904},
+                       {'values': ['SCC'], 'ranges': [], 'other': False, 'result': 905},
+                       {'values': ['CAD'], 'ranges': [], 'other': False, 'result': 906},
+                       {'values': ['SDC'], 'ranges': [], 'other': False, 'result': 907},
+                       {'values': ['ICC'], 'ranges': [], 'other': False, 'result': 908},
+                       {'values': ['PCC'], 'ranges': [], 'other': False, 'result': 909},
+                       {'values': ['JCC'], 'ranges': [], 'other': False, 'result': 910},
+                       {'values': ['KCA'], 'ranges': [], 'other': False, 'result': 911},
+                       {'values': ['CCA'], 'ranges': [], 'other': False, 'result': 912},
+                       {'values': ['LCA'], 'ranges': [], 'other': False, 'result': 913},
+                       {'values': ['JCA'], 'ranges': [], 'other': False, 'result': 914},
+                       {'values': ['PCA'], 'ranges': [], 'other': False, 'result': 915},
+                       {'values': ['BCA'], 'ranges': [], 'other': False, 'result': 916},
+                       {'values': ['KCC'], 'ranges': [], 'other': False, 'result': 917},
+                       {'values': ['MCC'], 'ranges': [], 'other': False, 'result': 918},
+                       {'values': ['HCC'], 'ranges': [], 'other': False, 'result': 919},
+                       {'values': ['LCC'], 'ranges': [], 'other': False, 'result': 920},
+                       {'values': ['TFC'], 'ranges': [], 'other': False, 'result': 992},
+                       {'values': ['XPP'], 'ranges': [], 'other': False, 'result': 993},
+                       {'values': ['XJB'], 'ranges': [], 'other': False, 'result': 994},
+                       {'values': ['SMC'], 'ranges': [], 'other': False, 'result': 996},
+                       {'values': ['CCP'], 'ranges': [], 'other': False, 'result': 997},
+                       {'values': ['CPC'], 'ranges': [], 'other': False, 'result': 998}]}}
+def put(value, name):
+    key=name.upper().rstrip('.').lstrip('$')
+    spec=FORMATS[key]
+    def comparable(item):
+        if item is None:return None
+        if spec['character']:return str(item).rstrip()
+        return Decimal(str(item))
+    item=comparable(value)
+    fallback=None
+    for rule in spec['rules']:
+        if rule['other']:
+            fallback=rule['result'];continue
+        if item in [comparable(v) for v in rule['values']]:return rule['result']
+        for lo,hi in rule['ranges']:
+            if item is not None and (str(lo).upper()=='LOW' or item>=comparable(lo)) and (str(hi).upper()=='HIGH' or item<=comparable(hi)):
+                return rule['result']
+    if fallback is not None:return fallback
+    # No OTHER rule: SAS PUT falls back to the unformatted value.
+    return '.' if value is None else str(value)
+if __name__ == '__main__':
+    parser=argparse.ArgumentParser(description='PBBELF format lookup')
+    parser.add_argument('--list',action='store_true')
+    parser.add_argument('format',nargs='?')
+    parser.add_argument('value',nargs='?')
+    args=parser.parse_args()
+    if args.list:print('\n'.join(FORMATS))
+    elif args.format and args.value is not None:print(put(args.value,args.format))
+    else:parser.print_help()
+
+'''
 
 if __name__ == "__main__":
     sys.exit(main())
