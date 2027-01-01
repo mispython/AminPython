@@ -1,313 +1,271 @@
-2027-01-01 16:46:59,626 REPTDATE=2026-12-31 LNNOTE=/sas/ln/dwh/enrichment/enrh_ln_note_d31.sas7bdat; COSTCTR 3000-3999,4043,4048 = PIBB; other nonmissing = PBB
-2027-01-01 16:47:41,841 /sas/ln/dwh/enrichment/enrh_ln_note_d31.sas7bdat: selected 39 of 503 LNNOTE fields
-2027-01-01 16:47:51,636 LNNOTE read=200,000 selected={'pibb': 13, 'pbb': 199987} missing COSTCTR excluded=0
-2027-01-01 16:48:01,026 LNNOTE read=400,000 selected={'pibb': 23, 'pbb': 399977} missing COSTCTR excluded=0
-2027-01-01 16:48:11,710 LNNOTE read=600,000 selected={'pibb': 29, 'pbb': 599971} missing COSTCTR excluded=0
-2027-01-01 16:48:23,710 LNNOTE read=800,000 selected={'pibb': 32, 'pbb': 799968} missing COSTCTR excluded=0
-2027-01-01 16:48:36,144 LNNOTE read=1,000,000 selected={'pibb': 41, 'pbb': 999959} missing COSTCTR excluded=0
-2027-01-01 16:48:49,230 LNNOTE read=1,200,000 selected={'pibb': 43, 'pbb': 1199957} missing COSTCTR excluded=0
-2027-01-01 16:49:03,046 LNNOTE read=1,400,000 selected={'pibb': 45, 'pbb': 1399955} missing COSTCTR excluded=0
-2027-01-01 16:49:17,904 LNNOTE read=1,600,000 selected={'pibb': 45, 'pbb': 1599955} missing COSTCTR excluded=0
-2027-01-01 16:49:33,674 LNNOTE read=1,800,000 selected={'pibb': 45, 'pbb': 1799955} missing COSTCTR excluded=0
-2027-01-01 16:49:50,588 LNNOTE read=2,000,000 selected={'pibb': 45, 'pbb': 1999955} missing COSTCTR excluded=0
-2027-01-01 16:50:08,196 LNNOTE read=2,200,000 selected={'pibb': 165671, 'pbb': 2034329} missing COSTCTR excluded=0
-2027-01-01 16:50:26,428 LNNOTE read=2,400,000 selected={'pibb': 365649, 'pbb': 2034351} missing COSTCTR excluded=0
-2027-01-01 16:50:45,821 LNNOTE read=2,600,000 selected={'pibb': 565517, 'pbb': 2034483} missing COSTCTR excluded=0
-2027-01-01 16:51:06,885 LNNOTE read=2,800,000 selected={'pibb': 569994, 'pbb': 2230006} missing COSTCTR excluded=0
-2027-01-01 16:51:29,090 LNNOTE read=3,000,000 selected={'pibb': 569998, 'pbb': 2430002} missing COSTCTR excluded=0
-2027-01-01 16:51:51,458 LNNOTE read=3,200,000 selected={'pibb': 570014, 'pbb': 2629986} missing COSTCTR excluded=0
-2027-01-01 16:52:14,760 LNNOTE read=3,400,000 selected={'pibb': 570019, 'pbb': 2829981} missing COSTCTR excluded=0
-2027-01-01 16:52:39,264 LNNOTE read=3,600,000 selected={'pibb': 570083, 'pbb': 3029917} missing COSTCTR excluded=0
-2027-01-01 16:53:04,728 LNNOTE read=3,800,000 selected={'pibb': 570084, 'pbb': 3229916} missing COSTCTR excluded=0
-2027-01-01 16:53:31,025 LNNOTE read=4,000,000 selected={'pibb': 570085, 'pbb': 3429915} missing COSTCTR excluded=0
-2027-01-01 16:53:58,356 LNNOTE read=4,200,000 selected={'pibb': 570085, 'pbb': 3629915} missing COSTCTR excluded=0
-2027-01-01 16:54:26,584 LNNOTE read=4,400,000 selected={'pibb': 570085, 'pbb': 3829915} missing COSTCTR excluded=0
-2027-01-01 16:54:55,758 LNNOTE read=4,600,000 selected={'pibb': 570085, 'pbb': 4029915} missing COSTCTR excluded=0
-2027-01-01 16:55:25,815 LNNOTE read=4,800,000 selected={'pibb': 570085, 'pbb': 4229915} missing COSTCTR excluded=0
-2027-01-01 16:55:56,980 LNNOTE read=5,000,000 selected={'pibb': 570086, 'pbb': 4429914} missing COSTCTR excluded=0
-2027-01-01 16:56:28,522 LNNOTE read=5,200,000 selected={'pibb': 570086, 'pbb': 4629914} missing COSTCTR excluded=0
-2027-01-01 16:57:01,331 LNNOTE read=5,400,000 selected={'pibb': 570087, 'pbb': 4829913} missing COSTCTR excluded=0
-2027-01-01 16:57:34,883 LNNOTE read=5,600,000 selected={'pibb': 570087, 'pbb': 5029913} missing COSTCTR excluded=0
-2027-01-01 16:58:09,243 LNNOTE read=5,800,000 selected={'pibb': 570087, 'pbb': 5229913} missing COSTCTR excluded=0
-2027-01-01 16:58:44,386 LNNOTE read=6,000,000 selected={'pibb': 570088, 'pbb': 5429912} missing COSTCTR excluded=0
-2027-01-01 16:59:20,360 LNNOTE read=6,200,000 selected={'pibb': 570088, 'pbb': 5629912} missing COSTCTR excluded=0
-2027-01-01 16:59:57,393 LNNOTE read=6,400,000 selected={'pibb': 570088, 'pbb': 5829912} missing COSTCTR excluded=0
-2027-01-01 17:00:35,578 LNNOTE read=6,600,000 selected={'pibb': 570089, 'pbb': 6029911} missing COSTCTR excluded=0
-2027-01-01 17:01:14,476 LNNOTE read=6,800,000 selected={'pibb': 570089, 'pbb': 6229911} missing COSTCTR excluded=0
-2027-01-01 17:01:54,345 LNNOTE read=7,000,000 selected={'pibb': 615413, 'pbb': 6384587} missing COSTCTR excluded=0
-2027-01-01 17:02:34,333 LNNOTE read=7,200,000 selected={'pibb': 815411, 'pbb': 6384589} missing COSTCTR excluded=0
-2027-01-01 17:03:15,936 LNNOTE read=7,400,000 selected={'pibb': 1015411, 'pbb': 6384589} missing COSTCTR excluded=0
-2027-01-01 17:03:58,392 LNNOTE read=7,600,000 selected={'pibb': 1215408, 'pbb': 6384592} missing COSTCTR excluded=0
-2027-01-01 17:04:41,936 LNNOTE read=7,800,000 selected={'pibb': 1415404, 'pbb': 6384596} missing COSTCTR excluded=0
-2027-01-01 17:05:26,554 LNNOTE read=8,000,000 selected={'pibb': 1615398, 'pbb': 6384602} missing COSTCTR excluded=0
-2027-01-01 17:06:12,015 LNNOTE read=8,200,000 selected={'pibb': 1815393, 'pbb': 6384607} missing COSTCTR excluded=0
-2027-01-01 17:06:54,388 LNNOTE read=8,226,717 selected={'pibb': 1842108, 'pbb': 6384609} missing COSTCTR excluded=0
-2027-01-01 17:06:54,402 START pibb REPTDATE=2026-12-31 OUTPUT=/stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pibb
-2027-01-01 17:06:54,404 __main__ START EIFMNP02 total
-2027-01-01 17:06:54,404 __main__ START read NPLOBAL
-2027-01-01 17:07:05,004 __main__ DONE read NPLOBAL 10.600s
-2027-01-01 17:07:06,188 __main__ START read WIIS
-2027-01-01 17:07:09,523 __main__ DONE read WIIS 3.336s
-2027-01-01 17:07:09,524 __main__ START read WAQ
-2027-01-01 17:07:13,044 __main__ DONE read WAQ 3.520s
-2027-01-01 17:07:13,044 __main__ START read WSP2
-2027-01-01 17:07:16,700 __main__ DONE read WSP2 3.656s
-2027-01-01 17:07:16,701 __main__ START read and select LNNOTE
-2027-01-01 17:07:17,396 Reading LNNOTE: /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/notes_36xvmctq/pibb.parquet
-2027-01-01 17:07:17,719 LNNOTE Parquet: 500,000 rows read, read 0.25s, filter 0.06s
-2027-01-01 17:07:18,605 LNNOTE Parquet: 1,000,000 rows read, read 0.19s, filter 0.69s
-2027-01-01 17:07:19,618 LNNOTE Parquet: 1,500,000 rows read, read 0.20s, filter 0.82s
-2027-01-01 17:07:20,102 LNNOTE Parquet: 1,842,108 rows read, read 0.11s, filter 0.38s
-2027-01-01 17:07:20,104 LNNOTE complete: 1,842,108 rows. Sorting active notes.
-2027-01-01 17:07:48,408 __main__ START sort active notes
-2027-01-01 17:07:48,495 __main__ DONE sort active notes 0.087s
-2027-01-01 17:07:48,719 __main__ DONE read and select LNNOTE 32.018s
-2027-01-01 17:07:49,476 __main__ START calculate / merge stage_2_npl6_wiis
-2027-01-01 17:07:49,552 Polars merge index 2,770 rows, 1,385 groups, 0 duplicate groups 0.075s
-2027-01-01 17:07:49,797 __main__ DONE calculate / merge stage_2_npl6_wiis 0.320s
-2027-01-01 17:07:49,797 __main__ START calculate / merge stage_3_npl6_waq
-2027-01-01 17:07:49,857 Polars merge index 2,770 rows, 1,385 groups, 0 duplicate groups 0.060s
-2027-01-01 17:07:50,095 __main__ DONE calculate / merge stage_3_npl6_waq 0.297s
-2027-01-01 17:07:50,095 __main__ START calculate / merge stage_4_npl6_wsp2
-2027-01-01 17:07:50,145 Polars merge index 2,770 rows, 1,385 groups, 0 duplicate groups 0.050s
-2027-01-01 17:07:50,380 __main__ DONE calculate / merge stage_4_npl6_wsp2 0.285s
-2027-01-01 17:07:59,455 __main__ START calculate / merge stage_5_nplobal6
-2027-01-01 17:08:00,875 Polars merge index 270,573 rows, 134,657 groups, 0 duplicate groups 1.420s
-2027-01-01 17:08:05,045 __main__ DONE calculate / merge stage_5_nplobal6 5.590s
-2027-01-01 17:08:05,046 Calculating loans: 413,771 active notes
-2027-01-01 17:08:05,627 __main__ START calculate LOAN and PLOAN
-2027-01-01 17:08:05,815 Calculating active rows 0 to 100,000, NPL rows 41,458
-2027-01-01 17:08:06,075 __main__ START Polars ordinary loans
-2027-01-01 17:08:06,470 __main__ DONE Polars ordinary loans 0.394s
-2027-01-01 17:08:15,969 NPL merge and calculation 9.491s
-2027-01-01 17:08:16,163 Calculated 100,000/413,771 active notes. LOAN=41,889 PLOAN=86,381 elapsed=10.5s
-2027-01-01 17:08:16,586 Calculating active rows 100,000 to 200,000, NPL rows 68,867
-2027-01-01 17:08:17,139 __main__ START Polars ordinary loans
-2027-01-01 17:08:17,508 __main__ DONE Polars ordinary loans 0.369s
-2027-01-01 17:08:30,027 NPL merge and calculation 12.508s
-2027-01-01 17:08:30,236 Calculated 200,000/413,771 active notes. LOAN=111,315 PLOAN=182,092 elapsed=24.6s
-2027-01-01 17:08:30,241 Calculating active rows 200,000 to 300,000, NPL rows 392
-2027-01-01 17:08:30,318 __main__ START Polars ordinary loans
-2027-01-01 17:08:30,706 __main__ DONE Polars ordinary loans 0.388s
-2027-01-01 17:08:30,863 NPL merge and calculation 0.154s
-2027-01-01 17:08:30,989 Calculated 300,000/413,771 active notes. LOAN=112,160 PLOAN=281,487 elapsed=25.4s
-2027-01-01 17:08:30,990 Calculating active rows 300,000 to 400,000, NPL rows 11
-2027-01-01 17:08:31,009 __main__ START Polars ordinary loans
-2027-01-01 17:08:31,337 __main__ DONE Polars ordinary loans 0.328s
-2027-01-01 17:08:31,344 NPL merge and calculation 0.004s
-2027-01-01 17:08:31,454 Calculated 400,000/413,771 active notes. LOAN=112,320 PLOAN=381,335 elapsed=25.8s
-2027-01-01 17:08:31,455 Calculating active rows 400,000 to 413,771, NPL rows 23,929
-2027-01-01 17:08:31,685 __main__ START Polars ordinary loans
-2027-01-01 17:08:31,720 __main__ DONE Polars ordinary loans 0.035s
-2027-01-01 17:08:35,746 NPL merge and calculation 4.022s
-2027-01-01 17:08:35,808 Calculated 413,771/413,771 active notes. LOAN=136,249 PLOAN=395,056 elapsed=30.2s
-2027-01-01 17:08:35,856 __main__ DONE calculate LOAN and PLOAN 30.229s
-2027-01-01 17:08:37,212 __main__ START export REPTDATE
-2027-01-01 17:08:37,219 reptdate: bridge 1 rows in 0.00s
-2027-01-01 17:08:39,414 No encoding value provided. Will try to determine the correct encoding.
-Setting encoding to latin_1 based upon the SAS session encoding value of latin1.
+/* MNPLE_HOLDING - EIIMNPLE (PIBB) and EIFMNPLE (PBB), based on EIFMNP02.
+   Submit this entire file in SAS EG. Set run_date blank for server today.
+   The daily Ddd member must still contain the intended snapshot.
+   Existing holding outputs for the same bank/month are replaced. */
+%let run_date=2027-01-01;
+%let mnroot=/stgsrcsys/host/holding;
+%let mninput=/exdwh/host/ln/npl_hp_sasdata;
+%let mnenrich=/sas/ln/dwh/enrichment;
 
-2027-01-01 17:08:39,443 SAS export: reptdate.sas7bdat (1 rows)
-2027-01-01 17:08:39,475 reptdate: SAS export and validation 2.26s
-2027-01-01 17:08:39,476 __main__ DONE export REPTDATE 2.264s
-2027-01-01 17:08:39,476 Writing WIIS: 1,385 rows
-2027-01-01 17:08:39,568 __main__ START export WIIS
-2027-01-01 17:08:40,553 wiis: bridge 1,385 rows in 0.98s
-2027-01-01 17:08:40,555 SAS export: wiis.sas7bdat (1,385 rows)
-2027-01-01 17:08:40,782 wiis: SAS export and validation 0.23s
-2027-01-01 17:08:40,783 __main__ DONE export WIIS 1.215s
-2027-01-01 17:08:40,783 Writing WAQ: 1,385 rows
-2027-01-01 17:08:40,870 __main__ START export WAQ
-2027-01-01 17:08:41,843 waq: bridge 1,385 rows in 0.97s
-2027-01-01 17:08:41,845 SAS export: waq.sas7bdat (1,385 rows)
-2027-01-01 17:08:42,067 waq: SAS export and validation 0.22s
-2027-01-01 17:08:42,067 __main__ DONE export WAQ 1.197s
-2027-01-01 17:08:42,068 Writing WSP2: 1,385 rows
-2027-01-01 17:08:42,150 __main__ START export WSP2
-2027-01-01 17:08:43,157 wsp2: bridge 1,385 rows in 1.01s
-2027-01-01 17:08:43,159 SAS export: wsp2.sas7bdat (1,385 rows)
-2027-01-01 17:08:43,382 wsp2: SAS export and validation 0.22s
-2027-01-01 17:08:43,383 __main__ DONE export WSP2 1.233s
-2027-01-01 17:08:43,383 Writing LOAN12: 136,249 rows
-2027-01-01 17:08:43,383 __main__ START export LOAN12
-2027-01-01 17:08:50,160 loan12: preparing SAS row 100,000/136,249
-2027-01-01 17:08:52,578 loan12: bridge 136,249 rows in 9.19s
-2027-01-01 17:08:52,583 SAS export: loan12.sas7bdat (136,249 rows)
-2027-01-01 17:08:53,429 loan12: SAS export and validation 0.85s
-2027-01-01 17:08:53,429 __main__ DONE export LOAN12 10.046s
-2027-01-01 17:08:53,429 Done writing LOAN12
-2027-01-01 17:08:53,430 Writing PLOAN12: 395,056 rows
-2027-01-01 17:08:53,430 __main__ START export PLOAN12
-2027-01-01 17:08:59,720 ploan12: preparing SAS row 100,000/395,056
-2027-01-01 17:09:05,534 ploan12: preparing SAS row 200,000/395,056
-2027-01-01 17:09:11,419 ploan12: preparing SAS row 300,000/395,056
-2027-01-01 17:09:16,918 ploan12: bridge 395,056 rows in 23.49s
-2027-01-01 17:09:16,922 SAS export: ploan12.sas7bdat (395,056 rows)
-2027-01-01 17:09:19,455 ploan12: SAS export and validation 2.53s
-2027-01-01 17:09:19,455 __main__ DONE export PLOAN12 26.025s
-2027-01-01 17:09:19,455 Done writing PLOAN12
-2027-01-01 17:09:19,852 __main__ DONE EIFMNP02 total 145.449s
-2027-01-01 17:09:19,853 DONE pibb
-2027-01-01 17:09:19,854 START pbb REPTDATE=2026-12-31 OUTPUT=/stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pbb
-2027-01-01 17:09:19,855 __main__ START EIFMNP02 total
-2027-01-01 17:09:19,855 __main__ START read NPLOBAL
-2027-01-01 17:09:42,730 __main__ DONE read NPLOBAL 22.875s
-2027-01-01 17:09:44,652 __main__ START read WIIS
-2027-01-01 17:09:54,567 __main__ DONE read WIIS 9.914s
-2027-01-01 17:09:54,567 __main__ START read WAQ
-2027-01-01 17:10:03,336 __main__ DONE read WAQ 8.769s
-2027-01-01 17:10:03,336 __main__ START read WSP2
-2027-01-01 17:10:12,342 __main__ DONE read WSP2 9.006s
-2027-01-01 17:10:12,342 __main__ START read and select LNNOTE
-2027-01-01 17:10:13,931 Reading LNNOTE: /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/notes_36xvmctq/pbb.parquet
-2027-01-01 17:10:14,266 LNNOTE Parquet: 500,000 rows read, read 0.24s, filter 0.09s
-2027-01-01 17:10:14,509 LNNOTE Parquet: 1,000,000 rows read, read 0.16s, filter 0.09s
-2027-01-01 17:10:14,724 LNNOTE Parquet: 1,500,000 rows read, read 0.14s, filter 0.07s
-2027-01-01 17:10:14,983 LNNOTE Parquet: 2,000,000 rows read, read 0.17s, filter 0.09s
-2027-01-01 17:10:15,511 LNNOTE Parquet: 2,500,000 rows read, read 0.21s, filter 0.32s
-2027-01-01 17:10:15,939 LNNOTE Parquet: 3,000,000 rows read, read 0.19s, filter 0.24s
-2027-01-01 17:10:16,390 LNNOTE Parquet: 3,500,000 rows read, read 0.20s, filter 0.25s
-2027-01-01 17:10:17,047 LNNOTE Parquet: 4,000,000 rows read, read 0.17s, filter 0.49s
-2027-01-01 17:10:17,781 LNNOTE Parquet: 4,500,000 rows read, read 0.18s, filter 0.55s
-2027-01-01 17:10:18,675 LNNOTE Parquet: 5,000,000 rows read, read 0.17s, filter 0.72s
-2027-01-01 17:10:19,754 LNNOTE Parquet: 5,500,000 rows read, read 0.18s, filter 0.90s
-2027-01-01 17:10:20,833 LNNOTE Parquet: 6,000,000 rows read, read 0.22s, filter 0.86s
-2027-01-01 17:10:21,552 LNNOTE Parquet: 6,384,609 rows read, read 0.15s, filter 0.57s
-2027-01-01 17:10:21,555 LNNOTE complete: 6,384,609 rows. Sorting active notes.
-2027-01-01 17:11:23,924 __main__ START sort active notes
-2027-01-01 17:11:24,113 __main__ DONE sort active notes 0.189s
-2027-01-01 17:11:24,522 __main__ DONE read and select LNNOTE 72.180s
-2027-01-01 17:11:25,822 __main__ START calculate / merge stage_2_npl6_wiis
-2027-01-01 17:11:25,913 Polars merge index 7,545 rows, 3,783 groups, 0 duplicate groups 0.090s
-2027-01-01 17:11:26,532 __main__ DONE calculate / merge stage_2_npl6_wiis 0.710s
-2027-01-01 17:11:26,533 __main__ START calculate / merge stage_3_npl6_waq
-2027-01-01 17:11:26,626 Polars merge index 7,545 rows, 3,783 groups, 0 duplicate groups 0.094s
-2027-01-01 17:11:27,305 __main__ DONE calculate / merge stage_3_npl6_waq 0.773s
-2027-01-01 17:11:27,306 __main__ START calculate / merge stage_4_npl6_wsp2
-2027-01-01 17:11:27,397 Polars merge index 7,545 rows, 3,783 groups, 0 duplicate groups 0.091s
-2027-01-01 17:11:28,154 __main__ DONE calculate / merge stage_4_npl6_wsp2 0.849s
-2027-01-01 17:11:41,772 __main__ START calculate / merge stage_5_nplobal6
-2027-01-01 17:11:44,942 Polars merge index 591,990 rows, 294,281 groups, 2 duplicate groups 3.169s
-2027-01-01 17:11:53,639 __main__ DONE calculate / merge stage_5_nplobal6 11.868s
-2027-01-01 17:11:53,640 Calculating loans: 1,284,577 active notes
-2027-01-01 17:11:54,876 __main__ START calculate LOAN and PLOAN
-2027-01-01 17:11:54,891 Calculating active rows 0 to 100,000, NPL rows 3,507
-2027-01-01 17:11:54,928 __main__ START Polars ordinary loans
-2027-01-01 17:11:55,287 __main__ DONE Polars ordinary loans 0.360s
-2027-01-01 17:11:55,963 NPL merge and calculation 0.664s
-2027-01-01 17:11:56,098 Calculated 100,000/1,284,577 active notes. LOAN=3,784 PLOAN=99,453 elapsed=1.2s
-2027-01-01 17:11:56,111 Calculating active rows 100,000 to 200,000, NPL rows 3,009
-2027-01-01 17:11:56,148 __main__ START Polars ordinary loans
-2027-01-01 17:11:56,511 __main__ DONE Polars ordinary loans 0.363s
-2027-01-01 17:11:57,068 NPL merge and calculation 0.554s
-2027-01-01 17:11:57,207 Calculated 200,000/1,284,577 active notes. LOAN=7,211 PLOAN=198,735 elapsed=2.3s
-2027-01-01 17:11:57,221 Calculating active rows 200,000 to 300,000, NPL rows 3,404
-2027-01-01 17:11:57,258 __main__ START Polars ordinary loans
-2027-01-01 17:11:57,618 __main__ DONE Polars ordinary loans 0.360s
-2027-01-01 17:11:58,237 NPL merge and calculation 0.614s
-2027-01-01 17:11:58,364 Calculated 300,000/1,284,577 active notes. LOAN=11,045 PLOAN=298,038 elapsed=3.5s
-2027-01-01 17:11:58,377 Calculating active rows 300,000 to 400,000, NPL rows 3,258
-2027-01-01 17:11:58,413 __main__ START Polars ordinary loans
-2027-01-01 17:11:58,781 __main__ DONE Polars ordinary loans 0.368s
-2027-01-01 17:11:59,379 NPL merge and calculation 0.593s
-2027-01-01 17:11:59,515 Calculated 400,000/1,284,577 active notes. LOAN=14,689 PLOAN=397,483 elapsed=4.6s
-2027-01-01 17:11:59,518 Calculating active rows 400,000 to 500,000, NPL rows 555
-2027-01-01 17:11:59,543 __main__ START Polars ordinary loans
-2027-01-01 17:11:59,914 __main__ DONE Polars ordinary loans 0.370s
-2027-01-01 17:12:00,053 NPL merge and calculation 0.133s
-2027-01-01 17:12:00,179 Calculated 500,000/1,284,577 active notes. LOAN=15,624 PLOAN=496,998 elapsed=5.3s
-2027-01-01 17:12:00,182 Calculating active rows 500,000 to 600,000, NPL rows 550
-2027-01-01 17:12:00,199 __main__ START Polars ordinary loans
-2027-01-01 17:12:00,553 __main__ DONE Polars ordinary loans 0.354s
-2027-01-01 17:12:00,685 NPL merge and calculation 0.127s
-2027-01-01 17:12:00,809 Calculated 600,000/1,284,577 active notes. LOAN=16,534 PLOAN=596,590 elapsed=5.9s
-2027-01-01 17:12:00,811 Calculating active rows 600,000 to 700,000, NPL rows 268
-2027-01-01 17:12:00,832 __main__ START Polars ordinary loans
-2027-01-01 17:12:01,195 __main__ DONE Polars ordinary loans 0.363s
-2027-01-01 17:12:01,254 NPL merge and calculation 0.051s
-2027-01-01 17:12:01,389 Calculated 700,000/1,284,577 active notes. LOAN=17,100 PLOAN=696,281 elapsed=6.5s
-2027-01-01 17:12:01,409 Calculating active rows 700,000 to 800,000, NPL rows 4,412
-2027-01-01 17:12:01,448 __main__ START Polars ordinary loans
-2027-01-01 17:12:01,685 __main__ DONE Polars ordinary loans 0.238s
-2027-01-01 17:12:02,448 NPL merge and calculation 0.759s
-2027-01-01 17:12:02,575 Calculated 800,000/1,284,577 active notes. LOAN=21,602 PLOAN=796,184 elapsed=7.7s
-2027-01-01 17:12:02,623 Calculating active rows 800,000 to 900,000, NPL rows 7,012
-2027-01-01 17:12:02,697 __main__ START Polars ordinary loans
-2027-01-01 17:12:02,876 __main__ DONE Polars ordinary loans 0.178s
-2027-01-01 17:12:04,117 NPL merge and calculation 1.236s
-2027-01-01 17:12:04,245 Calculated 900,000/1,284,577 active notes. LOAN=28,637 PLOAN=896,138 elapsed=9.4s
-2027-01-01 17:12:04,700 Calculating active rows 900,000 to 1,000,000, NPL rows 57,479
-2027-01-01 17:12:05,098 __main__ START Polars ordinary loans
-2027-01-01 17:12:05,375 __main__ DONE Polars ordinary loans 0.278s
-2027-01-01 17:12:15,750 NPL merge and calculation 10.368s
-2027-01-01 17:12:15,953 Calculated 1,000,000/1,284,577 active notes. LOAN=86,371 PLOAN=993,377 elapsed=21.1s
-2027-01-01 17:12:16,738 Calculating active rows 1,000,000 to 1,100,000, NPL rows 130,432
-2027-01-01 17:12:17,572 __main__ START Polars ordinary loans
-2027-01-01 17:12:17,906 __main__ DONE Polars ordinary loans 0.334s
-2027-01-01 17:12:42,246 NPL merge and calculation 24.325s
-2027-01-01 17:12:42,537 Calculated 1,100,000/1,284,577 active notes. LOAN=217,111 PLOAN=1,081,773 elapsed=47.7s
-2027-01-01 17:12:43,255 Calculating active rows 1,100,000 to 1,200,000, NPL rows 65,479
-2027-01-01 17:12:44,036 __main__ START Polars ordinary loans
-2027-01-01 17:12:44,365 __main__ DONE Polars ordinary loans 0.330s
-2027-01-01 17:12:59,540 NPL merge and calculation 15.162s
-2027-01-01 17:12:59,735 Calculated 1,200,000/1,284,577 active notes. LOAN=282,934 PLOAN=1,160,720 elapsed=64.9s
-2027-01-01 17:12:59,740 Calculating active rows 1,200,000 to 1,284,577, NPL rows 14,918
-2027-01-01 17:13:00,004 __main__ START Polars ordinary loans
-2027-01-01 17:13:00,299 __main__ DONE Polars ordinary loans 0.295s
-2027-01-01 17:13:04,465 NPL merge and calculation 4.161s
-2027-01-01 17:13:04,593 Calculated 1,284,577/1,284,577 active notes. LOAN=298,152 PLOAN=1,236,628 elapsed=69.7s
-2027-01-01 17:13:04,613 __main__ DONE calculate LOAN and PLOAN 69.737s
-2027-01-01 17:13:08,347 __main__ START export REPTDATE
-2027-01-01 17:13:08,354 reptdate: bridge 1 rows in 0.00s
-2027-01-01 17:13:08,354 SAS export: reptdate.sas7bdat (1 rows)
-2027-01-01 17:13:08,450 reptdate: SAS export and validation 0.10s
-2027-01-01 17:13:08,450 __main__ DONE export REPTDATE 0.103s
-2027-01-01 17:13:08,450 Writing WIIS: 3,783 rows
-2027-01-01 17:13:08,710 __main__ START export WIIS
-2027-01-01 17:13:11,241 wiis: bridge 3,783 rows in 2.53s
-2027-01-01 17:13:11,243 SAS export: wiis.sas7bdat (3,783 rows)
-2027-01-01 17:13:11,654 wiis: SAS export and validation 0.41s
-2027-01-01 17:13:11,654 __main__ DONE export WIIS 2.944s
-2027-01-01 17:13:11,654 Writing WAQ: 3,783 rows
-2027-01-01 17:13:11,894 __main__ START export WAQ
-2027-01-01 17:13:14,477 waq: bridge 3,783 rows in 2.58s
-2027-01-01 17:13:14,480 SAS export: waq.sas7bdat (3,783 rows)
-2027-01-01 17:13:14,895 waq: SAS export and validation 0.42s
-2027-01-01 17:13:14,896 __main__ DONE export WAQ 3.002s
-2027-01-01 17:13:14,896 Writing WSP2: 3,783 rows
-2027-01-01 17:13:15,312 __main__ START export WSP2
-2027-01-01 17:13:18,142 wsp2: bridge 3,783 rows in 2.83s
-2027-01-01 17:13:18,146 SAS export: wsp2.sas7bdat (3,783 rows)
-2027-01-01 17:13:18,559 wsp2: SAS export and validation 0.41s
-2027-01-01 17:13:18,559 __main__ DONE export WSP2 3.247s
-2027-01-01 17:13:18,560 Writing LOAN12: 298,152 rows
-2027-01-01 17:13:18,560 __main__ START export LOAN12
-2027-01-01 17:13:25,601 loan12: preparing SAS row 100,000/298,152
-2027-01-01 17:13:32,356 loan12: preparing SAS row 200,000/298,152
-2027-01-01 17:13:38,963 loan12: bridge 298,152 rows in 20.40s
-2027-01-01 17:13:38,968 SAS export: loan12.sas7bdat (298,152 rows)
-2027-01-01 17:13:40,783 loan12: SAS export and validation 1.82s
-2027-01-01 17:13:40,784 __main__ DONE export LOAN12 22.224s
-2027-01-01 17:13:40,784 Done writing LOAN12
-2027-01-01 17:13:40,784 Writing PLOAN12: 1,236,628 rows
-2027-01-01 17:13:40,784 __main__ START export PLOAN12
-2027-01-01 17:13:46,731 ploan12: preparing SAS row 100,000/1,236,628
-2027-01-01 17:13:52,597 ploan12: preparing SAS row 200,000/1,236,628
-2027-01-01 17:13:58,588 ploan12: preparing SAS row 300,000/1,236,628
-2027-01-01 17:14:04,275 ploan12: preparing SAS row 400,000/1,236,628
-2027-01-01 17:14:09,892 ploan12: preparing SAS row 500,000/1,236,628
-2027-01-01 17:14:16,082 ploan12: preparing SAS row 600,000/1,236,628
-2027-01-01 17:14:21,965 ploan12: preparing SAS row 700,000/1,236,628
-2027-01-01 17:14:27,727 ploan12: preparing SAS row 800,000/1,236,628
-2027-01-01 17:14:33,513 ploan12: preparing SAS row 900,000/1,236,628
-2027-01-01 17:14:39,240 ploan12: preparing SAS row 1,000,000/1,236,628
-2027-01-01 17:14:45,256 ploan12: preparing SAS row 1,100,000/1,236,628
-2027-01-01 17:14:51,328 ploan12: preparing SAS row 1,200,000/1,236,628
-2027-01-01 17:14:53,552 ploan12: bridge 1,236,628 rows in 72.77s
-2027-01-01 17:14:53,557 SAS export: ploan12.sas7bdat (1,236,628 rows)
-2027-01-01 17:15:01,576 ploan12: SAS export and validation 8.02s
-2027-01-01 17:15:01,577 __main__ DONE export PLOAN12 80.793s
-2027-01-01 17:15:01,577 Done writing PLOAN12
-2027-01-01 17:15:02,834 __main__ DONE EIFMNP02 total 342.978s
-2027-01-01 17:15:02,835 DONE pbb
-2027-01-01 17:15:04,838 Complete: /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788
+%MACRO DCLVAR;
+   RETAIN D1-D12 31 D4 D6 D9 D11 30;
+   ARRAY LDAY D1-D12;
+%MEND DCLVAR;
+*;
+%MACRO NXTBLDT;
+   DD = DAY(ISSDTE);
+   MM = MONTH(BLDATE) + 1;
+   YY = YEAR(BLDATE);
+   IF MM > 12 THEN DO;
+      MM = 1; YY + 1;
+   END;
+   IF MM = 2 THEN
+      IF MOD(YY,4) = 0 THEN D2 = 29;
+      ELSE D2 = 28;
+   IF DD > LDAY(MM) THEN DD = LDAY(MM);
+   BLDATE = MDY(MM,DD,YY);
+%MEND NXTBLDT;
+
+/* Preserve the bank's original date fields only where types conflict. */
+%macro mn_seed(member);
+  %local conflict opts;
+  %let conflict=;
+  %let opts=;
+  proc sql noprint;
+    select a.name into :conflict separated by ' '
+    from dictionary.columns a inner join dictionary.columns b
+      on upcase(a.name)=upcase(b.name)
+    where a.libname='WORK' and a.memname='MN_LAST'
+      and b.libname='MNBASE' and b.memname="%upcase(&member)"
+      and a.type ne b.type
+      and upcase(a.name) in ('WRIOFF_DT','REPOSDTE','VALUEDTE',
+                             'MAN_REV_DATE','SYS_REV_DATE','LMO_MAINT_DT');
+  quit;
+  %if &syscc > 4 %then %return;
+  %if %length(&conflict) %then %do;
+    %let opts=(drop=&conflict);
+    %put NOTE: Retaining &bank &member fields &conflict from the bank input.;
+  %end;
+  proc sort data=mnbase.&member out=work.mn_seed equals;
+    by acctno;
+  run;
+  %if &syscc > 4 %then %return;
+  data work.&member._&bank;
+    merge work.mn_seed(in=a) work.mn_last &opts;
+    by acctno;
+    if a;
+  run;
+%mend;
+
+%macro mn_bank(bank);
+
+  %put NOTE: START &bank;
+  libname mnbase "&mninput/&bank" access=readonly;
+  %if &syslibrc ne 0 %then %do; %let syscc=8; %return; %end;
+
+  data work.reptdate_&bank;
+    set work.mnple_date;
+  run;
+
+  /* MN_SRC already applies the common WHERE conditions on LNNOTE. */
+  proc sort data=work.mn_src_&bank out=work.mn_loan equals;
+    where paidind ne 'P' and loantype in (128,130,380,381,700,705,131,132,720,725);
+    by acctno noteno;
+  run;
+  %if &syscc > 4 %then %return;
+
+  proc sort data=work.mn_src_&bank out=work.mn_last equals;
+    by acctno descending noteno;
+  run;
+  %if &syscc > 4 %then %return;
+  proc sort data=work.mn_last nodupkey equals;
+    by acctno;
+  run;
+  proc sort data=work.mn_src_&bank out=work.mn_open(keep=acctno noteno) equals;
+    where paidind ne 'P';
+    by acctno descending noteno;
+  run;
+  %if &syscc > 4 %then %return;
+  proc sort data=work.mn_open nodupkey equals;
+    by acctno;
+  run;
+
+  data work.mn_last;
+    merge work.mn_last(in=a) work.mn_open;
+    by acctno;
+    if a;
+  run;
+  %if &syscc > 4 %then %return;
+
+  %mn_seed(wiis)
+  %if &syscc > 4 %then %return;
+  %mn_seed(waq)
+  %if &syscc > 4 %then %return;
+  %mn_seed(wsp2)
+  %if &syscc > 4 %then %return;
+
+  proc sort data=mnbase.nplobal(keep=acctno noteno ntbrch name loantype
+      loanstat iisp oip spp1 spp2 curbalp netbalp exist uhcp)
+      out=work.mn_opening equals;
+    by acctno;
+  run;
+  %if &syscc > 4 %then %return;
+
+  data work.mn_nplobal6;
+    length loantype ntbrch 8;
+    merge work.mn_opening(in=a)
+          work.mn_last(drop=loanstat)
+          work.wiis_&bank(in=b keep=acctno);
+    by acctno;
+    if b then borstat='W';
+    if a or b then output;
+  run;
+  %if &syscc > 4 %then %return;
+
+  /* Original EIFMNP02 output rules. Server numeric minimum is 3 bytes. */
+DATA WORK.LOAN&REPTMON._&bank
+     WORK.PLOAN&REPTMON._&bank;
+   KEEP LOANTYPE NTBRCH ACCTNO NOTENO NAME BORSTAT LOANSTAT NETPROC
+        ORGBAL CURBAL NOTETERM ISSDTE BLDATE BILPAY INTRATE APPVALUE
+        MARKETVL DAYS TERMCHG IISP OIP SPP1 SPP2 CURBALP NETBALP USER5
+        FEEAMT FEEAMT3 FEEAMT4 EXIST FEEYTD FEEPDYTD UHCP CENSUS7
+        VINNO FEETOT2 FEEAMT8 PENDBRH COSTCTR EARNTERM FEEAMTA FEEAMT5
+        OLDNOTEDAYARR ACCRUAL;
+   LENGTH LOANTYPE NTBRCH NOTETERM ISSDTE BLDATE DAYS 3 LOANSTAT 3;
+   %DCLVAR
+   MERGE WORK.MN_NPLOBAL6 (IN=AA) WORK.MN_LOAN (IN=BB DROP=LOANSTAT);
+   BY ACCTNO;
+   IF _N_ = 1 THEN SET WORK.MNPLE_DATE;
+   IF BORSTAT ^= 'Z';
+   ISSDTE = INPUT(SUBSTR(PUT(ISSUEDT,Z11.),1,8),MMDDYY8.);
+   CENSUS7 = SUBSTR(PUT(CENSUS,8.2),7,1);
+   IF ACCTNO = 8095419311 THEN BLDATE = '21JAN1997'D;
+   IF BLDATE > 0 THEN DO;
+      IF BILPAY > 0 THEN DO;
+         IF BILTOT = . THEN BILTOT = 0;
+         IF BILTOT / BILPAY <= 0.01 THEN DO;
+            %NXTBLDT
+         END;
+      END;
+      DAYS = REPTDATE - BLDATE;
+      IF OLDNOTEDAYARR > 0 AND 98000<=NOTENO<=98999 THEN DO;
+         IF DAYS < 0 THEN DAYS = 0;
+         DAYS = SUM(DAYS,OLDNOTEDAYARR);
+      END;
+   END;
+   IF INTAMT > 0.1 THEN TERMCHG = INTAMT + INTEARN2;
+   ELSE TERMCHG = 0;
+   IF BORSTAT NOT IN ('F','I','R','Y','W','Z','A') &
+      NOTENO IN (98010,98011,99010,99011) THEN BORSTAT = 'S';
+*;
+   IF AA THEN DO;
+      IF ^BB THEN DO;
+         LOANSTAT = .;
+         DAYS = 0;
+         BORSTAT = ' ';
+      END;
+    **  TEMPORARY FOR FEB99 RUN  **;
+      ELSE IF DAYS <= 0 THEN LOANSTAT = 1;
+      IF LOANSTAT = 1 AND BORSTAT = ' ' THEN BORSTAT = 'A';
+    ****;
+    * ELSE IF BORSTAT = 'A' THEN LOANSTAT = 1;
+    * IF LOANSTAT = 1 AND BORSTAT = ' ' THEN BORSTAT = 'A';
+    OUTPUT WORK.LOAN&REPTMON._&bank;
+   END;
+   ELSE IF DAYS > 89 OR BORSTAT NOT IN (' ','A','C','S','T')
+     OR USER5 = 'N' THEN DO;
+        IF BORSTAT = 'Y' AND DAYS <= 182 THEN
+           OUTPUT WORK.PLOAN&REPTMON._&bank;
+        ELSE OUTPUT WORK.LOAN&REPTMON._&bank;
+   END;
+   ELSE OUTPUT WORK.PLOAN&REPTMON._&bank;
+RUN;
+  %if &syscc > 4 %then %return;
+  libname mnbase clear;
+  proc datasets lib=work nolist;
+    delete mn_src_&bank mn_last mn_open mn_loan mn_opening mn_nplobal6 mn_seed;
+  quit;
+  %put NOTE: Staged &bank in WORK.;
+%mend;
+
+%macro mn_main;
+  %local dd reptmon stamp logfile cut drops savedcc;
+  %let cut=%sysfunc(getoption(yearcutoff));
+  data _null_;
+    now=datetime();
+    call symputx('stamp',cats(put(datepart(now),yymmddn8.),'_',
+      compress(put(timepart(now),time15.6),':.')),'L');
+  run;
+  %let logfile=/host_pq/logs/MNPLE_&stamp..log;
+  %put NOTE: MNPLE log &logfile;
+  proc printto log="&logfile" new; run;
+  %if &syserr > 4 %then %return;
+  options yearcutoff=1950;
+  data work.mnple_date(keep=reptdate);
+    format reptdate date9.;
+    if missing(symget('run_date')) then rpt=today();
+    else rpt=input(symget('run_date'),yymmdd10.);
+    if missing(rpt) then do;
+      put 'ERROR: Invalid run_date. Use YYYY-MM-DD.';
+      stop;
+    end;
+    reptdate=rpt-1;
+    call symputx('dd',put(day(reptdate),z2.),'L');
+    call symputx('reptmon',put(month(reptdate),z2.),'L');
+    put 'NOTE: MNPLE ' reptdate=;
+  run;
+  %if %length(&dd)=0 %then %goto failed;
+  libname mnenr "&mnenrich" access=readonly;
+  %if &syslibrc ne 0 %then %goto failed;
+  libname mnout "&mnroot";
+  %if &syslibrc ne 0 %then %goto failed;
+  %if not %sysfunc(exist(mnenr.enrh_ln_note_d&dd)) %then %do;
+    %put ERROR: Missing &mnenrich/enrh_ln_note_d&dd..sas7bdat;
+    %goto failed;
+  %end;
+
+  /* Filter once, before latest-note selection. Exclude missing COSTCTR. */
+  %let drops=;
+  proc sql noprint;
+    select name into :drops separated by ' ' from dictionary.columns
+    where libname='MNENR' and memname="ENRH_LN_NOTE_D&dd"
+      and upcase(name) in ('NFEEAMT10','NFEEAMT11','NFEEAMT12');
+  quit;
+  data work.mn_src_pibb(compress=yes) work.mn_src_pbb(compress=yes);
+    set mnenr.enrh_ln_note_d&dd;
+    where reversed ne 'Y' and noteno ne . and ntbrch ne .
+      and loantype in (128,130,700,705,983,993,996,380,381,131,132,720,725)
+      and not missing(costctr);
+    %if %length(&drops) %then %do;
+      drop &drops;
+    %end;
+    if (costctr>=3000 and costctr<=3999) or costctr in (4043,4048)
+      then output work.mn_src_pibb;
+    else output work.mn_src_pbb;
+  run;
+  %if &syscc > 4 %then %goto failed;
+  %mn_bank(pibb)
+  %if &syscc > 4 %then %goto failed;
+  %mn_bank(pbb)
+  %if &syscc > 4 %then %goto failed;
+
+  /* Publish only after both banks finish. */
+  proc copy in=work out=mnout memtype=data;
+    select reptdate_pibb wiis_pibb waq_pibb wsp2_pibb
+           loan&reptmon._pibb ploan&reptmon._pibb
+           reptdate_pbb wiis_pbb waq_pbb wsp2_pbb
+           loan&reptmon._pbb ploan&reptmon._pbb;
+  run;
+  %if &syscc > 4 %then %goto failed;
+  %put NOTE: MNPLE complete. Output &mnroot;
+  %goto finish;
+%failed:
+  %put ERROR: MNPLE failed. Check this log before using output.;
+  %let syscc=8;
+%finish:
+  %let savedcc=&syscc;
+  options yearcutoff=&cut;
+  proc printto; run;
+  %put NOTE: MNPLE SYSCC=&savedcc LOG=&logfile;
+%mend;
+%mn_main;
