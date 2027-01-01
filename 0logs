@@ -1,694 +1,927 @@
+#!/usr/bin/env python3
+"""EIIMNPLE + EIFMNPLE. Polars EIFMNP02 with SASPy for output only."""
+import argparse
+import logging
+import re
+import math, calendar, uuid
+from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
+from contextlib import ExitStack
+from functools import wraps, lru_cache
+from itertools import groupby
+from time import monotonic
+import tempfile
+import polars as pl
+import pyreadstat as rs
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+BANK = Path("/exdwh/host/ln/npl_hp_sasdata")
+OUTPUT = Path("/stgsrcsys/host/holding/pythonpas/mnple")
+LOGS = Path("/host_pq/logs")
+SEEDS = ("wiis", "waq", "wsp2")
+ENRICHMENT = Path("/sas/ln/dwh/enrichment")
+SGT = timezone(timedelta(hours=8))
+
+def progress(*args, **kwargs):
+    logging.info(" ".join(map(str,args)))
+
+class PlainRows:
+
+    def __init__(self, rows): self.rows=rows
+    def __len__(self): return len(self.rows)
+    def __iter__(self):
+        for row in self.rows: yield row.plain()
+
+OUTPUT_COLUMNS = ['LOANTYPE', 'NTBRCH', 'ACCTNO', 'NOTENO', 'NAME', 'BORSTAT', 'LOANSTAT', 'NETPROC', 'ORGBAL', 'CURBAL', 'NOTETERM', 'ISSDTE', 'BLDATE', 'BILPAY', 'INTRATE', 'APPVALUE', 'MARKETVL', 'DAYS', 'TERMCHG', 'IISP', 'OIP', 'SPP1', 'SPP2', 'CURBALP', 'NETBALP', 'USER5', 'FEEAMT', 'FEEAMT3', 'FEEAMT4', 'EXIST', 'FEEYTD', 'FEEPDYTD', 'UHCP', 'CENSUS7', 'VINNO', 'FEETOT2', 'FEEAMT8', 'PENDBRH', 'COSTCTR', 'EARNTERM', 'FEEAMTA', 'FEEAMT5', 'OLDNOTEDAYARR', 'ACCRUAL']
+
+ACTIVE_TYPES = {128,130,380,381,700,705,131,132,720,725}
+
+ALL_TYPES = ACTIVE_TYPES | {983,993,996}
+
+NOTE_KEEP = set(OUTPUT_COLUMNS) | set('REVERSED PAIDIND ISSUEDT CENSUS BILTOT INTAMT INTEARN2'.split())
+
+def note_batches(path, fields=None, batch_size=100000):
+    import pyarrow.parquet as pq
+    with pq.ParquetFile(path) as parquet:
+        cols=[k for k in parquet.schema_arrow.names if fields is None or k in fields]
+        for batch in parquet.iter_batches(batch_size=batch_size,columns=cols):
+
+            yield pl.from_arrow(batch).with_columns(pl.col(pl.String).str.strip_chars_end())
+
+def sas_number(value):
+    value = float(value)
+    if not math.isfinite(value): raise ValueError('Numeric value exceeds SAS double range')
+    return format(value, '.17g')
+
+def write_bridge(path, rows, columns, schema):
+    from functools import lru_cache
+    from time import monotonic
+    started = monotonic()
+    @lru_cache(maxsize=4096)
+    def padded(text, width):
+        data = text.encode('latin-1')
+        if len(data) > width:
+            raise ValueError(f'{path.stem}: character value exceeds SAS length {width}')
+        return data.ljust(width, b' ').hex()
+
+    # Cache repeated positive floats only. Preserve negative zero and Decimal formatting.
+    cached_number = lru_cache(maxsize=8192)(sas_number)
+    widths = [schema[k][1] if schema[k][0]=='Char' else 0 for k in columns]
+    records = (
+        tuple(row.get(k) for k in columns) for row in rows)
+    tmp = path.with_suffix('.txt.tmp')
+    try:
+        with tmp.open('w', buffering=1048576, encoding='ascii', newline='') as handle:
+            count = 0
+            for count, values in enumerate(records, 1):
+                # Only hex, numeric literals and empty fields reach this delimiter.
+                fields = ['' if v is None else padded(str(v), w) if w else
+                          cached_number(v) if type(v) is float and v > 0 else
+                          sas_number(v) for v,w in zip(values, widths)]
+                handle.write(('""' if fields == [''] else ','.join(fields)) + '\n')
+                if count % 100000 == 0:
+                    progress(f'{path.stem}: preparing SAS row {count:,}/{len(rows):,}', flush=True)
+            if count != len(rows): raise RuntimeError(f'Bridge row count mismatch: {path}')
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+    progress(f'{path.stem}: bridge {count:,} rows in {monotonic()-started:.2f}s', flush=True)
+
+class SASOutput:
+    """Shared-folder TXT export: SAS reads locally, without DataFrame transfer."""
+    def __init__(self, config):
+        self.config = config
+        self.session = None
+
+    def connect(self):
+        if self.session is None:
+            import saspy
+            self.session = saspy.SASsession(**self.config)
+        return self.session
+
+    def write(self, path, rows, columns, validate, schema):
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        bridge = path.parent / 'sas_bridge'
+        bridge.mkdir(exist_ok=True)
+        text = bridge / (path.stem + '.txt')
+        from time import monotonic
+        write_bridge(text, rows, columns, schema)
+        started = monotonic()
+        quote = lambda v: "'" + str(v).replace("'", "''") + "'"
+        lengths = '\n'.join(f'length {c} {"$" if schema[c][0] == "Char" else ""}{schema[c][1]};' for c in columns)
+        formats = '\n'.join(f'format {c} {fmt};' for c, fmt in {'FDACCTNO': '10.', 'TRA_EFF_DT': 'Z6.'}.items() if c in columns)
+        inputs = '\n'.join(f'{c} :$hex{schema[c][1] * 2}.' if schema[c][0] == 'Char' else f'{c} :best32.' for c in columns)
+        member = '_w' + uuid.uuid4().hex[:20]
+        stage = path.parent / (member + '.sas7bdat')
+        session = self.connect()
+        if getattr(self, '_verified_session', None) is not session:
+            session.submit('%let _wof_encoding=%sysfunc(getoption(encoding));', results='TEXT')
+            if session.symget('_wof_encoding').strip().upper() not in ('LATIN1', 'WLATIN1'):
+                raise RuntimeError('SASPy session must use LATIN1 or WLATIN1')
+            self._verified_session = session
+        try:
+            code = f"""
+libname wofout {quote(path.parent)};
+data wofout.{member}(encoding='latin1');
+{lengths}
+{formats}
+infile {quote(text)} dsd dlm=',' truncover termstr=lf lrecl=10485760;
+input
+{inputs}
+;
+run;
+"""
+            progress(f'SAS export: {path.name} ({len(rows):,} rows)', flush=True)
+            result = session.submit(code, results='TEXT')
+            log = result['LOG']
+            if re.search(r'^ERROR(?:\s|:)', log, re.MULTILINE) or int(session.SYSERR()) > 4:
+                raise RuntimeError('SAS export failed: ' + log)
+            if not stage.is_file():
+                raise RuntimeError('SAS server must share the output and sas_bridge folder with Python')
+            validate(stage, columns, len(rows))
+            stage.replace(path)
+            progress(f'{path.stem}: SAS export and validation {monotonic()-started:.2f}s', flush=True)
+        finally:
+            stage.unlink(missing_ok=True)
+            text.unlink(missing_ok=True)
+
+    def close(self):
+        if self.session is not None:
+            self.session.endsas()
+            self.session = None
+
+def num(value):
+    if value is None or isinstance(value, Decimal): return value
+    text = str(value).strip()
+    if text in ('', '.') or (len(text)==2 and text[0]=='.' and (text[1].isalpha() or text[1]=='_')):
+        return None
+    try:
+        return Decimal(str(value).strip().replace(',', ''))
+    except InvalidOperation as exc:
+        raise ValueError(f'Invalid numeric value: {value!r}') from exc
+
+def sort_key(row, keys):
+    return tuple((0, Decimal(0)) if (n := num(row.get(k))) is None else (1, n) for k in keys)
+
+def _numeric_series(name, values):
+    values = [num(v) for v in values]
+    scale = max((max(0, -v.as_tuple().exponent) for v in values if v is not None), default=0)
+    integers = max((max(0, v.adjusted() + 1) for v in values if v is not None and v), default=1)
+    if scale + integers > 38:
+        # Keep ordering exact for unusually wide Decimal keys; never cast to float.
+        ranks = {v: i for i, v in enumerate(sorted({v for v in values if v is not None}))}
+        return pl.Series(name, [None if v is None else ranks[v] for v in values], dtype=pl.Int64)
+    return pl.Series(name, values, dtype=pl.Decimal(38, scale))
+
+def _merge_key(name, rows, key):
+    # Exact integer keys are common. Fall back to the existing Decimal scale/rank
+    # logic for fractional, formatted or unusually wide values.
+    values = []
+    for row in rows:
+        v = row.get(key)
+        if hasattr(v, 'value'): v = v.value
+        if v is None:
+            values.append(None)
+        elif isinstance(v, (int, float, Decimal)) and -2**63 <= v < 2**63 and int(v) == v:
+            values.append(int(v))
+        else:
+            break
+    else:
+        return pl.Series(name, values, dtype=pl.Int64)
+    return _numeric_series(name, (r.get(key) for r in rows))
+
+def _merge_index(tables, rows, keys):
+    by = ['_k'+str(i) for i in range(len(keys))]
+    names = [str(i) for i in range(len(tables))]
+    frame = pl.DataFrame([_merge_key(k, rows, field) for k, field in zip(by, keys)]).with_row_index('_row')
+    end = 0
+    expressions = []
+    for name, table in zip(names, tables):
+        start, end = end, end + len(table)
+        ix = pl.col('_row')
+        expressions.append(ix.filter((ix >= start) & (ix < end)).alias(name))
+    groups = frame.group_by(by).agg(expressions).sort(by, nulls_last=False).drop(by)
+    # Scalar indexes avoid building Python lists for single-observation groups.
+    multi = pl.any_horizontal([pl.col(n).list.len() > 1 for n in names])
+    first = groups.select(multi.alias('_multi'), *[pl.col(n).list.first() for n in names])
+    return first, groups.filter(multi)
+
+def keep(row, columns):
+    return {k: row.get(k) for k in columns.split()}
+
+CHARACTERS = set('NAME BORSTAT EXIST USER5 VINNO CENSUS7 PAIDIND REVERSED WDOWNIND RESCHEIND HARDCODE WRITEOFF BRANCH LOANTYP RISK POSTNTRN GUAREND'.split())
+
+EPOCH = date(1960, 1, 1)
+
+def timed(label, argument=None):
+    """Write to the wrapper's per-run log, including elapsed time on failure."""
+    def decorate(fn):
+        @wraps(fn)
+        def call(*args, **kwargs):
+            name = label
+            if argument is not None:
+                item = args[argument]
+                name += ' ' + getattr(item, '__name__', str(item))
+            start = monotonic()
+            progress(f'{__name__} START {name}', flush=True)
+            try:
+                result = fn(*args, **kwargs)
+            except BaseException:
+                progress(f'{__name__} FAILED {name} {monotonic()-start:.3f}s', flush=True)
+                raise
+            progress(f'{__name__} DONE {name} {monotonic()-start:.3f}s', flush=True)
+            return result
+        return call
+    return decorate
+
+def timed_call(label, fn, *args, **kwargs):
+    return timed(label)(fn)(*args, **kwargs)
+
+def match(tables,flags,keys=('ACCTNO',)):
+    # Group source row indexes in Polars, without expanding duplicate keys
+    # into a Cartesian join. SAS retains the PDV until the BY group changes.
+    start=monotonic()
+    rows=[row for table in tables for row in table]
+    if not rows:return
+    first,repeated=_merge_index(tables,rows,keys)
+    duplicates=repeated.iter_rows()
+    columns=set()
+    for row in rows:columns.update(row)
+    blank=Row(dict.fromkeys(columns))
+    progress(f'Polars merge index {len(rows):,} rows, {first.height:,} groups, {repeated.height:,} duplicate groups {monotonic()-start:.3f}s',flush=True)
+    for multi,*indexes in first.iter_rows():
+        state=blank.copy()
+        if not multi:
+            for i in indexes:
+                if i is not None:state.update(rows[i])
+            for name,i in zip(flags,indexes):
+                if name:dict.__setitem__(state,name,N('0' if i is None else '1'))
+            yield state
+            continue
+        buckets=next(duplicates)
+        present=[(name,N('1' if bucket else '0')) for name,bucket in zip(flags,buckets) if name]
+        for offset in range(max(map(len,buckets))):
+            for bucket in buckets:
+                if offset<len(bucket):state.update(rows[bucket[offset]])
+            result=state.copy()
+            dict.update(result,present)
+            yield result
+
+def raw(value):
+    return value.value if isinstance(value,S) else S(value).value
+
+class S:
+    """SAS scalar: missing arithmetic propagates; numeric missing sorts low."""
+    __slots__ = ("value",)
+    def __init__(self, value):
+        self.value = value.value if isinstance(value,S) else value
+        if isinstance(self.value,(int,float)):
+            self.value = Decimal(str(self.value))
+
+    def __bool__(self): return self.value not in (None, '', Decimal(0))
+    def __repr__(self): return f'S({self.value!r})'
+    def __str__(self): return '' if self.value is None else str(self.value)
+    def __eq__(self,other):
+        other=raw(other)
+        if isinstance(self.value,str) and isinstance(other,str):return self.value.rstrip()==other.rstrip()
+        return self.value==other
+    def __ne__(self,other): return not self==other
+    def __lt__(self,other):
+        other=raw(other)
+        if self.value is None:return other is not None
+        if other is None:return False
+        return self.value<other
+    def __le__(self,other):return self==other or self<other
+    def __gt__(self,other):return not self<=other
+    def __ge__(self,other):return not self<other
+    def _op(self,other,fn):
+        a,b=self.value,raw(other)
+        if a is None or b is None:return S(None)
+        try:return S(fn(a,b))
+        except (ZeroDivisionError,InvalidOperation):return S(None)
+    def __add__(self,o):return self._op(o,lambda a,b:a+b)
+    def __sub__(self,o):return self._op(o,lambda a,b:a-b)
+    def __mul__(self,o):return self._op(o,lambda a,b:a*b)
+    def __truediv__(self,o):return self._op(o,lambda a,b:a/b)
+    def __neg__(self):return S(None if self.value is None else -self.value)
+    def __matmul__(self,o):return S(str(self)+str(S(o)))
+
+@lru_cache(maxsize=256)
+def _number_text(text):
+    return S(None if text.strip() in ('','.') else Decimal(text))
+
+def N(value):
+    if isinstance(value,str):return _number_text(value)
+    value = raw(value)
+    if value is None or str(value).strip() in ('','.'):return S(None)
+    return S(Decimal(str(value)))
+
+class Row(dict):
+    def __init__(self,values=None):
+        super().__init__()
+        if values:self.update(values)
+    def __missing__(self,key):
+        return S('') if key in CHARACTERS else S(None)
+    def __setitem__(self,key,value):
+        if not isinstance(value,S):
+            if key in CHARACTERS:value=S('' if value is None else str(value))
+            else:
+                try:value=N(value)
+                except InvalidOperation:value=S(value)
+        dict.__setitem__(self,key,value)
+    def update(self,values):
+        if isinstance(values,Row):
+            dict.update(self,values)
+        else:
+            for k,v in values.items():self[k]=v
+    def copy(self):return Row(self)
+    def plain(self):return {k:v.value for k,v in self.items()}
+
+def ssum(*values):
+    valid=[x for v in values if (x:=raw(v)) is not None]
+    return S(sum(valid,Decimal(0))) if valid else S(None)
+
+def as_date(value):
+    value=raw(value)
+    if value is None:return None
+    if isinstance(value,str):return date.fromisoformat(value)
+    return EPOCH+timedelta(days=int(value))
+
+def day(value):
+    dt=as_date(value);return S(dt.day if dt else None)
+
+def literal_date(value):return S((datetime.strptime(value,'%d%b%Y').date()-EPOCH).days)
+
+def next_date(issue,billing):
+    issue,billing=as_date(issue),as_date(billing)
+    if issue is None or billing is None:return S(None)
+    yy=billing.year+(billing.month==12);mm=billing.month%12+1
+    dd=min(issue.day,calendar.monthrange(yy,mm)[1])
+    return S((date(yy,mm,dd)-EPOCH).days)
+
+def substr(value,start,length):
+    if S(start).value is None or S(length).value is None:return S('')
+    return S(str(S(value))[int(S(start).value)-1:int(S(start).value)-1+int(S(length).value)])
+
+def put(value,fmt):
+    fmt=str(fmt).upper();v=S(value).value
+    if fmt.startswith('Z'):
+        width=int(fmt[1:-1])
+        return S('.'.rjust(width,'0') if v is None else f'{int(v):0{width}d}')
+    if fmt=='8.2':
+        return S('       .' if v is None else f'{v.quantize(Decimal(".01"),rounding=ROUND_HALF_UP):8.2f}')
+    raise ValueError('Unsupported format '+fmt)
+
+def sas_input(value,fmt):
+    if fmt!='MMDDYY8.':raise ValueError(fmt)
+    raw=str(value)
+    try:
+        dt=date(int(raw[4:8]),int(raw[:2]),int(raw[2:4]))
+        return S((dt-EPOCH).days)
+    except (ValueError,TypeError):return S(None)
+
+@timed('read',2)
+def read(c,lib,table):
+    rows=[]
+    for values in c.read(lib,table):
+        if values.get('REPTDATE'):
+            try:values['REPTDATE']=(date.fromisoformat(str(values['REPTDATE']))-EPOCH).days
+            except ValueError:pass
+        rows.append(Row(values))
+    return rows
+
+def project(rows,keep=None,drop=()):
+    out=[]
+    for r in rows:
+        row=Row()
+        dict.update(row,{k:r[k] for k in (keep or r.keys()) if k not in drop})
+        out.append(row)
+    return out
+
+def evaluate(fn,rows,c,params=None,keep=None,drop=(),retain=None):
+    """Run a DATA-step row function, preserving explicit OUTPUT snapshots."""
+    output=[];retained=dict(retain or {})
+    if params:params=Row(params)
+    for row in rows:
+        r=Row(retained);r.update(row)
+        if params:r.update(params)
+        emitted=fn(r,c)
+        for k in retained:retained[k]=r[k]
+        for target,value in emitted:
+            if keep:
+                projected=Row()
+                dict.update(projected,{k:value[k] for k in keep if k not in drop})
+                value=projected
+            elif drop:
+                for key in drop:value.pop(key,None)
+            for key in ('A','B'):value.pop(key,None)
+            output.append((target,value))
+    return output
+
+@timed('calculate / merge',0)
+def step(fn,rows,c,**kwargs):return [r for _,r in evaluate(fn,rows,c,**kwargs)]
+
+@timed('export',2)
+def save(c,lib,name,rows,columns=None):
+    columns=columns or list(dict.fromkeys(k for r in rows for k in r))
+    c.write(lib,name,PlainRows(rows),columns)
+
+def stage_2_npl6_wiis(r, c):
+    out = []
+    if not (r['A']): return []
+    out.append(('', r.copy()))
+    return out
+
+def stage_3_npl6_waq(r, c):
+    out = []
+    if not (r['A']): return []
+    out.append(('', r.copy()))
+    return out
+
+def stage_4_npl6_wsp2(r, c):
+    out = []
+    if not (r['A']): return []
+    out.append(('', r.copy()))
+    return out
+
+def stage_5_nplobal6(r, c):
+    out = []
+    if r['B']:
+        r['BORSTAT'] = S('W')
+    if r['A'] or r['B']:
+        out.append(('', r.copy()))
+    return out
+
+def stage_6_npl6_loan_reptmon(r, c):
+    out = []
+    if not (r['BORSTAT'] != S('Z')): return []
+    r['ISSDTE'] = sas_input ( substr ( put ( r['ISSUEDT'] , 'Z11.' ) , N('1') , N('8') ) , 'MMDDYY8.' )
+    r['CENSUS7'] = substr ( put ( r['CENSUS'] , N('8.2') ) , N('7') , N('1') )
+    if r['ACCTNO'] == N('8095419311'):
+        r['BLDATE'] = literal_date('21JAN1997')
+    if r['BLDATE'] > N('0'):
+        if r['BILPAY'] > N('0'):
+            if r['BILTOT'] == S(None):
+                r['BILTOT'] = N('0')
+            if r['BILTOT'] / r['BILPAY'] <= N('0.01'):
+                r['BLDATE'] = next_date ( r['ISSDTE'] , r['BLDATE'] )
+        r['DAYS'] = r['REPTDATE'] - r['BLDATE']
+        if r['OLDNOTEDAYARR'] > N('0') and N('98000') <= r['NOTENO'] <= N('98999'):
+            if r['DAYS'] < N('0'):
+                r['DAYS'] = N('0')
+            r['DAYS'] = ssum ( r['DAYS'] , r['OLDNOTEDAYARR'] )
+    if r['INTAMT'] > N('0.1'):
+        r['TERMCHG'] = r['INTAMT'] + r['INTEARN2']
+    else:
+        r['TERMCHG'] = N('0')
+    if r['BORSTAT'] not in ( S('F') , S('I') , S('R') , S('Y') , S('W') , S('Z') , S('A') ) and r['NOTENO'] in ( N('98010') , N('98011') , N('99010') , N('99011') ):
+        r['BORSTAT'] = S('S')
+    if r['AA']:
+        if not r['BB']:
+            r['LOANSTAT'] = S(None)
+            r['DAYS'] = N('0')
+            r['BORSTAT'] = S(' ')
+        else:
+            if r['DAYS'] <= N('0'):
+                r['LOANSTAT'] = N('1')
+        if r['LOANSTAT'] == N('1') and r['BORSTAT'] == S(' '):
+            r['BORSTAT'] = S('A')
+        out.append(('NPL6.LOAN&REPTMON', r.copy()))
+    else:
+        if r['DAYS'] > N('89') or r['BORSTAT'] not in ( S(' ') , S('A') , S('C') , S('S') , S('T') ) or r['USER5'] == S('N'):
+            if r['BORSTAT'] == S('Y') and r['DAYS'] <= N('182'):
+                out.append(('NPL6.PLOAN&REPTMON', r.copy()))
+            else:
+                out.append(('NPL6.LOAN&REPTMON', r.copy()))
+        else:
+            out.append(('NPL6.PLOAN&REPTMON', r.copy()))
+    return out
+
+@timed('read and select LNNOTE')
+def loan_notes(c, old, seeds):
+    path = c.notes
+    hard = {num(r.get('ACCTNO')) for rows in seeds.values() for r in rows}
+    needed = hard | {num(r.get('ACCTNO')) for r in old}
+    ids = [float(v) for v in needed if v is not None]
+    active, winners, opened = [], {}, {}
+    total = 0
+    progress(f'Reading LNNOTE: {path}', flush=True)
+    import pyarrow.parquet as pq
+    cache=path
+    schema=pq.read_schema(cache)
+    keep=[k for k in schema.names if k in NOTE_KEEP]
 
 
-2027-01-01 16:35:17,137 REPTDATE=2026-12-31 LNNOTE=/sas/ln/dwh/enrichment/enrh_ln_note_d31.sas7bdat; filter by entity
-2027-01-01 16:35:17,611 START pibb LOAN=/sas/ln/dwh/enrichment/enrh_ln_note_d31.sas7bdat OUTPUT=/stgsrcsys/host/holding/pythonpas/mnple/20270101_163517_133835/pibb
-2027-01-01 16:35:18,879 No encoding value provided. Will try to determine the correct encoding.
-Setting encoding to latin_1 based upon the SAS session encoding value of latin1.
+    started=monotonic()
+    for frame in note_batches(cache,NOTE_KEEP,500000):
+        read_time=monotonic()-started
+        started=monotonic()
+        valid = frame.filter((pl.col('REVERSED').fill_null('') != 'Y') &
+                             pl.col('NOTENO').is_not_null() & pl.col('NTBRCH').is_not_null() &
+                             pl.col('LOANTYPE').is_in(list(ALL_TYPES)))
+        unpaid = pl.col('PAIDIND').fill_null('') != 'P'
+        current = valid.filter(unpaid & pl.col('LOANTYPE').is_in(list(ACTIVE_TYPES)))
+        if current.height:
+            active.append(current.select([k for k in keep if k not in ('REVERSED','PAIDIND','LOANSTAT')]))
+        # Only these accounts can survive the left-side snapshot / NPLOBAL filters.
+        relevant = valid.filter(pl.col('ACCTNO').is_in(ids) |
+                                (pl.col('ACCTNO').is_null() & (None in needed)))
+        if relevant.height:
+            relevant = relevant.with_row_index('_pos')
+            best = relevant.group_by('ACCTNO',maintain_order=True).agg(
+                pl.col('_pos').get(pl.col('NOTENO').arg_max()).alias('_winner'),
+                pl.col('NOTENO').filter(unpaid).max().alias('_open'))
+            for row,note in zip(relevant[best['_winner']].drop('_pos').iter_rows(named=True),best['_open']):
+                key = row['ACCTNO']
+                if note is not None and note > opened.get(key,float('-inf')):opened[key]=note
+                if key not in winners or row['NOTENO'] > winners[key]['NOTENO']:winners[key]=row
+        total+=frame.height
+        progress(f'LNNOTE Parquet: {total:,} rows read, read {read_time:.2f}s, filter {monotonic()-started:.2f}s',flush=True)
+        started=monotonic()
+    progress(f'LNNOTE complete: {total:,} rows. Sorting active notes.', flush=True)
+    for key, note in opened.items():
+        winners[key]['NOTENO'] = note
+    last = [Row(r) for r in winners.values()]
+    frame = timed_call('sort active notes',lambda: pl.concat(active,rechunk=False).sort(['ACCTNO','NOTENO'],maintain_order=True)) if active else pl.DataFrame()
+    return frame, last, keep, hard
 
-2027-01-01 16:36:00,533 LNNOTE filter: upcase(strip(ENTITY_CD)) = 'PIBB'
-2027-01-01 16:36:00,682 SAS log: /host_pq/logs/MNPLE_20270101_163517_133835_pibb_sas.log
-2027-01-01 16:39:45,421 
-35   ods listing close;ods html5 (id=saspy_internal) file=stdout options(bitmap_mode='inline') device=svg style=HTMLBlue; ods
-35 ! graphics on / outputfmt=png;
-NOTE: Writing HTML5(SASPY_INTERNAL) Body file: STDOUT
-36   
-37   proc printto log='/host_pq/logs/MNPLE_20270101_163517_133835_pibb_sas.log' new; run;
-NOTE: PROCEDURE PRINTTO used (Total process time):
-      real time           0.00 seconds
-      user cpu time       0.00 seconds
-      system cpu time     0.00 seconds
-      memory              6.71k
-      OS Memory           20892.00k
-      Timestamp           01/01/2027 04:39:45 PM
-      Step Count                        33  Switch Count  0
-      Page Faults                       0
-      Page Reclaims                     10
-      Page Swaps                        0
-      Voluntary Context Switches        2
-      Involuntary Context Switches      0
-      Block Input Operations            0
-      Block Output Operations           0
-      
-246  %put MNPLE_DONE=&mnple_rc MONTH=&reptmon RESTORE=&syscc;
-MNPLE_DONE=1012 MONTH=12 RESTORE=1012
-247  
-248  
-249  ods html5 (id=saspy_internal) close;ods listing;
+def match_active(npl, active):
+    # Both streams are ordered by ACCTNO. Update only when a source has a new row.
+    from itertools import zip_longest
+    key = lambda r: sort_key(r, ('ACCTNO',))
+    left = iter(groupby(npl, key))
+    right = iter(groupby(active.iter_rows(named=True), key))
+    a, b = next(left, None), next(right, None)
+    while a is not None or b is not None:
+        group = min(x[0] for x in (a,b) if x is not None)
+        aa, bb = a is not None and a[0] == group, b is not None and b[0] == group
+        state = Row({'AA':int(aa), 'BB':int(bb)})
+        for x,y in zip_longest(a[1] if aa else (), b[1] if bb else ()):
+            if x is not None: state.update(x)
+            if y is not None: state.update(y)
+            yield state
+        if aa: a = next(left, None)
+        if bb: b = next(right, None)
 
-2027-01-01 16:39:47,424 MNPLE stopped
-Traceback (most recent call last):
-  File "/stgsrcsys/host/holding/pythonpas/mnple.py", line 351, in <module>
-    main()
-  File "/stgsrcsys/host/holding/pythonpas/mnple.py", line 345, in main
-    process(bank, loan, OUTPUT / stamp / bank, report_date)
-  File "/stgsrcsys/host/holding/pythonpas/mnple.py", line 292, in process
-    raise RuntimeError(f"{bank} failed or returned a nonzero SAS status. Check {saslog}")
-RuntimeError: pibb failed or returned a nonzero SAS status. Check /host_pq/logs/MNPLE_20270101_163517_133835_pibb_sas.log
+LOAN_SCHEMA = {k: pl.String if k in CHARACTERS else pl.Float64 for k in OUTPUT_COLUMNS}
+
+@timed('Polars ordinary loans')
+def ordinary_notes(frame, report_day):
+    """Vectorized stage 6 for notes with no matching opening NPL record."""
+    col, when, lit = pl.col, pl.when, pl.lit
+    numeric = set(OUTPUT_COLUMNS) | {'ISSUEDT','CENSUS','BILTOT','INTAMT','INTEARN2'}
+    frame = frame.with_columns([
+        lit('' if k in CHARACTERS else None, dtype=pl.String if k in CHARACTERS else pl.Float64).alias(k)
+        for k in numeric if k not in frame.columns
+    ]).with_columns([col(k).fill_null('') for k in OUTPUT_COLUMNS if k in CHARACTERS])
+    frame = frame.filter(col('BORSTAT') != 'Z')
+    epoch = lit(EPOCH)
+    issue = (col('ISSUEDT').cast(pl.Int64).cast(pl.String).str.pad_start(11, '0')
+             .str.slice(0,8).str.strptime(pl.Date, '%m%d%Y', strict=False))
+    frame = frame.with_columns(
+        issue.alias('_issue'),
+        when(col('ACCTNO') == 8095419311).then((date(1997,1,21)-EPOCH).days)
+        .otherwise(col('BLDATE')).alias('BLDATE'))
+    # Preserve the original 8.2 formatting even at half-cent boundaries.
+    census = frame['CENSUS'].unique().to_list()
+    lookup = {v:str(put(v,'8.2'))[6:7] for v in census if v is not None}
+    census7 = col('CENSUS').replace_strict(lookup, default=' ', return_dtype=pl.String) if lookup else lit(' ')
+    bill = col('BLDATE')
+    pay = col('BILPAY')
+    total = col('BILTOT').fill_null(0)
+    # Decimal division in the old code compares with exactly 0.01.
+    ratio = total / pay
+    advance = (bill > 0) & (pay > 0) & (ratio <= 0.01)
+    near = frame.select(((bill > 0) & (pay > 0) & ((ratio - 0.01).abs() < 1e-14)).fill_null(False)).to_series()
+    if near.any():
+        mask = frame.select(advance.fill_null(False)).to_series()
+        indices = near.arg_true()
+        exact = [Decimal(str(t or 0))/Decimal(str(v)) <= Decimal('0.01')
+                 for t,v in frame.filter(near).select('BILTOT','BILPAY').iter_rows()]
+        advance = mask.scatter(indices, exact)
+    start = (epoch + pl.duration(days=bill.cast(pl.Int64))).dt.month_start().dt.offset_by('1mo')
+    day = pl.min_horizontal(col('_issue').dt.day(), start.dt.month_end().dt.day())
+    next_bill = (start - epoch).dt.total_days() + day.cast(pl.Int64) - 1
+    frame = frame.with_columns(
+        (col('_issue') - epoch).dt.total_days().alias('ISSDTE'),
+        census7.alias('CENSUS7'),
+        (bill > 0).fill_null(False).alias('_billed'),
+        when(advance).then(when(col('_issue').is_not_null()).then(next_bill)).otherwise(bill).alias('BLDATE'))
+    days = report_day - col('BLDATE')
+    carried = (col('OLDNOTEDAYARR') > 0) & col('NOTENO').is_between(98000,98999)
+    status = col('BORSTAT')
+    special = ~status.is_in(['F','I','R','Y','W','Z','A']) & col('NOTENO').is_in([98010,98011,99010,99011])
+    # Convert just the two amount columns for exact decimal addition, never the full row.
+    terms = [0.0 if a is None or a <= 0.1 else None if b is None else float(Decimal(str(a))+Decimal(str(b)))
+             for a,b in frame.select('INTAMT','INTEARN2').iter_rows()]
+    frame = frame.with_columns(
+        when(~col('_billed')).then(col('DAYS')).when(carried)
+        .then(days.fill_null(0).clip(lower_bound=0) + col('OLDNOTEDAYARR')).otherwise(days).alias('DAYS'),
+        when(special).then(lit('S')).otherwise(status).alias('BORSTAT'),
+        pl.Series('TERMCHG', terms, dtype=pl.Float64))
+    flagged = (col('DAYS').fill_null(0)>89) | ~status.is_in(['','A','C','S','T']) | (col('USER5')=='N')
+    performing_y = (status=='Y') & (col('DAYS').fill_null(0)<=182)
+    return frame.select([col(k).cast(t) for k,t in LOAN_SCHEMA.items()] +
+                        [(flagged & ~performing_y).alias('_loan')])
+
+class LoanParts:
+    """Stream sorted loan batches to the SAS output writer."""
+    def __init__(self, folder, name):
+        self.folder, self.name, self.count, self.paths = folder, name, 0, []
+    def add(self, frame):
+        if not frame.height: return
+        path = self.folder / f'{self.name}_{len(self.paths)}.parquet'
+        frame.write_parquet(path, compression='snappy')
+        self.paths.append(path)
+        self.count += frame.height
+    def __len__(self): return self.count
+    def __iter__(self):
+        for path in self.paths:
+            yield from pl.read_parquet(path).iter_rows(named=True)
+
+@timed('calculate LOAN and PLOAN')
+def calculate_parts(c, npl, active, params, loan, performing, size=100000):
+    # Never split an account across batches. Keep the original PDV merge for NPL groups.
+    start = pos = 0
+    clock = monotonic()
+    while start < active.height or pos < len(npl):
+        end = min(start+size, active.height)
+        while end < active.height and active['ACCTNO'][end-1] == active['ACCTNO'][end]:
+            end += 1
+        stop = pos
+        if end == active.height:
+            stop = len(npl)
+        else:
+            bound = num(active['ACCTNO'][end-1])
+            while stop < len(npl):
+                key = num(npl[stop].get('ACCTNO'))
+                if key is not None and (bound is None or key > bound): break
+                stop += 1
+        opening = npl[pos:stop]
+        batch = active.slice(start,end-start)
+        progress(f'Calculating active rows {start:,} to {end:,}, NPL rows {len(opening):,}', flush=True)
+        pieces = []
+        if batch.height:
+            keys = {num(r.get('ACCTNO')) for r in opening}
+            matched = pl.col('ACCTNO').is_in([float(k) for k in keys if k is not None]).fill_null(None in keys)
+            normal = batch.filter(~matched)
+            if normal.height: pieces.append(ordinary_notes(normal, params['REPTDATE']))
+            batch = batch.filter(matched)
+        if opening:
+            npl_clock = monotonic()
+            records = []
+            for retained in match_active(opening,batch):
+                row = retained.copy()
+                row.update(params)
+                for target,r in stage_6_npl6_loan_reptmon(row,c):
+                    records.append(tuple(str(r[k]) if k in CHARACTERS else
+                                         None if r[k].value is None else float(r[k].value)
+                                         for k in OUTPUT_COLUMNS)+(target=='NPL6.LOAN&REPTMON',))
+            if records:
+                pieces.append(pl.DataFrame(records, schema={**LOAN_SCHEMA,'_loan':pl.Boolean}, orient='row'))
+            progress(f'NPL merge and calculation {monotonic()-npl_clock:.3f}s',flush=True)
+        if pieces:
+            combined = pl.concat(pieces).sort('ACCTNO', maintain_order=True)
+            loan.add(combined.filter(pl.col('_loan')).drop('_loan'))
+            performing.add(combined.filter(~pl.col('_loan')).drop('_loan'))
+        start, pos = end, stop
+        progress(f'Calculated {end:,}/{active.height:,} active notes. LOAN={len(loan):,} '
+              f'PLOAN={len(performing):,} elapsed={monotonic()-clock:.1f}s', flush=True)
+
+@timed('EIFMNP02 total')
+def run(c):
+    library='NPL6'
+    dt=c.reporting_date()
+    dates=[{'REPTDATE':(dt-EPOCH).days}]
+    params={'REPTDATE':(dt-EPOCH).days}
+    old=project(read(c,library,'NPLOBAL'),'ACCTNO NOTENO NTBRCH NAME LOANTYPE LOANSTAT IISP OIP SPP1 SPP2 CURBALP NETBALP EXIST UHCP'.split())
+    seeds={name:read(c,library,name) for name in ('WIIS','WAQ','WSP2')}
+    active,last,wide_columns,hard=loan_notes(c,old,seeds)
+    hard_notes=[r for r in last if num(r.get('ACCTNO')) in hard]
+    snapshots={}
+    schemas={}
+    for name,fn in [('WIIS',stage_2_npl6_wiis),('WAQ',stage_3_npl6_waq),('WSP2',stage_4_npl6_wsp2)]:
+        snapshots[name]=step(fn,match([seeds.pop(name),hard_notes],['A',None]),c)
+        schemas[name]=c.schema(library,name)
+        if wide_columns:
+            schemas[name]=list(dict.fromkeys(schemas[name]+wide_columns))
+            if not hard_notes:
+                for row in snapshots[name]:
+                    for key in wide_columns:
+                        if key not in row: row[key]=None
+    last=[Row({k:v for k,v in r.items() if k in NOTE_KEEP}) for r in last]
+    del hard_notes
+    npl=step(stage_5_nplobal6,match([old,project(last,drop=('LOANSTAT',)),project(snapshots['WIIS'],['ACCTNO'])],['A',None,'B']),c)
+    progress(f'Calculating loans: {active.height:,} active notes', flush=True)
+    del old,last
+    with tempfile.TemporaryDirectory(prefix='loan_parts_',dir=c.dest) as tmp:
+        loan,performing = LoanParts(Path(tmp),'loan'),LoanParts(Path(tmp),'ploan')
+        calculate_parts(c,npl,active,params,loan,performing)
+        del active,npl
+        timed_call('export REPTDATE',c.write,library,'REPTDATE',dates,['REPTDATE'])
+        for name,rows in snapshots.items():
+            progress(f'Writing {name}: {len(rows):,} rows',flush=True)
+            save(c,library,name,rows,list(dict.fromkeys(schemas[name]+[k for r in rows for k in r])))
+        for name,parts in [('LOAN',loan),('PLOAN',performing)]:
+            member=f'{name}{dt.month:02d}'
+            progress(f'Writing {member}: {len(parts):,} rows',flush=True)
+            timed_call('export '+member,c.write,library,member,parts,OUTPUT_COLUMNS)
+            progress(f'Done writing {member}',flush=True)
+
+# Input and output handling for both banks.
+OPENING = 'ACCTNO NOTENO NTBRCH NAME LOANTYPE LOANSTAT IISP OIP SPP1 SPP2 CURBALP NETBALP EXIST UHCP'.split()
+BATCH = 200000
+BASE_CHAR = CHARACTERS.copy()
 
 
+def metadata(path):
+    _, m = rs.read_sas7bdat(str(path), metadataonly=True)
+    types = {k.upper(): ('Char' if m.readstat_variable_types[k]=='string' else 'Num',
+                         m.variable_storage_width[k]) for k in m.column_names}
+    return m, types
 
 
+def batches(path, meta, columns):
+    selected = [k for k in meta.column_names if k.upper() in columns]
+    offset = 0
+    while True:
+        data, info = rs.read_sas7bdat(str(path), usecols=selected, row_offset=offset,
+                                      row_limit=BATCH, disable_datetime_conversion=True,
+                                      user_missing=True)
+        if not len(data): break
+        if any((info.missing_user_values or {}).values()):
+            raise ValueError(f'{path}: special SAS missing values need review')
+        frame = pl.from_pandas(data, include_index=False, nan_to_null=True)
+        frame.columns = [k.upper() for k in data.columns]
+        frame = frame.with_columns([
+            pl.col(k.upper()).cast(pl.String).str.strip_chars_end()
+            if meta.readstat_variable_types[k]=='string' else pl.col(k.upper()).cast(pl.Float64)
+            for k in selected])
+        offset += frame.height
+        yield frame
+        if offset == meta.number_rows or frame.height < BATCH: break
+    if meta.number_rows is not None and meta.number_rows >= 0 and offset != meta.number_rows:
+        raise ValueError(f'{path}: read {offset} of {meta.number_rows} rows')
 
 
-NOTE: PROCEDURE PRINTTO used (Total process time):
-      real time           0.01 seconds
-      cpu time            0.00 seconds
-      
-38   
-39   options noerrorabend fullstimer;
-40   
-41   libname enrich '/sas/ln/dwh/enrichment' access=readonly;
-NOTE: Libref ENRICH was successfully assigned as follows: 
-      Engine:        V9 
-      Physical Name: /sas/ln/dwh/enrichment
-42   data work.mnple_date;
-43       format reptdate date9.;
-44       reptdate = 24471;
-45   run;
-NOTE: Compression was disabled for data set WORK.MNPLE_DATE because compression overhead would increase the size of the data set.
-NOTE: The data set WORK.MNPLE_DATE has 1 observations and 1 variables.
-NOTE: DATA statement used (Total process time):
-      real time           0.00 seconds
-      user cpu time       0.00 seconds
-      system cpu time     0.00 seconds
-      memory              401.48k
-      OS Memory           16540.00k
-      Timestamp           01/01/2027 04:36:00 PM
-      Step Count                        16  Switch Count  0
-      Page Faults                       0
-      Page Reclaims                     51
-      Page Swaps                        0
-      Voluntary Context Switches        1
-      Involuntary Context Switches      0
-      Block Input Operations            0
-      Block Output Operations           136
-      
-46   data work.mnple_notes / view=work.mnple_notes;
-47       set enrich.enrh_ln_note_d31;
-48       where upcase(strip(ENTITY_CD)) = 'PIBB';
-49   run;
-NOTE: DATA STEP view saved on file WORK.MNPLE_NOTES.
-NOTE: A stored DATA STEP view cannot run under a different operating system.
-NOTE: DATA statement used (Total process time):
-      real time           0.00 seconds
-      user cpu time       0.00 seconds
-      system cpu time     0.00 seconds
-      memory              2038.67k
-      OS Memory           17568.00k
-      Timestamp           01/01/2027 04:36:00 PM
-      Step Count                        17  Switch Count  0
-      Page Faults                       2
-      Page Reclaims                     288
-      Page Swaps                        0
-      Voluntary Context Switches        3
-      Involuntary Context Switches      0
-      Block Input Operations            72
-      Block Output Operations           264
-      
-50   
-51   libname base '/exdwh/host/ln/npl_hp_sasdata/pibb' access=readonly;
-NOTE: Libref BASE was successfully assigned as follows: 
-      Engine:        V9 
-      Physical Name: /exdwh/host/ln/npl_hp_sasdata/pibb
-52   libname npl6 '/stgsrcsys/host/holding/pythonpas/mnple/20270101_163517_133835/pibb';
-NOTE: Libref NPL6 was successfully assigned as follows: 
-      Engine:        V9 
-      Physical Name: /stgsrcsys/host/holding/pythonpas/mnple/20270101_163517_133835/pibb
-53   
-54   *+--------------------------------------------------------------+
-55    |  PROGRAM : EIFMNP02                                          |
-56    |  DATE    : 29.01.99                                          |
-57    |  MODIFY  : ESMR 2004-720, 2004-579, 2006-1048                |
-58    |  FUNCTION: PREPARE NPL ACCOUNTS FOR NEW AND OLD GUIDELINES   |
-59    |  BORSTAT CODES DESCRIPTION :                                 |
-60    |  F - DEFICIT                                                 |
-61    |  I - IRREGULAR                                               |
-62    |  R - REPOSSES                                                |
-63    |  T - INSURANCE TOTAL LOST CLAIM WHERE PAYMENT HAS NOT BEEN   |
-64    |      RECEIVED. WILL CHANGE TO F WHENEVER PAYMENT RECEIVED BUT|
-65    |      NOT ENOUGH TO COVER THE BALANCE.                        |
-66    |  S - RESTRUCTURE                                             |
-67    |  W - CURRENT YEAR WRITTEN OFF                                |
-68    |  Z - PRIOR YEAR WRITTEN OFF                                  |
-69    |  Y - RECOVERY APPEAR DOUBTFUL                                |
-70    |  A - ??? MAYBE NPL TURN PERFORMING LN (REINSTATE)            |
-71    +--------------------------------------------------------------+;
-72   OPTIONS YEARCUTOFF=1950;
-73   *;
-74   DATA NPL6.REPTDATE;
-75      SET work.mnple_date;
-76      CALL SYMPUT('REPTMON',PUT(MONTH(REPTDATE),Z2.));
-77   RUN;
-NOTE: Compression was disabled for data set NPL6.REPTDATE because compression overhead would increase the size of the data set.
-NOTE: There were 1 observations read from the data set WORK.MNPLE_DATE.
-NOTE: The data set NPL6.REPTDATE has 1 observations and 1 variables.
-NOTE: DATA statement used (Total process time):
-      real time           0.00 seconds
-      user cpu time       0.00 seconds
-      system cpu time     0.00 seconds
-      memory              568.53k
-      OS Memory           17052.00k
-      Timestamp           01/01/2027 04:36:00 PM
-      Step Count                        18  Switch Count  0
-      Page Faults                       0
-      Page Reclaims                     23
-      Page Swaps                        0
-      Voluntary Context Switches        1
-      Involuntary Context Switches      0
-      Block Input Operations            0
-      Block Output Operations           136
-      
-78   *;
-79   *------------------------------------------------*
-80   *  MACRO FOR CALCULATING NEXT BLDATE             *
-81   *------------------------------------------------*;
-82   %MACRO DCLVAR;
-83      RETAIN D1-D12 31 D4 D6 D9 D11 30;
-84      ARRAY LDAY D1-D12;
-85   %MEND DCLVAR;
-86   *;
-87   %MACRO NXTBLDT;
-88      DD = DAY(ISSDTE);
-89      MM = MONTH(BLDATE) + 1;
-90      YY = YEAR(BLDATE);
-91      IF MM > 12 THEN DO;
-92         MM = 1; YY + 1;
-93      END;
-94      IF MM = 2 THEN
-95         IF MOD(YY,4) = 0 THEN D2 = 29;
-96         ELSE D2 = 28;
-97      IF DD > LDAY(MM) THEN DD = LDAY(MM);
-98      BLDATE = MDY(MM,DD,YY);
-99   %MEND NXTBLDT;
-100  *;
-101  *------------------------------------------------*
-102  *  MACRO FOR CALCULATING OVERDUE INTEREST        *
-103  *------------------------------------------------*;
-104  %MACRO OVINT;
-105     IF LOANTYPE = 705 THEN DO;
-106        IF NOTETERM > 12 THEN TERM = 12;
-107        ELSE TERM = NOTETERM;
-108        TRATE = NOTETERM*INTRATE;
-109        APR = TRATE*(300*TERM+TRATE)/
-110              ((NOTETERM*TRATE)+(150*TERM*(NOTETERM+1)))*12/TERM;
-111        RATE = (APR+1)/100;
-112     END;
-113     ELSE RATE = 8/100;
-114     BILAMT = BILPAY;
-115     BILAMTL = ORGBAL-BILPAY*(NOTETERM-1);
-116     DO REMMTH = REMMTH1 TO REMMTH2 BY -1;
-117        IF REMMTH = 0 THEN AMT = BILAMTL;
-118        ELSE AMT = BILAMT;
-119        %NXTBLDT
-120        OI + AMT*RATE*(REPTDATE-BLDATE)/365;
-121     END;
-122  %MEND OVINT;
-123  *;
-124  PROC SORT DATA=work.mnple_notes OUT=LOAN;
-125     BY ACCTNO NOTENO;
-126     WHERE REVERSED^='Y' & NOTENO^=. & PAIDIND^='P' & NTBRCH^=. &
-127           LOANTYPE IN (128,130,380,381,700,705,131,132,720,725);
-128  *;
-129  RUN;
-NOTE: There were 413771 observations read from the data set WORK.MNPLE_NOTES.
-      WHERE (REVERSED not = 'Y') and (NOTENO not = .) and (PAIDIND not = 'P') and (NTBRCH not = .) and LOANTYPE in (128, 130, 131, 
-      132, 380, 381, 700, 705, 720, 725);
-NOTE: View WORK.MNPLE_NOTES.VIEW used (Total process time):
-      real time           47.71 seconds
-      user cpu time       42.53 seconds
-      system cpu time     5.13 seconds
-      memory              1452558.09k
-      OS Memory           1469376.00k
-      Timestamp           01/01/2027 04:36:48 PM
-      Step Count                        19  Switch Count  21784
-      Page Faults                       1
-      Page Reclaims                     377471
-      Page Swaps                        0
-      Voluntary Context Switches        43657
-      Involuntary Context Switches      89
-      Block Input Operations            104
-      Block Output Operations           8
-      
-NOTE: There were 1842108 observations read from the data set ENRICH.ENRH_LN_NOTE_D31.
-      WHERE UPCASE(STRIP(ENTITY_CD))='PIBB';
-NOTE: The data set WORK.LOAN has 413771 observations and 503 variables.
-NOTE: Compressing data set WORK.LOAN decreased size by 58.72 percent. 
-      Compressed is 8991 pages; un-compressed would require 21780 pages.
-NOTE: PROCEDURE SORT used (Total process time):
-      real time           52.78 seconds
-      user cpu time       47.46 seconds
-      system cpu time     6.05 seconds
-      memory              1452558.09k
-      OS Memory           1469376.00k
-      Timestamp           01/01/2027 04:36:53 PM
-      Step Count                        19  Switch Count  21785
-      Page Faults                       3
-      Page Reclaims                     657031
-      Page Swaps                        0
-      Voluntary Context Switches        44474
-      Involuntary Context Switches      728
-      Block Input Operations            200
-      Block Output Operations           1150864
-      
-130  
-131  PROC SORT DATA=work.mnple_notes OUT=LNNOTE(DROP=NFEEAMT10 NFEEAMT11
-132     NFEEAMT12); BY ACCTNO DESCENDING NOTENO;
-133     WHERE REVERSED^='Y' & NOTENO^=. & NTBRCH^= . &
-134           LOANTYPE IN (128,130,700,705,983,993,996,380,381,131,132,
-135                        720,725);
-136  RUN;
-WARNING: The variable NFEEAMT10 in the DROP, KEEP, or RENAME list has never been referenced.
-WARNING: The variable NFEEAMT11 in the DROP, KEEP, or RENAME list has never been referenced.
-WARNING: The variable NFEEAMT12 in the DROP, KEEP, or RENAME list has never been referenced.
-NOTE: There were 1270329 observations read from the data set WORK.MNPLE_NOTES.
-      WHERE (REVERSED not = 'Y') and (NOTENO not = .) and (NTBRCH not = .) and LOANTYPE in (128, 130, 131, 132, 380, 381, 700, 705, 
-      720, 725, 983, 993, 996);
-NOTE: View WORK.MNPLE_NOTES.VIEW used (Total process time):
-      real time           51.54 seconds
-      user cpu time       44.10 seconds
-      system cpu time     7.82 seconds
-      memory              4254693.17k
-      OS Memory           4271552.00k
-      Timestamp           01/01/2027 04:37:45 PM
-      Step Count                        20  Switch Count  66866
-      Page Faults                       1
-      Page Reclaims                     1106853
-      Page Swaps                        0
-      Voluntary Context Switches        133885
-      Involuntary Context Switches      98
-      Block Input Operations            16
-      Block Output Operations           8
-      
-NOTE: There were 1842108 observations read from the data set ENRICH.ENRH_LN_NOTE_D31.
-      WHERE UPCASE(STRIP(ENTITY_CD))='PIBB';
-NOTE: The data set WORK.LNNOTE has 1270329 observations and 503 variables.
-NOTE: Compressing data set WORK.LNNOTE decreased size by 63.06 percent. 
-      Compressed is 24700 pages; un-compressed would require 66862 pages.
-NOTE: PROCEDURE SORT used (Total process time):
-      real time           1:06.23
-      user cpu time       58.51 seconds
-      system cpu time     10.87 seconds
-      memory              4254693.17k
-      OS Memory           4271552.00k
-      Timestamp           01/01/2027 04:37:59 PM
-      Step Count                        20  Switch Count  66867
-      Page Faults                       1
-      Page Reclaims                     2152500
-      Page Swaps                        0
-      Voluntary Context Switches        136365
-      Involuntary Context Switches      1883
-      Block Input Operations            16
-      Block Output Operations           3161880
-      
-137  PROC SORT DATA=LNNOTE NODUPKEY;
-138     BY ACCTNO;
-139  RUN;
-NOTE: There were 1270329 observations read from the data set WORK.LNNOTE.
-NOTE: 24457 observations with duplicate key values were deleted.
-NOTE: The data set WORK.LNNOTE has 1245872 observations and 503 variables.
-NOTE: Compressing data set WORK.LNNOTE decreased size by 63.05 percent. 
-      Compressed is 24231 pages; un-compressed would require 65575 pages.
-NOTE: PROCEDURE SORT used (Total process time):
-      real time           24.72 seconds
-      user cpu time       21.31 seconds
-      system cpu time     10.21 seconds
-      memory              4221391.00k
-      OS Memory           4238900.00k
-      Timestamp           01/01/2027 04:38:24 PM
-      Step Count                        21  Switch Count  0
-      Page Faults                       0
-      Page Reclaims                     2002631
-      Page Swaps                        0
-      Voluntary Context Switches        4976
-      Involuntary Context Switches      1872
-      Block Input Operations            0
-      Block Output Operations           3101576
-      
-140  
-141  PROC SORT DATA=work.mnple_notes OUT=LOANNO(KEEP=ACCTNO NOTENO);
-142     BY ACCTNO DESCENDING NOTENO;
-143     WHERE REVERSED^='Y' & NOTENO^=. & PAIDIND^='P' & NTBRCH^=. &
-144           LOANTYPE IN (128,130,380,381,700,705,983,993,996,131,132,
-145                        720,725);
-146  RUN;
-NOTE: Compression was disabled for data set WORK.LOANNO because compression overhead would increase the size of the data set.
-NOTE: There were 445620 observations read from the data set WORK.MNPLE_NOTES.
-      WHERE (REVERSED not = 'Y') and (NOTENO not = .) and (PAIDIND not = 'P') and (NTBRCH not = .) and LOANTYPE in (128, 130, 131, 
-      132, 380, 381, 700, 705, 720, 725, 983, 993, 996);
-NOTE: View WORK.MNPLE_NOTES.VIEW used (Total process time):
-      real time           48.27 seconds
-      user cpu time       42.71 seconds
-      system cpu time     5.65 seconds
-      memory              1559951.62k
-      OS Memory           1577152.00k
-      Timestamp           01/01/2027 04:39:12 PM
-      Step Count                        22  Switch Count  23460
-      Page Faults                       0
-      Page Reclaims                     412122
-      Page Swaps                        0
-      Voluntary Context Switches        47064
-      Involuntary Context Switches      80
-      Block Input Operations            0
-      Block Output Operations           8
-      
-NOTE: There were 1842108 observations read from the data set ENRICH.ENRH_LN_NOTE_D31.
-      WHERE UPCASE(STRIP(ENTITY_CD))='PIBB';
-NOTE: The data set WORK.LOANNO has 445620 observations and 2 variables.
-NOTE: PROCEDURE SORT used (Total process time):
-      real time           48.93 seconds
-      user cpu time       43.39 seconds
-      system cpu time     6.32 seconds
-      memory              1559951.62k
-      OS Memory           1577152.00k
-      Timestamp           01/01/2027 04:39:13 PM
-      Step Count                        22  Switch Count  23461
-      Page Faults                       0
-      Page Reclaims                     750367
-      Page Swaps                        0
-      Voluntary Context Switches        47699
-      Involuntary Context Switches      86
-      Block Input Operations            0
-      Block Output Operations           14096
-      
-147  PROC SORT DATA=LOANNO NODUPKEYS; BY ACCTNO; RUN;
-NOTE: There were 445620 observations read from the data set WORK.LOANNO.
-NOTE: 0 observations with duplicate key values were deleted.
-NOTE: The data set WORK.LOANNO has 445620 observations and 2 variables.
-NOTE: PROCEDURE SORT used (Total process time):
-      real time           0.06 seconds
-      user cpu time       0.12 seconds
-      system cpu time     0.05 seconds
-      memory              27908.04k
-      OS Memory           46296.00k
-      Timestamp           01/01/2027 04:39:13 PM
-      Step Count                        23  Switch Count  0
-      Page Faults                       0
-      Page Reclaims                     6660
-      Page Swaps                        0
-      Voluntary Context Switches        2425
-      Involuntary Context Switches      2
-      Block Input Operations            0
-      Block Output Operations           14088
-      
-148  
-149  DATA LNNOTE;
-150     MERGE LNNOTE(IN=A) LOANNO;
-151     BY ACCTNO;
-152     IF A;
-153  RUN;
-NOTE: There were 1245872 observations read from the data set WORK.LNNOTE.
-NOTE: There were 445620 observations read from the data set WORK.LOANNO.
-NOTE: The data set WORK.LNNOTE has 1245872 observations and 503 variables.
-NOTE: Compressing data set WORK.LNNOTE decreased size by 63.05 percent. 
-      Compressed is 24231 pages; un-compressed would require 65575 pages.
-NOTE: DATA statement used (Total process time):
-      real time           21.57 seconds
-      user cpu time       19.42 seconds
-      system cpu time     2.01 seconds
-      memory              4317.46k
-      OS Memory           23232.00k
-      Timestamp           01/01/2027 04:39:35 PM
-      Step Count                        24  Switch Count  0
-      Page Faults                       0
-      Page Reclaims                     7806
-      Page Swaps                        0
-      Voluntary Context Switches        3
-      Involuntary Context Switches      2204
-      Block Input Operations            0
-      Block Output Operations           3101576
-      
-154  
-155  PROC SORT DATA=NPL6.WIIS; BY ACCTNO;
-NOTE: There were 1385 observations read from the data set NPL6.WIIS.
-NOTE: The data set NPL6.WIIS has 1385 observations and 548 variables.
-NOTE: Compressing data set NPL6.WIIS decreased size by 53.01 percent. 
-      Compressed is 39 pages; un-compressed would require 83 pages.
-NOTE: PROCEDURE SORT used (Total process time):
-      real time           0.05 seconds
-      user cpu time       0.03 seconds
-      system cpu time     0.01 seconds
-      memory              8348.43k
-      OS Memory           27836.00k
-      Timestamp           01/01/2027 04:39:35 PM
-      Step Count                        25  Switch Count  0
-      Page Faults                       0
-      Page Reclaims                     1917
-      Page Swaps                        0
-      Voluntary Context Switches        14
-      Involuntary Context Switches      2
-      Block Input Operations            5056
-      Block Output Operations           5000
-      
-156  DATA NPL6.WIIS;
-ERROR: Variable WRIOFF_DT has been defined as both character and numeric.
-ERROR: Variable REPOSDTE has been defined as both character and numeric.
-ERROR: Variable VALUEDTE has been defined as both character and numeric.
-ERROR: Variable MAN_REV_DATE has been defined as both character and numeric.
-ERROR: Variable SYS_REV_DATE has been defined as both character and numeric.
-ERROR: Variable LMO_MAINT_DT has been defined as both character and numeric.
-157     MERGE NPL6.WIIS (IN=A) LNNOTE;
-158     BY ACCTNO;
-159     IF A;
-160  RUN;
-NOTE: The SAS System stopped processing this step because of errors.
-WARNING: The data set NPL6.WIIS may be incomplete.  When this step was stopped there were 0 observations and 552 variables.
-WARNING: Data set NPL6.WIIS was not replaced because this step was stopped.
-NOTE: DATA statement used (Total process time):
-      real time           0.00 seconds
-      user cpu time       0.00 seconds
-      system cpu time     0.00 seconds
-      memory              3265.75k
-      OS Memory           22180.00k
-      Timestamp           01/01/2027 04:39:35 PM
-      Step Count                        26  Switch Count  0
-      Page Faults                       0
-      Page Reclaims                     417
-      Page Swaps                        0
-      Voluntary Context Switches        0
-      Involuntary Context Switches      0
-      Block Input Operations            0
-      Block Output Operations           392
-      
-161  PROC SORT DATA=NPL6.WAQ; BY ACCTNO;
-NOTE: There were 1385 observations read from the data set NPL6.WAQ.
-NOTE: The data set NPL6.WAQ has 1385 observations and 544 variables.
-NOTE: Compressing data set NPL6.WAQ decreased size by 53.01 percent. 
-      Compressed is 39 pages; un-compressed would require 83 pages.
-NOTE: PROCEDURE SORT used (Total process time):
-      real time           0.04 seconds
-      user cpu time       0.03 seconds
-      system cpu time     0.01 seconds
-      memory              8347.60k
-      OS Memory           27324.00k
-      Timestamp           01/01/2027 04:39:35 PM
-      Step Count                        27  Switch Count  0
-      Page Faults                       0
-      Page Reclaims                     1421
-      Page Swaps                        0
-      Voluntary Context Switches        14
-      Involuntary Context Switches      2
-      Block Input Operations            5008
-      Block Output Operations           5000
-      
-162  DATA NPL6.WAQ;
-ERROR: Variable WRIOFF_DT has been defined as both character and numeric.
-ERROR: Variable REPOSDTE has been defined as both character and numeric.
-ERROR: Variable VALUEDTE has been defined as both character and numeric.
-ERROR: Variable MAN_REV_DATE has been defined as both character and numeric.
-ERROR: Variable SYS_REV_DATE has been defined as both character and numeric.
-ERROR: Variable LMO_MAINT_DT has been defined as both character and numeric.
-163     MERGE NPL6.WAQ (IN=A) LNNOTE;
-164     BY ACCTNO;
-165     IF A;
-166  RUN;
-NOTE: The SAS System stopped processing this step because of errors.
-WARNING: The data set NPL6.WAQ may be incomplete.  When this step was stopped there were 0 observations and 548 variables.
-WARNING: Data set NPL6.WAQ was not replaced because this step was stopped.
-NOTE: DATA statement used (Total process time):
-      real time           0.00 seconds
-      user cpu time       0.00 seconds
-      system cpu time     0.00 seconds
-      memory              3265.75k
-      OS Memory           22180.00k
-      Timestamp           01/01/2027 04:39:35 PM
-      Step Count                        28  Switch Count  0
-      Page Faults                       0
-      Page Reclaims                     373
-      Page Swaps                        0
-      Voluntary Context Switches        0
-      Involuntary Context Switches      1
-      Block Input Operations            0
-      Block Output Operations           392
-      
-167  PROC SORT DATA=NPL6.WSP2; BY ACCTNO;
-NOTE: There were 1385 observations read from the data set NPL6.WSP2.
-NOTE: The data set NPL6.WSP2 has 1385 observations and 542 variables.
-NOTE: Compressing data set NPL6.WSP2 decreased size by 54.22 percent. 
-      Compressed is 38 pages; un-compressed would require 83 pages.
-NOTE: PROCEDURE SORT used (Total process time):
-      real time           0.05 seconds
-      user cpu time       0.03 seconds
-      system cpu time     0.01 seconds
-      memory              8347.28k
-      OS Memory           27324.00k
-      Timestamp           01/01/2027 04:39:35 PM
-      Step Count                        29  Switch Count  0
-      Page Faults                       0
-      Page Reclaims                     1413
-      Page Swaps                        0
-      Voluntary Context Switches        12
-      Involuntary Context Switches      3
-      Block Input Operations            4880
-      Block Output Operations           4872
-      
-168  DATA NPL6.WSP2;
-ERROR: Variable WRIOFF_DT has been defined as both character and numeric.
-ERROR: Variable REPOSDTE has been defined as both character and numeric.
-ERROR: Variable VALUEDTE has been defined as both character and numeric.
-ERROR: Variable MAN_REV_DATE has been defined as both character and numeric.
-ERROR: Variable SYS_REV_DATE has been defined as both character and numeric.
-ERROR: Variable LMO_MAINT_DT has been defined as both character and numeric.
-169     MERGE NPL6.WSP2 (IN=A) LNNOTE;
-170     BY ACCTNO;
-171     IF A;
-172  RUN;
-NOTE: The SAS System stopped processing this step because of errors.
-WARNING: The data set NPL6.WSP2 may be incomplete.  When this step was stopped there were 0 observations and 546 variables.
-WARNING: Data set NPL6.WSP2 was not replaced because this step was stopped.
-NOTE: DATA statement used (Total process time):
-      real time           0.00 seconds
-      user cpu time       0.01 seconds
-      system cpu time     0.00 seconds
-      memory              3264.75k
-      OS Memory           22180.00k
-      Timestamp           01/01/2027 04:39:35 PM
-      Step Count                        30  Switch Count  0
-      Page Faults                       0
-      Page Reclaims                     372
-      Page Swaps                        0
-      Voluntary Context Switches        0
-      Involuntary Context Switches      1
-      Block Input Operations            0
-      Block Output Operations           392
-      
-173  DATA NPLOBAL6;
-174     MERGE BASE.NPLOBAL (IN=A KEEP=ACCTNO NOTENO NTBRCH NAME LOANTYPE
-175           LOANSTAT IISP OIP SPP1 SPP2 CURBALP NETBALP EXIST UHCP)
-176           LNNOTE (DROP=LOANSTAT)
-177           NPL6.WIIS (IN=B KEEP=ACCTNO);
-178     BY ACCTNO;
-179     IF B THEN BORSTAT = 'W';
-180     IF A OR B THEN OUTPUT;
-181  RUN;
-WARNING: Multiple lengths were specified for the variable LOANTYPE by input data set(s). This can cause truncation of data.
-WARNING: Multiple lengths were specified for the variable NTBRCH by input data set(s). This can cause truncation of data.
-NOTE: There were 134531 observations read from the data set BASE.NPLOBAL.
-NOTE: There were 1245872 observations read from the data set WORK.LNNOTE.
-NOTE: There were 1385 observations read from the data set NPL6.WIIS.
-NOTE: The data set WORK.NPLOBAL6 has 134657 observations and 511 variables.
-NOTE: Compressing data set WORK.NPLOBAL6 decreased size by 63.13 percent. 
-      Compressed is 2614 pages; un-compressed would require 7089 pages.
-NOTE: DATA statement used (Total process time):
-      real time           10.05 seconds
-      user cpu time       9.37 seconds
-      system cpu time     0.61 seconds
-      memory              5652.29k
-      OS Memory           24292.00k
-      Timestamp           01/01/2027 04:39:45 PM
-      Step Count                        31  Switch Count  0
-      Page Faults                       0
-      Page Reclaims                     5063
-      Page Swaps                        0
-      Voluntary Context Switches        4
-      Involuntary Context Switches      375
-      Block Input Operations            9096
-      Block Output Operations           334600
-      
-182  
-183  *------------------------------------------------*
-184  *  NEW GUIDELINE (NPL FROM 6 MONTHS)             *
-185  *------------------------------------------------*;
-186  DATA NPL6.LOAN&REPTMON
-187       NPL6.PLOAN&REPTMON;
-188     KEEP LOANTYPE NTBRCH ACCTNO NOTENO NAME BORSTAT LOANSTAT NETPROC
-189          ORGBAL CURBAL NOTETERM ISSDTE BLDATE BILPAY INTRATE APPVALUE
-190          MARKETVL DAYS TERMCHG IISP OIP SPP1 SPP2 CURBALP NETBALP USER5
-191          FEEAMT FEEAMT3 FEEAMT4 EXIST FEEYTD FEEPDYTD UHCP CENSUS7
-192          VINNO FEETOT2 FEEAMT8 PENDBRH COSTCTR EARNTERM FEEAMTA FEEAMT5
-193          OLDNOTEDAYARR ACCRUAL;
-194     LENGTH LOANTYPE NTBRCH NOTETERM ISSDTE BLDATE DAYS 3 LOANSTAT 2;
-194     LENGTH LOANTYPE NTBRCH NOTETERM ISSDTE BLDATE DAYS 3 LOANSTAT 2;
-                                                                      -
-                                                                      352
-ERROR 352-185: The length of numeric variables is 3-8.
+def split_notes(path, banks, folder, shared):
+    import pyarrow.parquet as pq
+    meta, types = metadata(path)
+    spec = {k:v for k,v in types.items() if k in NOTE_KEEP}
+    required = set('ACCTNO NOTENO NTBRCH COSTCTR LOANTYPE REVERSED PAIDIND BORSTAT ISSUEDT CENSUS BLDATE BILPAY BILTOT INTAMT INTEARN2 OLDNOTEDAYARR USER5'.split())
+    if required - spec.keys():
+        raise ValueError(f'{path}: missing {sorted(required - spec.keys())}')
+    if shared and spec['COSTCTR'][0] != 'Num':
+        raise TypeError('Expected numeric COSTCTR')
+    progress(f'{path}: selected {len(spec)} of {len(types)} LNNOTE fields')
+    paths = {bank:folder / (bank+'.parquet') for bank in banks}
+    counts = dict.fromkeys(banks,0)
+    total = missing = 0
+    with ExitStack() as stack:
+        writers = {}
+        for frame in batches(path, meta, spec):
+            total += frame.height
+            cost = pl.col('COSTCTR')
+            islamic = cost.is_between(3000,3999) | cost.is_in([4043,4048])
+            if shared: missing += frame['COSTCTR'].null_count()
+            for bank in banks:
+                part = frame.filter(cost.is_not_null() & (islamic if bank=='pibb' else ~islamic)) if shared else frame
+                if not part.height: continue
+                table = part.to_arrow()
+                if bank not in writers:
+                    writers[bank] = stack.enter_context(pq.ParquetWriter(paths[bank],table.schema,compression='snappy'))
+                writers[bank].write_table(table)
+                counts[bank] += part.height
+            progress(f'LNNOTE read={total:,} selected={counts} missing COSTCTR excluded={missing:,}')
+    if not all(counts.values()) or sum(counts.values()) + missing != total:
+        raise ValueError(f'Check bank split for {path}: {counts}, excluded={missing}, total={total}')
+    return {bank:(paths[bank],spec) for bank in banks}
 
-195     %DCLVAR
-196     MERGE NPLOBAL6 (IN=AA) LOAN (IN=BB DROP=LOANSTAT);
-197     BY ACCTNO;
-198     IF _N_ = 1 THEN SET work.mnple_date;
-199     IF BORSTAT ^= 'Z';
-200     ISSDTE = INPUT(SUBSTR(PUT(ISSUEDT,Z11.),1,8),MMDDYY8.);
-201     CENSUS7 = SUBSTR(PUT(CENSUS,8.2),7,1);
-202     IF ACCTNO = 8095419311 THEN BLDATE = '21JAN1997'D;
-203     IF BLDATE > 0 THEN DO;
-204        IF BILPAY > 0 THEN DO;
-205           IF BILTOT = . THEN BILTOT = 0;
-206           IF BILTOT / BILPAY <= 0.01 THEN DO;
-207              %NXTBLDT
-208           END;
-209        END;
-210        DAYS = REPTDATE - BLDATE;
-211        IF OLDNOTEDAYARR > 0 AND 98000<=NOTENO<=98999 THEN DO;
-212           IF DAYS < 0 THEN DAYS = 0;
-213           DAYS = SUM(DAYS,OLDNOTEDAYARR);
-214        END;
-215     END;
-216     IF INTAMT > 0.1 THEN TERMCHG = INTAMT + INTEARN2;
-217     ELSE TERMCHG = 0;
-218     IF BORSTAT NOT IN ('F','I','R','Y','W','Z','A') &
-219        NOTENO IN (98010,98011,99010,99011) THEN BORSTAT = 'S';
-220  *;
-221     IF AA THEN DO;
-222        IF ^BB THEN DO;
-223           LOANSTAT = .;
-224           DAYS = 0;
-225           BORSTAT = ' ';
-226        END;
-227      **  TEMPORARY FOR FEB99 RUN  **;
-228        ELSE IF DAYS <= 0 THEN LOANSTAT = 1;
-229        IF LOANSTAT = 1 AND BORSTAT = ' ' THEN BORSTAT = 'A';
-230      ****;
-231      * ELSE IF BORSTAT = 'A' THEN LOANSTAT = 1;
-232      * IF LOANSTAT = 1 AND BORSTAT = ' ' THEN BORSTAT = 'A';
-233      OUTPUT NPL6.LOAN&REPTMON;
-234     END;
-235     ELSE IF DAYS > 89 OR BORSTAT NOT IN (' ','A','C','S','T')
-236       OR USER5 = 'N' THEN DO;
-237          IF BORSTAT = 'Y' AND DAYS <= 182 THEN
-238             OUTPUT NPL6.PLOAN&REPTMON;
-239          ELSE OUTPUT NPL6.LOAN&REPTMON;
-240     END;
-241     ELSE OUTPUT NPL6.PLOAN&REPTMON;
-242  RUN;
-NOTE: The SAS System stopped processing this step because of errors.
-WARNING: The data set NPL6.LOAN12 may be incomplete.  When this step was stopped there were 0 observations and 44 variables.
-WARNING: The data set NPL6.PLOAN12 may be incomplete.  When this step was stopped there were 0 observations and 44 variables.
-NOTE: DATA statement used (Total process time):
-      real time           0.04 seconds
-      user cpu time       0.01 seconds
-      system cpu time     0.01 seconds
-      memory              3658.51k
-      OS Memory           22436.00k
-      Timestamp           01/01/2027 04:39:45 PM
-      Step Count                        32  Switch Count  0
-      Page Faults                       0
-      Page Reclaims                     685
-      Page Swaps                        0
-      Voluntary Context Switches        5
-      Involuntary Context Switches      0
-      Block Input Operations            480
-      Block Output Operations           528
-      
-243  
-244  %let mnple_rc=&syscc;
-245  proc printto; run;
+
+class Context:
+    def __init__(self, bank, dest, report_date, source, writer):
+        self.dest = dest
+        self.dest.mkdir(parents=True, exist_ok=False)
+        self.notes, self.note_spec = source
+        self.date = report_date
+        self.writer = writer
+        self.root = BANK / bank
+        self.spec = {}
+        CHARACTERS.clear()
+        CHARACTERS.update(BASE_CHAR)
+
+    def reporting_date(self):
+        return self.date
+
+    def read(self, lib, name):
+        path = self.root / (name.lower()+'.sas7bdat')
+        meta, spec = metadata(path)
+        if name=='NPLOBAL':
+            spec = {k:spec[k] for k in OPENING}
+        for key in spec.keys() & self.note_spec.keys():
+            if spec[key][0] != self.note_spec[key][0]:
+                raise TypeError(f'{path}: {key} type conflicts with LNNOTE')
+        self.spec[name] = spec
+        CHARACTERS.update(k for k,v in spec.items() if v[0]=='Char' and k not in NOTE_KEEP)
+        for frame in batches(path,meta,spec):
+            yield from frame.iter_rows(named=True)
+
+    def schema(self, lib, name):
+        return list(self.spec[name])
+
+    def write(self, lib, name, rows, columns):
+        spec = self.note_spec.copy()
+        if name=='REPTDATE':
+            spec = {'REPTDATE':('Num',8)}
+        elif name in self.spec:
+            spec.update(self.spec[name])
+        else:
+            spec.update(self.spec['NPLOBAL'])
+            spec.update({k:('Num',3) for k in 'LOANTYPE NTBRCH NOTETERM ISSDTE BLDATE DAYS LOANSTAT'.split()})
+            spec['TERMCHG'] = ('Num',8)
+            spec['CENSUS7'] = ('Char',8)
+        schema = {k:(kind, max(3,width) if kind=='Num' else width) for k in columns for kind,width in [spec[k]]}
+        def validate(path, expected, count):
+            m, actual = metadata(path)
+            if m.number_rows != count or list(actual)!=list(expected) or actual!=schema:
+                raise ValueError(f'{name}: SAS output row count, type or length mismatch')
+        target = self.dest / (name.lower()+'.sas7bdat')
+        self.writer.write(target,rows,columns,validate,schema)
+
+
+def process_banks(loans, report_date, dest):
+    dest.mkdir(parents=True,exist_ok=False)
+    writer = SASOutput({})
+    try:
+        with tempfile.TemporaryDirectory(dir=dest,prefix='notes_') as tmp:
+            if report_date is not None:
+                inputs = split_notes(loans['pibb'],list(loans),Path(tmp),True)
+            else:
+                inputs = {}
+                for bank,folder in loans.items():
+                    inputs.update(split_notes(folder/'lnnote.sas7bdat',[bank],Path(tmp),False))
+            for bank,folder in loans.items():
+                dt = report_date
+                if dt is None:
+                    dates,_ = rs.read_sas7bdat(str(folder/'reptdate.sas7bdat'),disable_datetime_conversion=True)
+                    dates.columns = dates.columns.str.upper()
+                    if len(dates)!=1: raise ValueError('Expected a single REPTDATE')
+                    dt = EPOCH + timedelta(days=int(dates['REPTDATE'].iloc[0]))
+                logging.info('START %s REPTDATE=%s OUTPUT=%s',bank,dt,dest/bank)
+                run(Context(bank,dest/bank,dt,inputs[bank],writer))
+                logging.info('DONE %s',bank)
+    finally:
+        writer.close()
+
+def main():
+    now = datetime.now(SGT)
+    stamp = now.strftime("%Y%m%d_%H%M%S_%f")
+    LOGS.mkdir(parents=True, exist_ok=True)
+    logfile = LOGS / f"MNPLE_{stamp}.log"
+    print("Log:", logfile, flush=True)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s",
+                        handlers=[logging.FileHandler(logfile), logging.StreamHandler()])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--run-date", type=date.fromisoformat,
+                        help="YYYY-MM-DD, defaults to Singapore today. Report date is one day earlier.")
+    for bank in ("pibb", "pbb"):
+        parser.add_argument("--" + bank + "-loan", type=Path,
+                            help="MNILN directory with lnnote.sas7bdat and reptdate.sas7bdat")
+    args = parser.parse_args()
+    if args.pibb_loan or args.pbb_loan:
+        if not (args.pibb_loan and args.pbb_loan) or args.run_date:
+            parser.error("Legacy mode needs both bank directories and no --run-date")
+        report_date = None
+        loans = {"pibb": args.pibb_loan.resolve(), "pbb": args.pbb_loan.resolve()}
+        if loans["pibb"] == loans["pbb"]:
+            raise ValueError("Provide a separate MNILN library for each bank")
+    else:
+        report_date = (args.run_date or now.date()) - timedelta(days=1)
+        note = ENRICHMENT / f"enrh_ln_note_d{report_date:%d}.sas7bdat"
+        logging.info("REPTDATE=%s LNNOTE=%s; COSTCTR 3000-3999,4043,4048 = PIBB; other nonmissing = PBB", report_date, note)
+        if not note.is_file() or not note.stat().st_size:
+            raise FileNotFoundError(note)
+        loans = dict.fromkeys(("pibb", "pbb"), note)
+    for bank, loan in loans.items():
+        if not re.fullmatch(r"/[A-Za-z0-9_./ -]+", str(loan)):
+            raise ValueError(f"Invalid library path {loan}")
+        for folder, names in [(loan, ("lnnote", "reptdate") if report_date is None else ()),
+                              (BANK / bank, (*SEEDS, "nplobal"))]:
+            for name in names:
+                path = folder / (name + ".sas7bdat")
+                if not path.is_file() or not path.stat().st_size:
+                    raise FileNotFoundError(path)
+    process_banks(loans,report_date,OUTPUT / stamp)
+    logging.info("Complete: %s", OUTPUT / stamp)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        logging.error("MNPLE interrupted. Output is incomplete. Check the job log before restarting.")
+        raise SystemExit(130)
+    except Exception:
+        logging.exception("MNPLE stopped")
+        raise
