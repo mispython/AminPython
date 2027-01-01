@@ -1,108 +1,44 @@
-/* MNPLE - run once in SAS EG with both libraries idle. */
-options xsync noxwait;
-data _null_;
-  length logfile $256;
-  logfile=cats('/host_pq/logs/MNPLE_COPY_',put(datetime(),b8601dt15.),'.log');
-  putlog 'Log: ' logfile;
-  rc=filename('mnlog',logfile);
-  if rc then abort cancel;
-run;
-proc printto log=mnlog new; run;
-x 'test -s /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pbb/wiis.sas7bdat && test ! -e /exdwh/host/ln/npl_hp_sasdata/pbb/wiis_bak_20270101.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
-x 'test -s /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pbb/waq.sas7bdat && test ! -e /exdwh/host/ln/npl_hp_sasdata/pbb/waq_bak_20270101.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
-x 'test -s /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pbb/wsp2.sas7bdat && test ! -e /exdwh/host/ln/npl_hp_sasdata/pbb/wsp2_bak_20270101.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
-x 'test -s /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pbb/loan12.sas7bdat && test ! -e /exdwh/host/ln/npl_hp_sasdata/pbb/loan12_bak_20270101.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
-x 'test -s /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pbb/ploan12.sas7bdat && test ! -e /exdwh/host/ln/npl_hp_sasdata/pbb/ploan12_bak_20270101.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
-x 'test -s /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pbb/reptdate.sas7bdat && test ! -e /exdwh/host/ln/npl_hp_sasdata/pbb/reptdate_bak_20270101.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
-x 'test -s /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pibb/wiis.sas7bdat && test ! -e /exdwh/host/ln/npl_hp_sasdata/pibb/wiis_bak_20270101.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
-x 'test -s /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pibb/waq.sas7bdat && test ! -e /exdwh/host/ln/npl_hp_sasdata/pibb/waq_bak_20270101.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
-x 'test -s /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pibb/wsp2.sas7bdat && test ! -e /exdwh/host/ln/npl_hp_sasdata/pibb/wsp2_bak_20270101.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
-x 'test -s /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pibb/loan12.sas7bdat && test ! -e /exdwh/host/ln/npl_hp_sasdata/pibb/loan12_bak_20270101.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
-x 'test -s /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pibb/ploan12.sas7bdat && test ! -e /exdwh/host/ln/npl_hp_sasdata/pibb/ploan12_bak_20270101.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
-x 'test -s /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pibb/reptdate.sas7bdat && test ! -e /exdwh/host/ln/npl_hp_sasdata/pibb/reptdate_bak_20270101.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
+/*========================================================
+  STEP 1 - RENAME ORIGINAL DATASETS FOR BACKUP
+========================================================*/
 
-/* PBB wiis */
-x 'if test -e /exdwh/host/ln/npl_hp_sasdata/pbb/wiis.sas7bdat; then mv -n /exdwh/host/ln/npl_hp_sasdata/pbb/wiis.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/wiis_bak_20270101.sas7bdat; fi && test ! -e /exdwh/host/ln/npl_hp_sasdata/pbb/wiis.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
-x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pbb/wiis.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/wiis.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
+/* PBB */
 
-/* PBB waq */
-x 'if test -e /exdwh/host/ln/npl_hp_sasdata/pbb/waq.sas7bdat; then mv -n /exdwh/host/ln/npl_hp_sasdata/pbb/waq.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/waq_bak_20270101.sas7bdat; fi && test ! -e /exdwh/host/ln/npl_hp_sasdata/pbb/waq.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
-x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pbb/waq.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/waq.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
+x 'mv /exdwh/host/ln/npl_hp_sasdata/pbb/reptdate.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/reptdate_bak.sas7bdat';
+x 'mv /exdwh/host/ln/npl_hp_sasdata/pbb/wiis.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/wiis_bak.sas7bdat';
+x 'mv /exdwh/host/ln/npl_hp_sasdata/pbb/waq.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/waq_bak.sas7bdat';
+x 'mv /exdwh/host/ln/npl_hp_sasdata/pbb/wsp2.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/wsp2_bak.sas7bdat';
+x 'mv /exdwh/host/ln/npl_hp_sasdata/pbb/loan12.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/loan12_bak.sas7bdat';
+x 'mv /exdwh/host/ln/npl_hp_sasdata/pbb/ploan12.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/ploan12_bak.sas7bdat';
 
-/* PBB wsp2 */
-x 'if test -e /exdwh/host/ln/npl_hp_sasdata/pbb/wsp2.sas7bdat; then mv -n /exdwh/host/ln/npl_hp_sasdata/pbb/wsp2.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/wsp2_bak_20270101.sas7bdat; fi && test ! -e /exdwh/host/ln/npl_hp_sasdata/pbb/wsp2.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
-x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pbb/wsp2.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/wsp2.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
+/* PIBB */
 
-/* PBB loan12 */
-x 'if test -e /exdwh/host/ln/npl_hp_sasdata/pbb/loan12.sas7bdat; then mv -n /exdwh/host/ln/npl_hp_sasdata/pbb/loan12.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/loan12_bak_20270101.sas7bdat; fi && test ! -e /exdwh/host/ln/npl_hp_sasdata/pbb/loan12.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
-x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pbb/loan12.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/loan12.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
+x 'mv /exdwh/host/ln/npl_hp_sasdata/pibb/reptdate.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/reptdate_bak.sas7bdat';
+x 'mv /exdwh/host/ln/npl_hp_sasdata/pibb/wiis.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/wiis_bak.sas7bdat';
+x 'mv /exdwh/host/ln/npl_hp_sasdata/pibb/waq.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/waq_bak.sas7bdat';
+x 'mv /exdwh/host/ln/npl_hp_sasdata/pibb/wsp2.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/wsp2_bak.sas7bdat';
+x 'mv /exdwh/host/ln/npl_hp_sasdata/pibb/loan12.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/loan12_bak.sas7bdat';
+x 'mv /exdwh/host/ln/npl_hp_sasdata/pibb/ploan12.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/ploan12_bak.sas7bdat';
 
-/* PBB ploan12 */
-x 'if test -e /exdwh/host/ln/npl_hp_sasdata/pbb/ploan12.sas7bdat; then mv -n /exdwh/host/ln/npl_hp_sasdata/pbb/ploan12.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/ploan12_bak_20270101.sas7bdat; fi && test ! -e /exdwh/host/ln/npl_hp_sasdata/pbb/ploan12.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
-x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pbb/ploan12.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/ploan12.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
 
-/* PBB reptdate */
-x 'if test -e /exdwh/host/ln/npl_hp_sasdata/pbb/reptdate.sas7bdat; then mv -n /exdwh/host/ln/npl_hp_sasdata/pbb/reptdate.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/reptdate_bak_20270101.sas7bdat; fi && test ! -e /exdwh/host/ln/npl_hp_sasdata/pbb/reptdate.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
+/*========================================================
+  STEP 2 - COPY NEW DATASETS TO PRODUCTION
+========================================================*/
+
+/* PBB */
+
 x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pbb/reptdate.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/reptdate.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
+x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pbb/wiis.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/wiis.sas7bdat';
+x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pbb/waq.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/waq.sas7bdat';
+x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pbb/wsp2.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/wsp2.sas7bdat';
+x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pbb/loan12.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/loan12.sas7bdat';
+x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pbb/ploan12.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/ploan12.sas7bdat';
 
-/* PIBB wiis */
-x 'if test -e /exdwh/host/ln/npl_hp_sasdata/pibb/wiis.sas7bdat; then mv -n /exdwh/host/ln/npl_hp_sasdata/pibb/wiis.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/wiis_bak_20270101.sas7bdat; fi && test ! -e /exdwh/host/ln/npl_hp_sasdata/pibb/wiis.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
-x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pibb/wiis.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/wiis.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
+/* PIBB */
 
-/* PIBB waq */
-x 'if test -e /exdwh/host/ln/npl_hp_sasdata/pibb/waq.sas7bdat; then mv -n /exdwh/host/ln/npl_hp_sasdata/pibb/waq.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/waq_bak_20270101.sas7bdat; fi && test ! -e /exdwh/host/ln/npl_hp_sasdata/pibb/waq.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
-x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pibb/waq.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/waq.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
-
-/* PIBB wsp2 */
-x 'if test -e /exdwh/host/ln/npl_hp_sasdata/pibb/wsp2.sas7bdat; then mv -n /exdwh/host/ln/npl_hp_sasdata/pibb/wsp2.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/wsp2_bak_20270101.sas7bdat; fi && test ! -e /exdwh/host/ln/npl_hp_sasdata/pibb/wsp2.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
-x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pibb/wsp2.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/wsp2.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
-
-/* PIBB loan12 */
-x 'if test -e /exdwh/host/ln/npl_hp_sasdata/pibb/loan12.sas7bdat; then mv -n /exdwh/host/ln/npl_hp_sasdata/pibb/loan12.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/loan12_bak_20270101.sas7bdat; fi && test ! -e /exdwh/host/ln/npl_hp_sasdata/pibb/loan12.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
-x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pibb/loan12.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/loan12.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
-
-/* PIBB ploan12 */
-x 'if test -e /exdwh/host/ln/npl_hp_sasdata/pibb/ploan12.sas7bdat; then mv -n /exdwh/host/ln/npl_hp_sasdata/pibb/ploan12.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/ploan12_bak_20270101.sas7bdat; fi && test ! -e /exdwh/host/ln/npl_hp_sasdata/pibb/ploan12.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
-x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pibb/ploan12.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/ploan12.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
-
-/* PIBB reptdate */
-x 'if test -e /exdwh/host/ln/npl_hp_sasdata/pibb/reptdate.sas7bdat; then mv -n /exdwh/host/ln/npl_hp_sasdata/pibb/reptdate.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/reptdate_bak_20270101.sas7bdat; fi && test ! -e /exdwh/host/ln/npl_hp_sasdata/pibb/reptdate.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
 x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pibb/reptdate.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/reptdate.sas7bdat';
-data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Check backups.'; abort cancel; end; run;
-proc printto; run;
-filename mnlog clear;
+x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pibb/wiis.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/wiis.sas7bdat';
+x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pibb/waq.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/waq.sas7bdat';
+x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pibb/wsp2.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/wsp2.sas7bdat';
+x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pibb/loan12.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/loan12.sas7bdat';
+x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pibb/ploan12.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/ploan12.sas7bdat';
