@@ -1,56 +1,189 @@
-# CHECK SAS DATE - LNNOTE
+1                                                          The SAS System                              17:31 Friday, January 1, 2027
 
-import pyreadstat
-import polars as pl
-from datetime import date
+1          ;*';*";*/;quit;run;
+2          OPTIONS PAGENO=MIN;
+3          %LET _CLIENTTASKLABEL='Program 2';
+4          %LET _CLIENTPROCESSFLOWNAME='Standalone Not In Project';
+5          %LET _CLIENTPROJECTPATH='';
+6          %LET _CLIENTPROJECTPATHHOST='';
+7          %LET _CLIENTPROJECTNAME='';
+8          %LET _SASPROGRAMFILE='';
+9          %LET _SASPROGRAMFILEHOST='';
+10         
+11         ODS _ALL_ CLOSE;
+12         OPTIONS DEV=SVG;
+13         GOPTIONS XPIXELS=0 YPIXELS=0;
+14         %macro HTML5AccessibleGraphSupported;
+15             %if %_SAS_VERCOMP_FV(9,4,4, 0,0,0) >= 0 %then ACCESSIBLE_GRAPH;
+16         %mend;
+17         FILENAME EGHTML TEMP;
+18         ODS HTML5(ID=EGHTML) FILE=EGHTML
+19             OPTIONS(BITMAP_MODE='INLINE')
+20             %HTML5AccessibleGraphSupported
+21             ENCODING='utf-8'
+22             STYLE=HTMLBlue
+23             NOGTITLE
+24             NOGFOOTNOTE
+25             GPATH=&sasworklocation
+26         ;
+NOTE: Writing HTML5(EGHTML) Body file: EGHTML
+27         
+28         /* PLEASE DONT REMOVE, NEED MORE 7 HOURS TO COMPLETE.*/
+29         
+30         data _null_;
+31                 infile "
+32         cd /sas/python/virt_edw;
+33         source bin/activate;
+34         python /stgsrcsys/host/holding/pythonpas/testdate.py
+35         " pipe;
+36                 input;
+37                 put _infile_;
+38         run;
 
-INPUT_FILE = "/sas/ln/dwh/enrichment/enrh_ln_note_d31.sas7bdat"
+NOTE: The infile "cd /sas/python/virt_edw;source bin/activate;python /stgsrcsys/host/holding/pythonpas/testdate.py" is:
+      Pipe command="cd /sas/python/virt_edw;source bin/activate;python /stgsrcsys/host/holding/pythonpas/testdate.py"
 
-# Read 100 observations only
-df, meta = pyreadstat.read_sas7bdat(
-    INPUT_FILE,
-    usecols=["ACCTNO", "ISSUEDT", "BLDATE"],
-    row_limit=100,
-    disable_datetime_conversion=True
-)
+ACCTNO TYPE: double LENGTH: 8 FORMAT: NULL
+ISSUEDT TYPE: double LENGTH: 8 FORMAT: NULL
+BLDATE TYPE: double LENGTH: 8 FORMAT: NULL
+shape: (100, 6)
+â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+â”¬â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”€â”€â”
+â”‚ ACCTNO   â”† ISSUEDT â”† BLDATE  â”† ISSUE_DATE â”† BLDATE_DATE â”† ISSDTE â”‚
+â”‚ ---      â”† ---     â”† ---     â”† ---        â”† ---         â”† ---    â”‚
+â”‚ f64      â”† f64     â”† f64     â”† date       â”† date        â”† i64    â”‚
+â•žâ•â•â•â•â•â•â•â•â•â•â•ªâ•â•â•â•â•â•â•â•â•â•ªâ•â•â•â•â•â•â•â•â•â•ªâ•â•â•â•â•â•â•â•â•â•â•â•
+â•ªâ•â•â•â•â•â•â•â•â•â•â•â•â•â•ªâ•â•â•â•â•â•â•â•â•¡
+â”‚ 2.0000e9 â”† 14633.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14435.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14432.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 15578.0 â”† null    â”† null       â”† null        â”† null   â”‚
+2                                                          The SAS System                              17:31 Friday, January 1, 2027
 
-df = pl.from_pandas(df)
+â”‚ 2.0000e9 â”† 16714.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 20328.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 15943.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 16532.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 15551.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 16938.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 13860.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 16089.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 17710.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 20367.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 13684.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 13587.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14832.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 15123.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 15797.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 13647.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 15323.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 15587.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14070.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 20986.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14089.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 15953.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 17916.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 20591.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 15317.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 15889.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 18903.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 15509.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 17535.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 15581.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 15718.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 19229.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 20472.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14498.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14565.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 15791.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 16653.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 16931.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 19044.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 19144.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 20573.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 15658.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 15145.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 16593.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14629.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 13994.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14984.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14511.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 16520.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 18424.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14335.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 16653.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 17170.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14572.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14572.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14629.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14571.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14923.0 â”† null    â”† null       â”† null        â”† null   â”‚
+3                                                          The SAS System                              17:31 Friday, January 1, 2027
 
-# Check original SAS metadata
-for col in df.columns:
-    print(
-        col,
-        "TYPE:", meta.readstat_variable_types.get(col),
-        "LENGTH:", meta.variable_storage_width.get(col),
-        "FORMAT:", meta.original_variable_types.get(col)
-    )
+â”‚ 2.0000e9 â”† 14633.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14573.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14630.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14634.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14917.0 â”† 24808.0 â”† null       â”† 2027-12-03  â”† null   â”‚
+â”‚ 2.0000e9 â”† 15246.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14567.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 15036.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 16307.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 15264.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14712.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14572.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14571.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14570.0 â”† 18131.0 â”† null       â”† 2009-08-22  â”† null   â”‚
+â”‚ 2.0000e9 â”† 14570.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14634.0 â”† 24647.0 â”† null       â”† 2027-06-25  â”† null   â”‚
+â”‚ 2.0000e9 â”† 14572.0 â”† 17433.0 â”† null       â”† 2007-09-24  â”† null   â”‚
+â”‚ 2.0000e9 â”† 14630.0 â”† 16404.0 â”† null       â”† 2004-11-29  â”† null   â”‚
+â”‚ 2.0000e9 â”† 18260.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 19730.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14992.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14509.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14579.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 15812.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 17304.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 16693.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 16719.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14579.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14630.0 â”† 17246.0 â”† null       â”† 2007-03-21  â”† null   â”‚
+â”‚ 2.0000e9 â”† 14579.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 18844.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14579.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 17175.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 21396.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 18500.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14768.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 18585.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â”‚ 2.0000e9 â”† 14633.0 â”† null    â”† null       â”† null        â”† null   â”‚
+â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”´â”€â”€â”€â”€â”€â”€â”€â”€â”€â”´â”€â”€â”€â”€â”€â”€â”€â”€â”€â”´â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+â”´â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”´â”€â”€â”€â”€â”€â”€â”€â”€â”˜
+NOTE: 110 records were read from the infile "cd /sas/python/virt_edw;source bin/activate;python 
+      /stgsrcsys/host/holding/pythonpas/testdate.py".
+      The minimum record length was 15.
+      The maximum record length was 204.
+NOTE: DATA statement used (Total process time):
+      real time           50.18 seconds
+      cpu time            0.02 seconds
+      
 
-# Convert date using original SAS logic
-df = df.with_columns(
-    pl.col("ISSUEDT")
-    .cast(pl.Int64)
-    .cast(pl.String)
-    .str.pad_start(11, "0")
-    .str.slice(0, 8)
-    .str.strptime(pl.Date, "%m%d%Y", strict=False)
-    .alias("ISSUE_DATE"),
+39         
+40         
+41         %LET _CLIENTTASKLABEL=;
+42         %LET _CLIENTPROCESSFLOWNAME=;
+43         %LET _CLIENTPROJECTPATH=;
+44         %LET _CLIENTPROJECTPATHHOST=;
+45         %LET _CLIENTPROJECTNAME=;
+46         %LET _SASPROGRAMFILE=;
+47         %LET _SASPROGRAMFILEHOST=;
+4                                                          The SAS System                              17:31 Friday, January 1, 2027
 
-    (
-        pl.lit(date(1960, 1, 1))
-        + pl.duration(days=pl.col("BLDATE").cast(pl.Int64))
-    ).alias("BLDATE_DATE")
-)
-
-# Convert ISSDTE to SAS numeric date
-df = df.with_columns(
-    (pl.col("ISSUE_DATE") - pl.lit(date(1960, 1, 1)))
-    .dt.total_days()
-    .alias("ISSDTE")
-)
-
-# Display results
-pl.Config.set_tbl_rows(100)
-pl.Config.set_tbl_cols(20)
-pl.Config.set_tbl_width_chars(150)
-
-print(df)
+48         
+49         ;*';*";*/;quit;run;
+50         ODS _ALL_ CLOSE;
+51         
+52         
+53         QUIT; RUN;
+54         
