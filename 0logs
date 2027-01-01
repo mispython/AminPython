@@ -1,44 +1,56 @@
-/*========================================================
-  STEP 1 - RENAME ORIGINAL DATASETS FOR BACKUP
-========================================================*/
+# CHECK SAS DATE - LNNOTE
 
-/* PBB */
+import pyreadstat
+import polars as pl
+from datetime import date
 
-x 'mv /exdwh/host/ln/npl_hp_sasdata/pbb/reptdate.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/reptdate_bak.sas7bdat';
-x 'mv /exdwh/host/ln/npl_hp_sasdata/pbb/wiis.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/wiis_bak.sas7bdat';
-x 'mv /exdwh/host/ln/npl_hp_sasdata/pbb/waq.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/waq_bak.sas7bdat';
-x 'mv /exdwh/host/ln/npl_hp_sasdata/pbb/wsp2.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/wsp2_bak.sas7bdat';
-x 'mv /exdwh/host/ln/npl_hp_sasdata/pbb/loan12.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/loan12_bak.sas7bdat';
-x 'mv /exdwh/host/ln/npl_hp_sasdata/pbb/ploan12.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/ploan12_bak.sas7bdat';
+INPUT_FILE = "/sas/ln/dwh/enrichment/enrh_ln_note_d31.sas7bdat"
 
-/* PIBB */
+# Read 100 observations only
+df, meta = pyreadstat.read_sas7bdat(
+    INPUT_FILE,
+    usecols=["ACCTNO", "ISSUEDT", "BLDATE"],
+    row_limit=100,
+    disable_datetime_conversion=True
+)
 
-x 'mv /exdwh/host/ln/npl_hp_sasdata/pibb/reptdate.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/reptdate_bak.sas7bdat';
-x 'mv /exdwh/host/ln/npl_hp_sasdata/pibb/wiis.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/wiis_bak.sas7bdat';
-x 'mv /exdwh/host/ln/npl_hp_sasdata/pibb/waq.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/waq_bak.sas7bdat';
-x 'mv /exdwh/host/ln/npl_hp_sasdata/pibb/wsp2.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/wsp2_bak.sas7bdat';
-x 'mv /exdwh/host/ln/npl_hp_sasdata/pibb/loan12.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/loan12_bak.sas7bdat';
-x 'mv /exdwh/host/ln/npl_hp_sasdata/pibb/ploan12.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/ploan12_bak.sas7bdat';
+df = pl.from_pandas(df)
 
+# Check original SAS metadata
+for col in df.columns:
+    print(
+        col,
+        "TYPE:", meta.readstat_variable_types.get(col),
+        "LENGTH:", meta.variable_storage_width.get(col),
+        "FORMAT:", meta.original_variable_types.get(col)
+    )
 
-/*========================================================
-  STEP 2 - COPY NEW DATASETS TO PRODUCTION
-========================================================*/
+# Convert date using original SAS logic
+df = df.with_columns(
+    pl.col("ISSUEDT")
+    .cast(pl.Int64)
+    .cast(pl.String)
+    .str.pad_start(11, "0")
+    .str.slice(0, 8)
+    .str.strptime(pl.Date, "%m%d%Y", strict=False)
+    .alias("ISSUE_DATE"),
 
-/* PBB */
+    (
+        pl.lit(date(1960, 1, 1))
+        + pl.duration(days=pl.col("BLDATE").cast(pl.Int64))
+    ).alias("BLDATE_DATE")
+)
 
-x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pbb/reptdate.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/reptdate.sas7bdat';
-x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pbb/wiis.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/wiis.sas7bdat';
-x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pbb/waq.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/waq.sas7bdat';
-x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pbb/wsp2.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/wsp2.sas7bdat';
-x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pbb/loan12.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/loan12.sas7bdat';
-x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pbb/ploan12.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/ploan12.sas7bdat';
+# Convert ISSDTE to SAS numeric date
+df = df.with_columns(
+    (pl.col("ISSUE_DATE") - pl.lit(date(1960, 1, 1)))
+    .dt.total_days()
+    .alias("ISSDTE")
+)
 
-/* PIBB */
+# Display results
+pl.Config.set_tbl_rows(100)
+pl.Config.set_tbl_cols(20)
+pl.Config.set_tbl_width_chars(150)
 
-x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pibb/reptdate.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/reptdate.sas7bdat';
-x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pibb/wiis.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/wiis.sas7bdat';
-x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pibb/waq.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/waq.sas7bdat';
-x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pibb/wsp2.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/wsp2.sas7bdat';
-x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pibb/loan12.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/loan12.sas7bdat';
-x 'cp -p /stgsrcsys/host/holding/pythonpas/mnple/20270101_164659_623788/pibb/ploan12.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/ploan12.sas7bdat';
+print(df)
