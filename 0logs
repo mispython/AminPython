@@ -1,10 +1,9 @@
-/* MNPLE_HOLDING - EIIMNPLE (PIBB) and EIFMNPLE (PBB), based on EIFMNP02.
+/* MNPLE_HOLDING - EIFMNPLE (PBB only), based on EIFMNP02.
    Submit this entire file in SAS EG. Set run_date blank for server today.
    The daily Ddd member must still contain the intended snapshot.
    Existing holding outputs for the same bank/month are replaced. */
-%let run_date=2026-12-30; /* T-1: 29DEC2026, shared LNNOTE D29 */
+%let run_date=2026-12-30; /* T-1: 29DEC2026, PBB LNNOTE D29 */
 %let mnroot=/stgsrcsys/host/holding;
-%let mninput=/exdwh/host/ln/npl_hp_sasdata;
 %let pbbbackup=/stgsrcsys/host/holding/pythonpas/polars_pbb/backup/20261231_154144_712224;
 %let pbbfinal=/stgsrcsys/host/holding/wofpbb/final;
 %let mnenrich=/sas/ln/dwh/enrichment;
@@ -31,12 +30,8 @@
 /* Preserve the bank's original date fields only where types conflict. */
 %macro mn_seed(member);
   %local conflict opts src_lib src_mem;
-  %let src_lib=MNBASE;
-  %let src_mem=&member;
-  %if &bank=pbb %then %do;
-    %let src_lib=PBBFINAL;
-    %let src_mem=&member.x;
-  %end;
+  %let src_lib=PBBFINAL;
+  %let src_mem=&member.x;
   %put NOTE: &bank input &src_lib..&src_mem;
   %let conflict=;
   %let opts=;
@@ -68,8 +63,7 @@
 
 %macro mn_bank(bank);
   %local basepath;
-  %let basepath=&mninput/&bank;
-  %if &bank=pbb %then %let basepath=&pbbbackup;
+  %let basepath=&pbbbackup;
   %put NOTE: START &bank;
   %put NOTE: NPLOBAL input &basepath/nplobal.sas7bdat;
   libname mnbase "&basepath" access=readonly;
@@ -256,29 +250,23 @@ RUN;
     where libname='MNENR' and memname="ENRH_LN_NOTE_D&dd"
       and upcase(name) in ('NFEEAMT10','NFEEAMT11','NFEEAMT12');
   quit;
-  data work.mn_src_pibb(compress=yes) work.mn_src_pbb(compress=yes);
+  data work.mn_src_pbb(compress=yes);
     set mnenr.enrh_ln_note_d&dd;
     where reversed ne 'Y' and noteno ne . and ntbrch ne .
       and loantype in (128,130,700,705,983,993,996,380,381,131,132,720,725)
-      and not missing(costctr);
+      and not missing(costctr)
+      and not ((costctr>=3000 and costctr<=3999) or costctr in (4043,4048));
     %if %length(&drops) %then %do;
       drop &drops;
     %end;
-    if (costctr>=3000 and costctr<=3999) or costctr in (4043,4048)
-      then output work.mn_src_pibb;
-    else output work.mn_src_pbb;
   run;
-  %if &syscc > 4 %then %goto failed;
-  %mn_bank(pibb)
   %if &syscc > 4 %then %goto failed;
   %mn_bank(pbb)
   %if &syscc > 4 %then %goto failed;
 
-  /* Publish only after both banks finish. */
+  /* Publish PBB only. */
   proc copy in=work out=mnout memtype=data;
-    select reptdate_pibb wiis_pibb waq_pibb wsp2_pibb
-           loan&reptmon._pibb ploan&reptmon._pibb
-           reptdate_pbb wiis_pbb waq_pbb wsp2_pbb
+    select reptdate_pbb wiis_pbb waq_pbb wsp2_pbb
            loan&reptmon._pbb ploan&reptmon._pbb;
   run;
   %if &syscc > 4 %then %goto failed;
