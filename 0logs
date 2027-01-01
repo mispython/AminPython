@@ -1,296 +1,608 @@
-/* MNPLE: PIBB then PBB. SAS EG standard log. Run the entire file.
-   Blank = today on the SAS server. For December 2026 closing use 2027-01-01.
-   Verify the rotating daily source still contains the intended snapshot. */
-%let run_date=2027-01-01;
-%let mnroot=/stgsrcsys/host/holding/pythonpas/mnple;
-%let mninput=/exdwh/host/ln/npl_hp_sasdata;
-%let mnenrich=/sas/ln/dwh/enrichment;
+1                                                          The SAS System                              16:03 Friday, January 1, 2027
 
-%MACRO DCLVAR;
-   RETAIN D1-D12 31 D4 D6 D9 D11 30;
-   ARRAY LDAY D1-D12;
-%MEND DCLVAR;
+1          ;*';*";*/;quit;run;
+2          OPTIONS PAGENO=MIN;
+3          %LET _CLIENTTASKLABEL='Program';
+4          %LET _CLIENTPROCESSFLOWNAME='Standalone Not In Project';
+5          %LET _CLIENTPROJECTPATH='';
+6          %LET _CLIENTPROJECTPATHHOST='';
+7          %LET _CLIENTPROJECTNAME='';
+8          %LET _SASPROGRAMFILE='';
+9          %LET _SASPROGRAMFILEHOST='';
+10         
+11         ODS _ALL_ CLOSE;
+12         OPTIONS DEV=SVG;
+13         GOPTIONS XPIXELS=0 YPIXELS=0;
+14         %macro HTML5AccessibleGraphSupported;
+15             %if %_SAS_VERCOMP_FV(9,4,4, 0,0,0) >= 0 %then ACCESSIBLE_GRAPH;
+16         %mend;
+17         FILENAME EGHTML TEMP;
+18         ODS HTML5(ID=EGHTML) FILE=EGHTML
+19             OPTIONS(BITMAP_MODE='INLINE')
+20             %HTML5AccessibleGraphSupported
+21             ENCODING='utf-8'
+22             STYLE=HTMLBlue
+23             NOGTITLE
+24             NOGFOOTNOTE
+25             GPATH=&sasworklocation
+26         ;
+NOTE: Writing HTML5(EGHTML) Body file: EGHTML
+27         
+28         /* MNPLE: PIBB then PBB. SAS EG standard log. Run the entire file.
+29            Blank = today on the SAS server. For December 2026 closing use 2027-01-01.
+30            Verify the rotating daily source still contains the intended snapshot. */
+31         %let run_date=2027-01-01;
+32         %let mnroot=/stgsrcsys/host/holding/pythonpas/mnple;
+33         %let mninput=/exdwh/host/ln/npl_hp_sasdata;
+34         %let mnenrich=/sas/ln/dwh/enrichment;
+35         
+36         %MACRO DCLVAR;
+37            RETAIN D1-D12 31 D4 D6 D9 D11 30;
+38            ARRAY LDAY D1-D12;
+39         %MEND DCLVAR;
+40         
+41         %MACRO NXTBLDT;
+42            DD = DAY(ISSDTE);
+43            MM = MONTH(BLDATE) + 1;
+44            YY = YEAR(BLDATE);
+45            IF MM > 12 THEN DO;
+46               MM = 1; YY + 1;
+47            END;
+48            IF MM = 2 THEN
+49               IF MOD(YY,4) = 0 THEN D2 = 29;
+50               ELSE D2 = 28;
+51            IF DD > LDAY(MM) THEN DD = LDAY(MM);
+52            BLDATE = MDY(MM,DD,YY);
+53         %MEND NXTBLDT;
+54         
+55         %MACRO OVINT;
+56            IF LOANTYPE = 705 THEN DO;
+57               IF NOTETERM > 12 THEN TERM = 12;
+2                                                          The SAS System                              16:03 Friday, January 1, 2027
 
-%MACRO NXTBLDT;
-   DD = DAY(ISSDTE);
-   MM = MONTH(BLDATE) + 1;
-   YY = YEAR(BLDATE);
-   IF MM > 12 THEN DO;
-      MM = 1; YY + 1;
-   END;
-   IF MM = 2 THEN
-      IF MOD(YY,4) = 0 THEN D2 = 29;
-      ELSE D2 = 28;
-   IF DD > LDAY(MM) THEN DD = LDAY(MM);
-   BLDATE = MDY(MM,DD,YY);
-%MEND NXTBLDT;
+58               ELSE TERM = NOTETERM;
+59               TRATE = NOTETERM*INTRATE;
+60               APR = TRATE*(300*TERM+TRATE)/
+61                     ((NOTETERM*TRATE)+(150*TERM*(NOTETERM+1)))*12/TERM;
+62               RATE = (APR+1)/100;
+63            END;
+64            ELSE RATE = 8/100;
+65            BILAMT = BILPAY;
+66            BILAMTL = ORGBAL-BILPAY*(NOTETERM-1);
+67            DO REMMTH = REMMTH1 TO REMMTH2 BY -1;
+68               IF REMMTH = 0 THEN AMT = BILAMTL;
+69               ELSE AMT = BILAMT;
+70               %NXTBLDT
+71               OI + AMT*RATE*(REPTDATE-BLDATE)/365;
+72            END;
+73         %MEND OVINT;
+74         %macro mn_bank(bank);
+75           %local dest reptmon i member;
+76           %let dest=&runpath/&bank;
+77           %put NOTE: START &bank OUTPUT=&dest;
+78           libname mnbase "&mninput/&bank" access=readonly;
+79           %if &syslibrc ne 0 %then %abort cancel;
+80           %do i=1 %to 4;
+81             %let member=%scan(wiis waq wsp2 nplobal,&i);
+82             %if not %sysfunc(exist(mnbase.&member)) %then %do;
+83               %put ERROR: Missing &bank input &member;
+84               %abort cancel;
+85             %end;
+86           %end;
+87           data _null_;
+88             length folder $1024;
+89             folder=dcreate("&bank","&runpath");
+90             if missing(folder) then do;
+91               put "ERROR: Cannot create &dest";
+92               abort cancel;
+93             end;
+94           run;
+95           libname npl6 "&dest";
+96           %if &syslibrc ne 0 %then %abort cancel;
+97           proc copy in=mnbase out=npl6 memtype=data;
+98             select wiis waq wsp2;
+99           run;
+100          %if &syserr > 4 %then %abort cancel;
+101        
+102          data work.mnple_notes / view=work.mnple_notes;
+103            set mnenr.enrh_ln_note_d&dd;
+104            where not missing(costctr) and
+105            %if &bank=pbb %then %do;
+106              not
+107            %end;
+108            ((costctr >= 3000 and costctr <= 3999) or costctr in (4043,4048));
+109          run;
+110        
+111        *+--------------------------------------------------------------+
+112         |  PROGRAM : EIFMNP02                                          |
+113         |  DATE    : 29.01.99                                          |
+114         |  MODIFY  : ESMR 2004-720, 2004-579, 2006-1048                |
+115         |  FUNCTION: PREPARE NPL ACCOUNTS FOR NEW AND OLD GUIDELINES   |
+3                                                          The SAS System                              16:03 Friday, January 1, 2027
 
-%MACRO OVINT;
-   IF LOANTYPE = 705 THEN DO;
-      IF NOTETERM > 12 THEN TERM = 12;
-      ELSE TERM = NOTETERM;
-      TRATE = NOTETERM*INTRATE;
-      APR = TRATE*(300*TERM+TRATE)/
-            ((NOTETERM*TRATE)+(150*TERM*(NOTETERM+1)))*12/TERM;
-      RATE = (APR+1)/100;
-   END;
-   ELSE RATE = 8/100;
-   BILAMT = BILPAY;
-   BILAMTL = ORGBAL-BILPAY*(NOTETERM-1);
-   DO REMMTH = REMMTH1 TO REMMTH2 BY -1;
-      IF REMMTH = 0 THEN AMT = BILAMTL;
-      ELSE AMT = BILAMT;
-      %NXTBLDT
-      OI + AMT*RATE*(REPTDATE-BLDATE)/365;
-   END;
-%MEND OVINT;
-%macro mn_bank(bank);
-  %local dest reptmon i member;
-  %let dest=&runpath/&bank;
-  %put NOTE: START &bank OUTPUT=&dest;
-  libname mnbase "&mninput/&bank" access=readonly;
-  %if &syslibrc ne 0 %then %abort cancel;
-  %do i=1 %to 4;
-    %let member=%scan(wiis waq wsp2 nplobal,&i);
-    %if not %sysfunc(exist(mnbase.&member)) %then %do;
-      %put ERROR: Missing &bank input &member;
-      %abort cancel;
-    %end;
-  %end;
-  data _null_;
-    length folder $1024;
-    folder=dcreate("&bank","&runpath");
-    if missing(folder) then do;
-      put "ERROR: Cannot create &dest";
-      abort cancel;
-    end;
-  run;
-  libname npl6 "&dest";
-  %if &syslibrc ne 0 %then %abort cancel;
-  proc copy in=mnbase out=npl6 memtype=data;
-    select wiis waq wsp2;
-  run;
-  %if &syserr > 4 %then %abort cancel;
+116         |  BORSTAT CODES DESCRIPTION :                                 |
+117         |  F - DEFICIT                                                 |
+118         |  I - IRREGULAR                                               |
+119         |  R - REPOSSES                                                |
+120         |  T - INSURANCE TOTAL LOST CLAIM WHERE PAYMENT HAS NOT BEEN   |
+121         |      RECEIVED. WILL CHANGE TO F WHENEVER PAYMENT RECEIVED BUT|
+122         |      NOT ENOUGH TO COVER THE BALANCE.                        |
+123         |  S - RESTRUCTURE                                             |
+124         |  W - CURRENT YEAR WRITTEN OFF                                |
+125         |  Z - PRIOR YEAR WRITTEN OFF                                  |
+126         |  Y - RECOVERY APPEAR DOUBTFUL                                |
+127         |  A - ??? MAYBE NPL TURN PERFORMING LN (REINSTATE)            |
+128         +--------------------------------------------------------------+;
+129        OPTIONS YEARCUTOFF=1950;
+130        *;
+131        DATA NPL6.REPTDATE;
+132           SET work.mnple_date;
+133           CALL SYMPUTX('REPTMON',PUT(MONTH(REPTDATE),Z2.),'L');
+134        RUN;
+135        *;
+136        *------------------------------------------------*
+137        *  MACRO FOR CALCULATING NEXT BLDATE             *
+138        *------------------------------------------------*;
+139        
+140        *;
+141        
+142        *;
+143        *------------------------------------------------*
+144        *  MACRO FOR CALCULATING OVERDUE INTEREST        *
+145        *------------------------------------------------*;
+146        
+147        *;
+148        PROC SORT DATA=work.mnple_notes OUT=LOAN;
+149           BY ACCTNO NOTENO;
+150           WHERE REVERSED^='Y' & NOTENO^=. & PAIDIND^='P' & NTBRCH^=. &
+151                 LOANTYPE IN (128,130,380,381,700,705,131,132,720,725);
+152        *;
+153        RUN;
+154        
+155        PROC SORT DATA=work.mnple_notes OUT=LNNOTE(DROP=NFEEAMT10 NFEEAMT11
+156           NFEEAMT12); BY ACCTNO DESCENDING NOTENO;
+157           WHERE REVERSED^='Y' & NOTENO^=. & NTBRCH^= . &
+158                 LOANTYPE IN (128,130,700,705,983,993,996,380,381,131,132,
+159                              720,725);
+160        RUN;
+161        PROC SORT DATA=LNNOTE NODUPKEY;
+162           BY ACCTNO;
+163        RUN;
+164        
+165        PROC SORT DATA=work.mnple_notes OUT=LOANNO(KEEP=ACCTNO NOTENO);
+166           BY ACCTNO DESCENDING NOTENO;
+167           WHERE REVERSED^='Y' & NOTENO^=. & PAIDIND^='P' & NTBRCH^=. &
+168                 LOANTYPE IN (128,130,380,381,700,705,983,993,996,131,132,
+169                              720,725);
+170        RUN;
+171        PROC SORT DATA=LOANNO NODUPKEYS; BY ACCTNO; RUN;
+172        
+173        DATA LNNOTE;
+4                                                          The SAS System                              16:03 Friday, January 1, 2027
 
-  data work.mnple_notes / view=work.mnple_notes;
-    set mnenr.enrh_ln_note_d&dd;
-    where not missing(costctr) and
-    %if &bank=pbb %then %do;
-      not
-    %end;
-    ((costctr >= 3000 and costctr <= 3999) or costctr in (4043,4048));
-  run;
+174           MERGE LNNOTE(IN=A) LOANNO;
+175           BY ACCTNO;
+176           IF A;
+177        RUN;
+178        
+179        PROC SORT DATA=NPL6.WIIS; BY ACCTNO;
+180        DATA NPL6.WIIS;
+181           MERGE NPL6.WIIS (IN=A) LNNOTE;
+182           BY ACCTNO;
+183           IF A;
+184        RUN;
+185        PROC SORT DATA=NPL6.WAQ; BY ACCTNO;
+186        DATA NPL6.WAQ;
+187           MERGE NPL6.WAQ (IN=A) LNNOTE;
+188           BY ACCTNO;
+189           IF A;
+190        RUN;
+191        PROC SORT DATA=NPL6.WSP2; BY ACCTNO;
+192        DATA NPL6.WSP2;
+193           MERGE NPL6.WSP2 (IN=A) LNNOTE;
+194           BY ACCTNO;
+195           IF A;
+196        RUN;
+197        DATA NPLOBAL6;
+198           MERGE mnbase.NPLOBAL (IN=A KEEP=ACCTNO NOTENO NTBRCH NAME LOANTYPE
+199                 LOANSTAT IISP OIP SPP1 SPP2 CURBALP NETBALP EXIST UHCP)
+200                 LNNOTE (DROP=LOANSTAT)
+201                 NPL6.WIIS (IN=B KEEP=ACCTNO);
+202           BY ACCTNO;
+203           IF B THEN BORSTAT = 'W';
+204           IF A OR B THEN OUTPUT;
+205        RUN;
+206        
+207        *------------------------------------------------*
+208        *  NEW GUIDELINE (NPL FROM 6 MONTHS)             *
+209        *------------------------------------------------*;
+210        DATA NPL6.LOAN&REPTMON
+211             NPL6.PLOAN&REPTMON;
+212           KEEP LOANTYPE NTBRCH ACCTNO NOTENO NAME BORSTAT LOANSTAT NETPROC
+213                ORGBAL CURBAL NOTETERM ISSDTE BLDATE BILPAY INTRATE APPVALUE
+214                MARKETVL DAYS TERMCHG IISP OIP SPP1 SPP2 CURBALP NETBALP USER5
+215                FEEAMT FEEAMT3 FEEAMT4 EXIST FEEYTD FEEPDYTD UHCP CENSUS7
+216                VINNO FEETOT2 FEEAMT8 PENDBRH COSTCTR EARNTERM FEEAMTA FEEAMT5
+217                OLDNOTEDAYARR ACCRUAL;
+218           LENGTH LOANTYPE NTBRCH NOTETERM ISSDTE BLDATE DAYS 3 LOANSTAT 2;
+219           %DCLVAR
+220           MERGE NPLOBAL6 (IN=AA) LOAN (IN=BB DROP=LOANSTAT);
+221           BY ACCTNO;
+222           IF _N_ = 1 THEN SET work.mnple_date;
+223           IF BORSTAT ^= 'Z';
+224           ISSDTE = INPUT(SUBSTR(PUT(ISSUEDT,Z11.),1,8),MMDDYY8.);
+225           CENSUS7 = SUBSTR(PUT(CENSUS,8.2),7,1);
+226           IF ACCTNO = 8095419311 THEN BLDATE = '21JAN1997'D;
+227           IF BLDATE > 0 THEN DO;
+228              IF BILPAY > 0 THEN DO;
+229                 IF BILTOT = . THEN BILTOT = 0;
+230                 IF BILTOT / BILPAY <= 0.01 THEN DO;
+231                    %NXTBLDT
+5                                                          The SAS System                              16:03 Friday, January 1, 2027
 
-*+--------------------------------------------------------------+
- |  PROGRAM : EIFMNP02                                          |
- |  DATE    : 29.01.99                                          |
- |  MODIFY  : ESMR 2004-720, 2004-579, 2006-1048                |
- |  FUNCTION: PREPARE NPL ACCOUNTS FOR NEW AND OLD GUIDELINES   |
- |  BORSTAT CODES DESCRIPTION :                                 |
- |  F - DEFICIT                                                 |
- |  I - IRREGULAR                                               |
- |  R - REPOSSES                                                |
- |  T - INSURANCE TOTAL LOST CLAIM WHERE PAYMENT HAS NOT BEEN   |
- |      RECEIVED. WILL CHANGE TO F WHENEVER PAYMENT RECEIVED BUT|
- |      NOT ENOUGH TO COVER THE BALANCE.                        |
- |  S - RESTRUCTURE                                             |
- |  W - CURRENT YEAR WRITTEN OFF                                |
- |  Z - PRIOR YEAR WRITTEN OFF                                  |
- |  Y - RECOVERY APPEAR DOUBTFUL                                |
- |  A - ??? MAYBE NPL TURN PERFORMING LN (REINSTATE)            |
- +--------------------------------------------------------------+;
-OPTIONS YEARCUTOFF=1950;
-*;
-DATA NPL6.REPTDATE;
-   SET work.mnple_date;
-   CALL SYMPUTX('REPTMON',PUT(MONTH(REPTDATE),Z2.),'L');
-RUN;
-*;
-*------------------------------------------------*
-*  MACRO FOR CALCULATING NEXT BLDATE             *
-*------------------------------------------------*;
+232                 END;
+233              END;
+234              DAYS = REPTDATE - BLDATE;
+235              IF OLDNOTEDAYARR > 0 AND 98000<=NOTENO<=98999 THEN DO;
+236                 IF DAYS < 0 THEN DAYS = 0;
+237                 DAYS = SUM(DAYS,OLDNOTEDAYARR);
+238              END;
+239           END;
+240           IF INTAMT > 0.1 THEN TERMCHG = INTAMT + INTEARN2;
+241           ELSE TERMCHG = 0;
+242           IF BORSTAT NOT IN ('F','I','R','Y','W','Z','A') &
+243              NOTENO IN (98010,98011,99010,99011) THEN BORSTAT = 'S';
+244        *;
+245           IF AA THEN DO;
+246              IF ^BB THEN DO;
+247                 LOANSTAT = .;
+248                 DAYS = 0;
+249                 BORSTAT = ' ';
+250              END;
+251            **  TEMPORARY FOR FEB99 RUN  **;
+252              ELSE IF DAYS <= 0 THEN LOANSTAT = 1;
+253              IF LOANSTAT = 1 AND BORSTAT = ' ' THEN BORSTAT = 'A';
+254            ****;
+255            * ELSE IF BORSTAT = 'A' THEN LOANSTAT = 1;
+256            * IF LOANSTAT = 1 AND BORSTAT = ' ' THEN BORSTAT = 'A';
+257            OUTPUT NPL6.LOAN&REPTMON;
+258           END;
+259           ELSE IF DAYS > 89 OR BORSTAT NOT IN (' ','A','C','S','T')
+260             OR USER5 = 'N' THEN DO;
+261                IF BORSTAT = 'Y' AND DAYS <= 182 THEN
+262                   OUTPUT NPL6.PLOAN&REPTMON;
+263                ELSE OUTPUT NPL6.LOAN&REPTMON;
+264           END;
+265           ELSE OUTPUT NPL6.PLOAN&REPTMON;
+266        RUN;
+267        
+268          %if &syscc > 4 %then %do;
+269            %put ERROR: &bank failed SYSCC=&syscc;
+270            %abort cancel;
+271          %end;
+272          %do i=1 %to 6;
+273            %let member=%scan(wiis waq wsp2 reptdate loan&reptmon ploan&reptmon,&i);
+274            %if not %sysfunc(exist(npl6.&member)) %then %do;
+275              %put ERROR: Missing &bank output &member;
+276              %abort cancel;
+277            %end;
+278          %end;
+279          libname npl6 clear;
+280          libname mnbase clear;
+281          %put NOTE: DONE &bank OUTPUT=&dest;
+282        %mend mn_bank;
+283        
+284        %macro mn_main;
+285          %local dd runpath oldcut;
+286          %let oldcut=%sysfunc(getoption(yearcutoff));
+287          data work.mnple_date(keep=reptdate);
+288            length root folder $1024 stamp $32;
+289            format reptdate date9.;
+6                                                          The SAS System                              16:03 Friday, January 1, 2027
 
-*;
+290            if missing(symget('run_date')) then rpt=today();
+291            else rpt=input(symget('run_date'),yymmdd10.);
+292            if missing(rpt) then do;
+293              put 'ERROR: Invalid run_date. Use YYYY-MM-DD.';
+294              abort cancel;
+295            end;
+296            reptdate=rpt-1;
+297            call symputx('dd',put(day(reptdate),z2.),'L');
+298            root=symget('mnroot');
+299            if not fileexist(root) then root=dcreate('mnple','/stgsrcsys/host/holding/pythonpas');
+300            now=datetime();
+301            stamp=cats(put(datepart(now),yymmddn8.),'_',compress(put(timepart(now),time15.6),':.'),'_sas');
+302            if not missing(root) then folder=dcreate(stamp,root);
+303            if missing(folder) then do;
+304              put 'ERROR: Cannot create MNPLE output directory.';
+305              abort cancel;
+306            end;
+307            call symputx('runpath',folder,'L');
+308            put 'NOTE: MNPLE ' reptdate= folder=;
+309          run;
+310          libname mnenr "&mnenrich" access=readonly;
+311          %if &syslibrc ne 0 %then %abort cancel;
+312          %put NOTE: LNNOTE=&mnenrich/enrh_ln_note_d&dd..sas7bdat;
+313          %if not %sysfunc(exist(mnenr.enrh_ln_note_d&dd)) %then %do;
+314            %put ERROR: Missing LNNOTE for day &dd;
+315            %abort cancel;
+316          %end;
+317          %mn_bank(pibb);
+318          %mn_bank(pbb);
+319          libname mnenr clear;
+320          options yearcutoff=&oldcut;
+321          %put NOTE: Complete &runpath;
+322        %mend mn_main;
+323        %mn_main;
 
-*;
-*------------------------------------------------*
-*  MACRO FOR CALCULATING OVERDUE INTEREST        *
-*------------------------------------------------*;
+NOTE: Compression was disabled for data set WORK.MNPLE_DATE because compression overhead would increase the size of the data set.
+NOTE: MNPLE reptdate=31DEC2026 folder=/stgsrcsys/host/holding/pythonpas/mnple/20270101_162032990282_sas
+NOTE: The data set WORK.MNPLE_DATE has 1 observations and 1 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
 
-*;
-PROC SORT DATA=work.mnple_notes OUT=LOAN;
-   BY ACCTNO NOTENO;
-   WHERE REVERSED^='Y' & NOTENO^=. & PAIDIND^='P' & NTBRCH^=. &
-         LOANTYPE IN (128,130,380,381,700,705,131,132,720,725);
-*;
-RUN;
+NOTE: Libref MNENR was successfully assigned as follows: 
+      Engine:        V9 
+      Physical Name: /sas/ln/dwh/enrichment
+NOTE: LNNOTE=/sas/ln/dwh/enrichment/enrh_ln_note_d31.sas7bdat
+NOTE: START pibb OUTPUT=/stgsrcsys/host/holding/pythonpas/mnple/20270101_162032990282_sas/pibb
+NOTE: Libref MNBASE was successfully assigned as follows: 
+      Engine:        V9 
+      Physical Name: /exdwh/host/ln/npl_hp_sasdata/pibb
 
-PROC SORT DATA=work.mnple_notes OUT=LNNOTE(DROP=NFEEAMT10 NFEEAMT11
-   NFEEAMT12); BY ACCTNO DESCENDING NOTENO;
-   WHERE REVERSED^='Y' & NOTENO^=. & NTBRCH^= . &
-         LOANTYPE IN (128,130,700,705,983,993,996,380,381,131,132,
-                      720,725);
-RUN;
-PROC SORT DATA=LNNOTE NODUPKEY;
-   BY ACCTNO;
-RUN;
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
 
-PROC SORT DATA=work.mnple_notes OUT=LOANNO(KEEP=ACCTNO NOTENO);
-   BY ACCTNO DESCENDING NOTENO;
-   WHERE REVERSED^='Y' & NOTENO^=. & PAIDIND^='P' & NTBRCH^=. &
-         LOANTYPE IN (128,130,380,381,700,705,983,993,996,131,132,
-                      720,725);
-RUN;
-PROC SORT DATA=LOANNO NODUPKEYS; BY ACCTNO; RUN;
+NOTE: Libref NPL6 was successfully assigned as follows: 
+7                                                          The SAS System                              16:03 Friday, January 1, 2027
 
-DATA LNNOTE;
-   MERGE LNNOTE(IN=A) LOANNO;
-   BY ACCTNO;
-   IF A;
-RUN;
+      Engine:        V9 
+      Physical Name: /stgsrcsys/host/holding/pythonpas/mnple/20270101_162032990282_sas/pibb
 
-PROC SORT DATA=NPL6.WIIS; BY ACCTNO;
-DATA NPL6.WIIS;
-   MERGE NPL6.WIIS (IN=A) LNNOTE;
-   BY ACCTNO;
-   IF A;
-RUN;
-PROC SORT DATA=NPL6.WAQ; BY ACCTNO;
-DATA NPL6.WAQ;
-   MERGE NPL6.WAQ (IN=A) LNNOTE;
-   BY ACCTNO;
-   IF A;
-RUN;
-PROC SORT DATA=NPL6.WSP2; BY ACCTNO;
-DATA NPL6.WSP2;
-   MERGE NPL6.WSP2 (IN=A) LNNOTE;
-   BY ACCTNO;
-   IF A;
-RUN;
-DATA NPLOBAL6;
-   MERGE mnbase.NPLOBAL (IN=A KEEP=ACCTNO NOTENO NTBRCH NAME LOANTYPE
-         LOANSTAT IISP OIP SPP1 SPP2 CURBALP NETBALP EXIST UHCP)
-         LNNOTE (DROP=LOANSTAT)
-         NPL6.WIIS (IN=B KEEP=ACCTNO);
-   BY ACCTNO;
-   IF B THEN BORSTAT = 'W';
-   IF A OR B THEN OUTPUT;
-RUN;
+NOTE: Copying MNBASE.WIIS to NPL6.WIIS (memtype=DATA).
+NOTE: There were 1385 observations read from the data set MNBASE.WIIS.
+NOTE: The data set NPL6.WIIS has 1385 observations and 548 variables.
+NOTE: Compressing data set NPL6.WIIS decreased size by 53.01 percent. 
+      Compressed is 39 pages; un-compressed would require 83 pages.
+NOTE: Copying MNBASE.WAQ to NPL6.WAQ (memtype=DATA).
+NOTE: There were 1385 observations read from the data set MNBASE.WAQ.
+NOTE: The data set NPL6.WAQ has 1385 observations and 544 variables.
+NOTE: Compressing data set NPL6.WAQ decreased size by 53.01 percent. 
+      Compressed is 39 pages; un-compressed would require 83 pages.
+NOTE: Copying MNBASE.WSP2 to NPL6.WSP2 (memtype=DATA).
+NOTE: There were 1385 observations read from the data set MNBASE.WSP2.
+NOTE: The data set NPL6.WSP2 has 1385 observations and 542 variables.
+NOTE: Compressing data set NPL6.WSP2 decreased size by 54.22 percent. 
+      Compressed is 38 pages; un-compressed would require 83 pages.
+NOTE: PROCEDURE COPY used (Total process time):
+      real time           0.11 seconds
+      cpu time            0.10 seconds
+      
 
-*------------------------------------------------*
-*  NEW GUIDELINE (NPL FROM 6 MONTHS)             *
-*------------------------------------------------*;
-DATA NPL6.LOAN&REPTMON
-     NPL6.PLOAN&REPTMON;
-   KEEP LOANTYPE NTBRCH ACCTNO NOTENO NAME BORSTAT LOANSTAT NETPROC
-        ORGBAL CURBAL NOTETERM ISSDTE BLDATE BILPAY INTRATE APPVALUE
-        MARKETVL DAYS TERMCHG IISP OIP SPP1 SPP2 CURBALP NETBALP USER5
-        FEEAMT FEEAMT3 FEEAMT4 EXIST FEEYTD FEEPDYTD UHCP CENSUS7
-        VINNO FEETOT2 FEEAMT8 PENDBRH COSTCTR EARNTERM FEEAMTA FEEAMT5
-        OLDNOTEDAYARR ACCRUAL;
-   LENGTH LOANTYPE NTBRCH NOTETERM ISSDTE BLDATE DAYS 3 LOANSTAT 2;
-   %DCLVAR
-   MERGE NPLOBAL6 (IN=AA) LOAN (IN=BB DROP=LOANSTAT);
-   BY ACCTNO;
-   IF _N_ = 1 THEN SET work.mnple_date;
-   IF BORSTAT ^= 'Z';
-   ISSDTE = INPUT(SUBSTR(PUT(ISSUEDT,Z11.),1,8),MMDDYY8.);
-   CENSUS7 = SUBSTR(PUT(CENSUS,8.2),7,1);
-   IF ACCTNO = 8095419311 THEN BLDATE = '21JAN1997'D;
-   IF BLDATE > 0 THEN DO;
-      IF BILPAY > 0 THEN DO;
-         IF BILTOT = . THEN BILTOT = 0;
-         IF BILTOT / BILPAY <= 0.01 THEN DO;
-            %NXTBLDT
-         END;
-      END;
-      DAYS = REPTDATE - BLDATE;
-      IF OLDNOTEDAYARR > 0 AND 98000<=NOTENO<=98999 THEN DO;
-         IF DAYS < 0 THEN DAYS = 0;
-         DAYS = SUM(DAYS,OLDNOTEDAYARR);
-      END;
-   END;
-   IF INTAMT > 0.1 THEN TERMCHG = INTAMT + INTEARN2;
-   ELSE TERMCHG = 0;
-   IF BORSTAT NOT IN ('F','I','R','Y','W','Z','A') &
-      NOTENO IN (98010,98011,99010,99011) THEN BORSTAT = 'S';
-*;
-   IF AA THEN DO;
-      IF ^BB THEN DO;
-         LOANSTAT = .;
-         DAYS = 0;
-         BORSTAT = ' ';
-      END;
-    **  TEMPORARY FOR FEB99 RUN  **;
-      ELSE IF DAYS <= 0 THEN LOANSTAT = 1;
-      IF LOANSTAT = 1 AND BORSTAT = ' ' THEN BORSTAT = 'A';
-    ****;
-    * ELSE IF BORSTAT = 'A' THEN LOANSTAT = 1;
-    * IF LOANSTAT = 1 AND BORSTAT = ' ' THEN BORSTAT = 'A';
-    OUTPUT NPL6.LOAN&REPTMON;
-   END;
-   ELSE IF DAYS > 89 OR BORSTAT NOT IN (' ','A','C','S','T')
-     OR USER5 = 'N' THEN DO;
-        IF BORSTAT = 'Y' AND DAYS <= 182 THEN
-           OUTPUT NPL6.PLOAN&REPTMON;
-        ELSE OUTPUT NPL6.LOAN&REPTMON;
-   END;
-   ELSE OUTPUT NPL6.PLOAN&REPTMON;
-RUN;
 
-  %if &syscc > 4 %then %do;
-    %put ERROR: &bank failed SYSCC=&syscc;
-    %abort cancel;
-  %end;
-  %do i=1 %to 6;
-    %let member=%scan(wiis waq wsp2 reptdate loan&reptmon ploan&reptmon,&i);
-    %if not %sysfunc(exist(npl6.&member)) %then %do;
-      %put ERROR: Missing &bank output &member;
-      %abort cancel;
-    %end;
-  %end;
-  libname npl6 clear;
-  libname mnbase clear;
-  %put NOTE: DONE &bank OUTPUT=&dest;
-%mend mn_bank;
+NOTE: DATA STEP view saved on file WORK.MNPLE_NOTES.
+NOTE: A stored DATA STEP view cannot run under a different operating system.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
 
-%macro mn_main;
-  %local dd runpath oldcut;
-  %let oldcut=%sysfunc(getoption(yearcutoff));
-  data work.mnple_date(keep=reptdate);
-    length root folder $1024 stamp $32;
-    format reptdate date9.;
-    if missing(symget('run_date')) then rpt=today();
-    else rpt=input(symget('run_date'),yymmdd10.);
-    if missing(rpt) then do;
-      put 'ERROR: Invalid run_date. Use YYYY-MM-DD.';
-      abort cancel;
-    end;
-    reptdate=rpt-1;
-    call symputx('dd',put(day(reptdate),z2.),'L');
-    root=symget('mnroot');
-    if not fileexist(root) then root=dcreate('mnple','/stgsrcsys/host/holding/pythonpas');
-    now=datetime();
-    stamp=cats(put(datepart(now),yymmddn8.),'_',compress(put(timepart(now),time15.6),':.'),'_sas');
-    if not missing(root) then folder=dcreate(stamp,root);
-    if missing(folder) then do;
-      put 'ERROR: Cannot create MNPLE output directory.';
-      abort cancel;
-    end;
-    call symputx('runpath',folder,'L');
-    put 'NOTE: MNPLE ' reptdate= folder=;
-  run;
-  libname mnenr "&mnenrich" access=readonly;
-  %if &syslibrc ne 0 %then %abort cancel;
-  %put NOTE: LNNOTE=&mnenrich/enrh_ln_note_d&dd..sas7bdat;
-  %if not %sysfunc(exist(mnenr.enrh_ln_note_d&dd)) %then %do;
-    %put ERROR: Missing LNNOTE for day &dd;
-    %abort cancel;
-  %end;
-  %mn_bank(pibb);
-  %mn_bank(pbb);
-  libname mnenr clear;
-  options yearcutoff=&oldcut;
-  %put NOTE: Complete &runpath;
-%mend mn_main;
-%mn_main;
+NOTE: Compression was disabled for data set NPL6.REPTDATE because compression overhead would increase the size of the data set.
+NOTE: There were 1 observations read from the data set WORK.MNPLE_DATE.
+NOTE: The data set NPL6.REPTDATE has 1 observations and 1 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 413771 observations read from the data set WORK.MNPLE_NOTES.
+      WHERE (REVERSED not = 'Y') and (NOTENO not = .) and (PAIDIND not = 'P') and (NTBRCH not = .) and LOANTYPE in (128, 130, 131, 
+      132, 380, 381, 700, 705, 720, 725);
+NOTE: View WORK.MNPLE_NOTES.VIEW used (Total process time):
+      real time           53.60 seconds
+      cpu time            50.36 seconds
+      
+NOTE: There were 1842108 observations read from the data set MNENR.ENRH_LN_NOTE_D31.
+      WHERE (not MISSING(costctr)) and ((costctr>=3000 and costctr<=3999) or costctr=4043 or costctr=4048);
+NOTE: The data set WORK.LOAN has 413771 observations and 503 variables.
+NOTE: Compressing data set WORK.LOAN decreased size by 58.72 percent. 
+      Compressed is 8991 pages; un-compressed would require 21780 pages.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           58.55 seconds
+      cpu time            55.88 seconds
+      
+
+
+8                                                          The SAS System                              16:03 Friday, January 1, 2027
+
+WARNING: The variable NFEEAMT10 in the DROP, KEEP, or RENAME list has never been referenced.
+WARNING: The variable NFEEAMT11 in the DROP, KEEP, or RENAME list has never been referenced.
+WARNING: The variable NFEEAMT12 in the DROP, KEEP, or RENAME list has never been referenced.
+NOTE: There were 1270329 observations read from the data set WORK.MNPLE_NOTES.
+      WHERE (REVERSED not = 'Y') and (NOTENO not = .) and (NTBRCH not = .) and LOANTYPE in (128, 130, 131, 132, 380, 381, 700, 705, 
+      720, 725, 983, 993, 996);
+NOTE: View WORK.MNPLE_NOTES.VIEW used (Total process time):
+      real time           49.21 seconds
+      cpu time            49.60 seconds
+      
+NOTE: There were 1842108 observations read from the data set MNENR.ENRH_LN_NOTE_D31.
+      WHERE (not MISSING(costctr)) and ((costctr>=3000 and costctr<=3999) or costctr=4043 or costctr=4048);
+NOTE: The data set WORK.LNNOTE has 1270329 observations and 503 variables.
+NOTE: Compressing data set WORK.LNNOTE decreased size by 63.06 percent. 
+      Compressed is 24700 pages; un-compressed would require 66862 pages.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           1:03.32
+      cpu time            1:06.19
+      
+
+
+NOTE: There were 1270329 observations read from the data set WORK.LNNOTE.
+NOTE: 24457 observations with duplicate key values were deleted.
+NOTE: The data set WORK.LNNOTE has 1245872 observations and 503 variables.
+NOTE: Compressing data set WORK.LNNOTE decreased size by 63.05 percent. 
+      Compressed is 24231 pages; un-compressed would require 65575 pages.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           24.25 seconds
+      cpu time            29.34 seconds
+      
+
+
+NOTE: Compression was disabled for data set WORK.LOANNO because compression overhead would increase the size of the data set.
+NOTE: There were 445620 observations read from the data set WORK.MNPLE_NOTES.
+      WHERE (REVERSED not = 'Y') and (NOTENO not = .) and (PAIDIND not = 'P') and (NTBRCH not = .) and LOANTYPE in (128, 130, 131, 
+      132, 380, 381, 700, 705, 720, 725, 983, 993, 996);
+NOTE: View WORK.MNPLE_NOTES.VIEW used (Total process time):
+      real time           46.46 seconds
+      cpu time            46.36 seconds
+      
+NOTE: There were 1842108 observations read from the data set MNENR.ENRH_LN_NOTE_D31.
+      WHERE (not MISSING(costctr)) and ((costctr>=3000 and costctr<=3999) or costctr=4043 or costctr=4048);
+NOTE: The data set WORK.LOANNO has 445620 observations and 2 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           46.80 seconds
+      cpu time            47.16 seconds
+      
+
+
+NOTE: There were 445620 observations read from the data set WORK.LOANNO.
+NOTE: 0 observations with duplicate key values were deleted.
+NOTE: The data set WORK.LOANNO has 445620 observations and 2 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.06 seconds
+      cpu time            0.17 seconds
+      
+
+
+9                                                          The SAS System                              16:03 Friday, January 1, 2027
+
+NOTE: There were 1245872 observations read from the data set WORK.LNNOTE.
+NOTE: There were 445620 observations read from the data set WORK.LOANNO.
+NOTE: The data set WORK.LNNOTE has 1245872 observations and 503 variables.
+NOTE: Compressing data set WORK.LNNOTE decreased size by 63.05 percent. 
+      Compressed is 24231 pages; un-compressed would require 65575 pages.
+NOTE: DATA statement used (Total process time):
+      real time           21.52 seconds
+      cpu time            21.37 seconds
+      
+
+
+NOTE: There were 1385 observations read from the data set NPL6.WIIS.
+NOTE: The data set NPL6.WIIS has 1385 observations and 548 variables.
+NOTE: Compressing data set NPL6.WIIS decreased size by 53.01 percent. 
+      Compressed is 39 pages; un-compressed would require 83 pages.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.04 seconds
+      cpu time            0.03 seconds
+      
+
+ERROR: Variable WRIOFF_DT has been defined as both character and numeric.
+ERROR: Variable REPOSDTE has been defined as both character and numeric.
+ERROR: Variable VALUEDTE has been defined as both character and numeric.
+ERROR: Variable MAN_REV_DATE has been defined as both character and numeric.
+ERROR: Variable SYS_REV_DATE has been defined as both character and numeric.
+ERROR: Variable LMO_MAINT_DT has been defined as both character and numeric.
+
+NOTE: The SAS System stopped processing this step because of errors.
+WARNING: The data set NPL6.WIIS may be incomplete.  When this step was stopped there were 0 observations and 552 variables.
+WARNING: Data set NPL6.WIIS was not replaced because this step was stopped.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.01 seconds
+      
+
+
+
+NOTE: There were 1385 observations read from the data set NPL6.WAQ.
+NOTE: The data set NPL6.WAQ has 1385 observations and 544 variables.
+NOTE: Compressing data set NPL6.WAQ decreased size by 53.01 percent. 
+      Compressed is 39 pages; un-compressed would require 83 pages.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.03 seconds
+      cpu time            0.03 seconds
+      
+
+ERROR: Variable WRIOFF_DT has been defined as both character and numeric.
+ERROR: Variable REPOSDTE has been defined as both character and numeric.
+ERROR: Variable VALUEDTE has been defined as both character and numeric.
+ERROR: Variable MAN_REV_DATE has been defined as both character and numeric.
+ERROR: Variable SYS_REV_DATE has been defined as both character and numeric.
+ERROR: Variable LMO_MAINT_DT has been defined as both character and numeric.
+
+NOTE: The SAS System stopped processing this step because of errors.
+WARNING: The data set NPL6.WAQ may be incomplete.  When this step was stopped there were 0 observations and 548 variables.
+WARNING: Data set NPL6.WAQ was not replaced because this step was stopped.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+10                                                         The SAS System                              16:03 Friday, January 1, 2027
+
+      cpu time            0.00 seconds
+      
+
+
+
+NOTE: There were 1385 observations read from the data set NPL6.WSP2.
+NOTE: The data set NPL6.WSP2 has 1385 observations and 542 variables.
+NOTE: Compressing data set NPL6.WSP2 decreased size by 54.22 percent. 
+      Compressed is 38 pages; un-compressed would require 83 pages.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.03 seconds
+      cpu time            0.04 seconds
+      
+
+ERROR: Variable WRIOFF_DT has been defined as both character and numeric.
+ERROR: Variable REPOSDTE has been defined as both character and numeric.
+ERROR: Variable VALUEDTE has been defined as both character and numeric.
+ERROR: Variable MAN_REV_DATE has been defined as both character and numeric.
+ERROR: Variable SYS_REV_DATE has been defined as both character and numeric.
+ERROR: Variable LMO_MAINT_DT has been defined as both character and numeric.
+
+NOTE: The SAS System stopped processing this step because of errors.
+WARNING: The data set NPL6.WSP2 may be incomplete.  When this step was stopped there were 0 observations and 546 variables.
+WARNING: Data set NPL6.WSP2 was not replaced because this step was stopped.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+
+WARNING: Multiple lengths were specified for the variable LOANTYPE by input data set(s). This can cause truncation of data.
+WARNING: Multiple lengths were specified for the variable NTBRCH by input data set(s). This can cause truncation of data.
+NOTE: There were 134531 observations read from the data set MNBASE.NPLOBAL.
+NOTE: There were 1245872 observations read from the data set WORK.LNNOTE.
+NOTE: There were 1385 observations read from the data set NPL6.WIIS.
+NOTE: The data set WORK.NPLOBAL6 has 134657 observations and 511 variables.
+NOTE: Compressing data set WORK.NPLOBAL6 decreased size by 63.13 percent. 
+      Compressed is 2614 pages; un-compressed would require 7089 pages.
+NOTE: DATA statement used (Total process time):
+      real time           10.02 seconds
+      cpu time            9.96 seconds
+      
+
+NOTE: Line generated by the invoked macro "MN_BANK".
+323         NOTETERM ISSDTE BLDATE DAYS 3 LOANSTAT 2;    %DCLVAR    MERGE NPLOBAL6 (IN=AA) LOAN (IN=BB DROP=LOANSTAT);    BY ACCTNO;
+                                                   _
+                                                   352
+323      !     IF _N_ = 1 THEN SET work.mnple_date;    IF BORSTAT ^= 'Z';    ISSDTE = INPUT(SUBSTR(PUT(ISSUEDT,Z11.),1,8),MMDDYY8.);
+323      !     CENSUS7 =
+
+ERROR 352-185: The length of numeric variables is 3-8.
+
+NOTE: The SAS System stopped processing this step because of errors.
+WARNING: The data set NPL6.LOAN12 may be incomplete.  When this step was stopped there were 0 observations and 44 variables.
+WARNING: The data set NPL6.PLOAN12 may be incomplete.  When this step was stopped there were 0 observations and 44 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+11                                                         The SAS System                              16:03 Friday, January 1, 2027
+
+      cpu time            0.01 seconds
+      
+
+
+ERROR: pibb failed SYSCC=1012
+ERROR: Execution canceled by an %ABORT CANCEL statement.
