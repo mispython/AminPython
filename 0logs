@@ -2,7 +2,7 @@
    Submit this entire file in SAS EG. Set run_date blank for server today.
    The daily Ddd member must still contain the intended snapshot.
    Existing holding outputs for the same bank/month are replaced. */
-%let run_date=2026-12-30; /* T-1: 29DEC2026, PBB LNNOTE D29 */
+%let run_date=2027-01-01; /* T-1: 31DEC2026, PBB LNNOTE D31 */
 %let mnroot=/stgsrcsys/host/holding;
 %let pbbbackup=/stgsrcsys/host/holding/pythonpas/polars_pbb/backup/20261231_154144_712224;
 %let pbbfinal=/stgsrcsys/host/holding/wofpbb/final;
