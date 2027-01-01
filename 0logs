@@ -1,12 +1,57 @@
-Dear Adib,
+/* WOFF_UPDATE_PROD - Run backup first and verify all eight copies before overwrite. */
+options xsync noxwait;
+data _null_;
+  length path $200;
+  path=cats('/host_pq/logs/WOFF_UPDATE_PROD_',put(datetime(),b8601dt15.),'_',put(ranuni(0),hex16.),'.log');
+  putlog 'Job log: ' path;
+  rc=filename('joblog',path);
+  if rc then abort cancel;
+run;
+proc printto log=joblog new; run;
 
-As mention, I need your help to monitor python flow especially MIS_PY_DAILY and MIS_PY_WEEKLY for smooth running as some processing append everyday.
+/* BACKUP PBB */
+x 'mkdir -p /stgsrcsys/host/holding/pythonpas/polars_pbb/backup';
+data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Stopping job.'; abort cancel; end; run;
+x 'cp -p /exdwh/host/ln/npl_hp_sasdata/pbb/wiis.sas7bdat /stgsrcsys/host/holding/pythonpas/polars_pbb/backup/wiis.sas7bdat';
+data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Stopping job.'; abort cancel; end; run;
+x 'cp -p /exdwh/host/ln/npl_hp_sasdata/pbb/waq.sas7bdat /stgsrcsys/host/holding/pythonpas/polars_pbb/backup/waq.sas7bdat';
+data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Stopping job.'; abort cancel; end; run;
+x 'cp -p /exdwh/host/ln/npl_hp_sasdata/pbb/wsp2.sas7bdat /stgsrcsys/host/holding/pythonpas/polars_pbb/backup/wsp2.sas7bdat';
+data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Stopping job.'; abort cancel; end; run;
+x 'cp -p /exdwh/host/ln/npl_hp_sasdata/pbb/wofftot.sas7bdat /stgsrcsys/host/holding/pythonpas/polars_pbb/backup/wofftot.sas7bdat';
+data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Stopping job.'; abort cancel; end; run;
 
-Any job related to mine can refer to /stgsrcsys/host/holding/pythonpas/done.
+/* BACKUP PIBB */
+x 'mkdir -p /stgsrcsys/host/holding/pythonpas/polars/backup';
+data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Stopping job.'; abort cancel; end; run;
+x 'cp -p /exdwh/host/ln/npl_hp_sasdata/pibb/wiis.sas7bdat /stgsrcsys/host/holding/pythonpas/polars/backup/wiis.sas7bdat';
+data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Stopping job.'; abort cancel; end; run;
+x 'cp -p /exdwh/host/ln/npl_hp_sasdata/pibb/waq.sas7bdat /stgsrcsys/host/holding/pythonpas/polars/backup/waq.sas7bdat';
+data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Stopping job.'; abort cancel; end; run;
+x 'cp -p /exdwh/host/ln/npl_hp_sasdata/pibb/wsp2.sas7bdat /stgsrcsys/host/holding/pythonpas/polars/backup/wsp2.sas7bdat';
+data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Stopping job.'; abort cancel; end; run;
+x 'cp -p /exdwh/host/ln/npl_hp_sasdata/pibb/wofftot.sas7bdat /stgsrcsys/host/holding/pythonpas/polars/backup/wofftot.sas7bdat';
+data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Stopping job.'; abort cancel; end; run;
 
+/* OVERWRITE PBB */
+x 'cp -p /stgsrcsys/host/holding/pythonpas/polars_pbb/final/wiisx.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/wiis.sas7bdat';
+data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Stopping job.'; abort cancel; end; run;
+x 'cp -p /stgsrcsys/host/holding/pythonpas/polars_pbb/final/waqx.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/waq.sas7bdat';
+data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Stopping job.'; abort cancel; end; run;
+x 'cp -p /stgsrcsys/host/holding/pythonpas/polars_pbb/final/wsp2x.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/wsp2.sas7bdat';
+data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Stopping job.'; abort cancel; end; run;
+x 'cp -p /stgsrcsys/host/holding/pythonpas/polars_pbb/final/wofftotx.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pbb/wofftot.sas7bdat';
+data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Stopping job.'; abort cancel; end; run;
 
-Dear Intan,
+/* OVERWRITE PIBB */
+x 'cp -p /stgsrcsys/host/holding/pythonpas/polars/final/wiisx.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/wiis.sas7bdat';
+data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Stopping job.'; abort cancel; end; run;
+x 'cp -p /stgsrcsys/host/holding/pythonpas/polars/final/waqx.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/waq.sas7bdat';
+data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Stopping job.'; abort cancel; end; run;
+x 'cp -p /stgsrcsys/host/holding/pythonpas/polars/final/wsp2x.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/wsp2.sas7bdat';
+data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Stopping job.'; abort cancel; end; run;
+x 'cp -p /stgsrcsys/host/holding/pythonpas/polars/final/wofftotx.sas7bdat /exdwh/host/ln/npl_hp_sasdata/pibb/wofftot.sas7bdat';
+data _null_; if strip(symget('SYSRC')) ne '0' then do; putlog 'ERROR: Command failed. Stopping job.'; abort cancel; end; run;
 
-I need your help to alise with Hui wen regarding dm_pl_recon_2611_prod please.
+proc printto; run;
 
-Kindly refer to /stgsrcsys/host/holding/DM_PL_RECON.sas for reference.
