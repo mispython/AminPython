@@ -206,14 +206,38 @@ RUN;
 """
 
 
-def build_code(bank, loan, dest, report_date):
+
+def entity_filter(sas, path, bank):
+    import pyreadstat
+    _, meta = pyreadstat.read_sas7bdat(str(path), metadataonly=True)
+    fields = {k.upper(): k for k in meta.column_names}
+    key = next((fields[k] for k in ("ENTITY_CODE", "ENTITY_CD") if k in fields), None)
+    if not key or meta.readstat_variable_types[key] != "string":
+        raise ValueError(f"{path}: expected character ENTITY_CODE or ENTITY_CD")
+    code = {"pibb": "PIBB", "pbb": "PBB"}[bank]
+    condition = f"upcase(strip({key})) = '{code}'"
+    logging.info("LNNOTE filter: %s", condition)
+    # Confirm the bank exists before creating any output.
+    check = sas.submit(f'''
+libname entchk '{path.parent}' access=readonly;
+data _null_;
+    set entchk.{path.stem}(keep={key} obs=1);
+    where {condition};
+    put 'MNPLE_ENTITY_OK';
+run;
+libname entchk clear;
+''').get("LOG") or ""
+    if not re.search(r"^MNPLE_ENTITY_OK\s*$", check, re.M) or re.search(r"^ERROR", check, re.M):
+        logging.error("%s", check)
+        raise ValueError(f"Cannot confirm {condition} in {path}. Check bank codes and SAS log.")
+    return condition
+
+
+def build_code(bank, loan, dest, report_date, condition):
     program = PROGRAM.replace("NPL6.NPLOBAL", "BASE.NPLOBAL")
     if report_date is None:
         source = f"libname loan '{loan}' access=readonly;"
     else:
-        # WOFF account selection, applied before choosing the latest note.
-        islamic = "((COSTCTR >= 3000 and COSTCTR <= 3999) or COSTCTR in (4043,4048))"
-        condition = {"pibb": islamic, "pbb": "not " + islamic}[bank]
         sas_day = (report_date - date(1960, 1, 1)).days
         source = f"""
 libname enrich '{loan.parent}' access=readonly;
@@ -223,7 +247,7 @@ data work.mnple_date;
 run;
 data work.mnple_notes / view=work.mnple_notes;
     set enrich.{loan.stem};
-    where not missing(COSTCTR) and {condition};
+    where {condition};
 run;
 """
         program = program.replace("LOAN.LNNOTE", "work.mnple_notes").replace(
@@ -241,16 +265,17 @@ libname npl6 '{dest}';
 def process(bank, loan, dest, report_date):
     import saspy
     logging.info("START %s LOAN=%s OUTPUT=%s", bank, loan, dest)
-    dest.mkdir(parents=True, exist_ok=False)
-    for name in SEEDS:
-        shutil.copyfile(BANK / bank / (name + ".sas7bdat"), dest / (name + ".sas7bdat"))
-    saslog = LOGS / f"MNPLE_{dest.parent.name}_{bank}_sas.log"
-    logging.info("SAS log: %s", saslog)
-    code = (f"proc printto log='{saslog}' new; run;\n"
-            + build_code(bank, loan, dest, report_date)
-            + "\nproc printto; run;\n")
     sas = saspy.SASsession()
     try:
+        condition = entity_filter(sas, loan, bank) if report_date is not None else None
+        dest.mkdir(parents=True, exist_ok=False)
+        for name in SEEDS:
+            shutil.copyfile(BANK / bank / (name + ".sas7bdat"), dest / (name + ".sas7bdat"))
+        saslog = LOGS / f"MNPLE_{dest.parent.name}_{bank}_sas.log"
+        logging.info("SAS log: %s", saslog)
+        code = (f"proc printto log='{saslog}' new; run;\n"
+                + build_code(bank, loan, dest, report_date, condition)
+                + "\nproc printto; run;\n")
         try:
             reply = sas.submit(code).get("LOG") or ""
         except Exception:
@@ -301,7 +326,7 @@ def main():
     else:
         report_date = (args.run_date or now.date()) - timedelta(days=1)
         note = ENRICHMENT / f"enrh_ln_note_d{report_date:%d}.sas7bdat"
-        logging.info("REPTDATE=%s LNNOTE=%s; missing COSTCTR excluded", report_date, note)
+        logging.info("REPTDATE=%s LNNOTE=%s; filter by entity", report_date, note)
         if not note.is_file() or not note.stat().st_size:
             raise FileNotFoundError(note)
         loans = dict.fromkeys(("pibb", "pbb"), note)
