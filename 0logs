@@ -1,222 +1,242 @@
-/* Submit the entire program in SAS EG on the SAS server.
-   Set record_extra to 1 for LF or 2 for CRLF after each 224-byte record. */
-%let input_path=/stgsrcsys/host/holding/pythonpas/JNL_MONTHLY_20270101;
-%let holding_path=/stgsrcsys/host/holding;
-%let report_date=31DEC2026;
-%let record_extra=0;
+//EIBQTR1A JOB MISEIS,EIBQTR1A,MSGCLASS=A,CLASS=A,NOTIFY=&SYSUID,
+//         USER=OPCC
+/*JOBPARM S=S1M2
+//*
+//PRINT1    OUTPUT CLASS=X
+//PRINT10   OUTPUT CLASS=R,
+//          NAME='THE MANAGER, (PBB)',
+//          ROOM='26TH FLOOR',
+//          BUILDING='MENARA PBB',
+//          DEPT='FINANCE DIV',
+//          ADDRESS='JALAN AMPANG',
+//          DEST=S1.RMT5
+//*
+//DELETE   EXEC PGM=IEFBR14
+//DD1      DD DISP=(MOD,DELETE,DELETE),
+//            SPACE=(TRK,(1,10)),
+//            DSN=SAP.PBB.KAPMNI.RDAL
+//DD2      DD DISP=(MOD,DELETE,DELETE),
+//            SPACE=(TRK,(1,10)),
+//            DSN=SAP.PBB.NSRS.KAPMNI.RDAL
+//*
+//EIBQTR1A  EXEC SAS609,REGION=8M,WORK='250000,200000'
+//DEPOBACK  DD DSN=SAP.PBB.DEPOSIT(+1),DISP=(NEW,CATLG,DELETE),
+//             DCB=(RECFM=FS,LRECL=27648,BLKSIZE=27648),
+//             SPACE=(CYL,(400,100),RLSE),UNIT=(SYSDA,5)
+//LOAN      DD DSN=SAP.PBB.MNILN(0),DISP=SHR
+//LMLOAN    DD DSN=SAP.PBB.MNILN(-4),DISP=SHR
+//LMTE      DD DSN=SAP.PBB.MNILIMT(0),DISP=SHR
+//FEE       DD DSN=SAP.PBB.MNIFEE(0),DISP=SHR
+//DEPOSIT   DD DSN=SAP.PBB.MNITB(0),DISP=SHR
+//FD        DD DSN=SAP.PBB.MNIFD(0),DISP=SHR
+//LMDEPT    DD DSN=SAP.PBB.MNITB(-4),DISP=SHR
+//CISDP     DD DSN=RBP2.B033.CCRIS.CISDEMO.DP.GDG(0),DISP=SHR
+//BNMTBL1   DD DSN=SAP.PBB.KAPITI1(0),DISP=SHR
+//BNMTBL2   DD DSN=SAP.PBB.KAPITI2(0),DISP=SHR
+//BNMTBL3   DD DSN=SAP.PBB.KAPITI3(0),DISP=SHR
+//BNMTBLX   DD DSN=SAP.PBB.KAPITIX.TXT(0),DISP=SHR
+//DCIMTBL   DD DSN=SAP.PBB.DCIMNLY(0),DISP=SHR
+//DCIWH     DD DSN=SAP.PBB.DCIWH,DISP=SHR
+//NID       DD DSN=SAP.PBB.RNID.SASDATA,DISP=SHR
+//BNMK      DD DSN=SAP.PBB.KAPITI.SASDATA,DISP=OLD
+//DISPAY    DD DSN=SAP.PBB.DISPAY,DISP=SHR
+//DAILY     DD DSN=SAP.PBB.DISPAY.DAILY,DISP=SHR
+//LNHIST    DD DSN=SAP.PBB.LNHIST,DISP=SHR
+//FORATE    DD DSN=SAP.PBB.FCYCA,DISP=SHR
+//WOMV      DD DSN=SAP.PBB.WOF.WOMV,DISP=SHR
+//SASD      DD DSN=SAP.PBB.STORE.SASDATA,DISP=SHR
+//UMA       DD DSN=SAP.PBB.UMA.DAILY(0),DISP=SHR
+//EQ        DD DSN=SAP.PBB.WEQUT(0),DISP=SHR
+//RDALKM    DD DSN=SAP.PBB.KAPMNI.RDAL,DISP=(NEW,CATLG,DELETE),
+//            DCB=(RECFM=FB,LRECL=80,BLKSIZE=6320),
+//            SPACE=(TRK,(10,5)),UNIT=(SYSDA,5)
+//NSRSKM    DD DSN=SAP.PBB.NSRS.KAPMNI.RDAL,
+//             DISP=(NEW,CATLG,DELETE),
+//             DCB=(RECFM=FB,LRECL=80,BLKSIZE=6320),
+//             SPACE=(TRK,(10,5)),UNIT=(SYSDA,5)
+//TEMP      DD DSN=SAP.TEMP,DISP=(NEW,DELETE,DELETE),
+//             DCB=(RECFM=FS,LRECL=27648,BLKSIZE=27648),
+//             SPACE=(CYL,(500,200)),UNIT=(SYSDA,5)
+//PGM       DD DSN=SAP.BNM.PROGRAM,DISP=SHR
+//SFTP01   DD DSN=&&FTPPUT,DISP=(NEW,PASS),
+//            SPACE=(TRK,(1)),UNIT=SYSDA,RECFM=FB,LRECL=80
+//SASLIST   DD SYSOUT=(,),OUTPUT=(*.PRINT1)
+//SYSIN     DD *
 
-%let log_stamp=%sysfunc(datetime(),b8601dt26.6);
-%let log_path=/host_pq/logs/EIBMTCSM_&log_stamp..log;
-%put NOTE: EIBMTCSM log: &log_path;
-proc printto log="&log_path" new;
-run;
-%put NOTE: EIBMTCSM log: &log_path;
+OPTIONS SORTDEV=3390 YEARCUTOFF=1950 NOCENTER;
 
-%macro extract_atm;
-  %local report_day full cash parse_failed;
-  %let report_day=%sysfunc(inputn(&report_date,date9.));
-  %let full=ATMTRNX%sysfunc(putn(&report_day,mmyyn4.));
-  %let cash=ATM_CASH%sysfunc(putn(&report_day,yymmn6.));
-  %let parse_failed=0;
-
-  %put NOTE: Input: &input_path;
-  %put NOTE: Output directory: &holding_path;
-  %if not %sysfunc(fileexist(&input_path)) %then %do;
-    %put ERROR: Input file is missing or inaccessible.;
-    %let syscc=8;
-    %return;
-  %end;
-
-  FILENAME ocmtxt "&input_path" encoding='asciiany';
-  LIBNAME atmhold "&holding_path";
-  %if %sysfunc(libref(atmhold)) ne 0 %then %do;
-    %let syscc=8;
-    %return;
-  %end;
-PROC FORMAT;
-   VALUE EIBMTYPE
-     0    =  'INCOMPLETE TRXN'
-     1    =  'CASH WITHDRAWAL'
-     2    =  'BALANCE INQUIRY'
-     3    =  'DEPOSIT'
-     4    =  'TRANSFER'
-     5    =  'PAYMENT ENCLOSED'
-     6    =  'SPECIAL'
-     7    =  'SECURITY EXPOSURE'
-     8    =  'PAYMENT FROM'
-     9    =  'CASH CHECK (USED SCWDRWL)'
-    11    =  'LAST 6 TRANSACTIONS'
-    12    =  'CELCOM PREPAID'
-    13    =  'MAXIS  PREPAID'
-    14    =  'DIGI   PREPAID'
-    17    =  'POS PURCHASE W/CASH BACK'
-    21    =  'PREAUTH FOR DAY2DAY'
-    10    =  '1ST DEPOSIT(FOR DEP SLIP)'
-    31    =  '2ND FIXED DEPOSIT'
-    32    =  '2ND DEPOSIT'
-    33    =  '1ST FIXED DEPOSIT'
-    34    =  '1ST TRANSFER'
-    35    =  '1ST GIRO'
-    36    =  '1ST PISA'
-    50    =  'CDT 1ST MSG'
-    51    =  'CDT: ENCASH'
-    65    =  'JARING PREPAID'
-    66    =  'NEW IC ENTERED'
-    67    =  'NEXTEL PREPAID'
-    68    =  'TMNET PREPAID & PREP ONE'
-    69    =  'ESA STATUS INQUIRY'
-    70    =  'ESA CANCELLATION'
-    71    =  'PINLESS TOPUP (1ST PART)'
-    72    =  'PINLESS TOPUP (2ND PART)'
-    81    =  'E-RIGHTS APPL (1ST PART)'
-    82    =  'E-RIGHTS APPL (2ND PART)'
-    97    =  'JOMPAY - 1ST PART'
-    98    =  'JOMPAY - 2ND PART'
-   129    =  'FAST CASH'
-   130    =  'CHECK DEPOSIT (USED SCDEP)'
-   131    =  'CHECK DEP W C/B (SCDEPCB)'
-   132    =  'DEPOSIT WITH CASH BACK'
-   133    =  'ENV DEP WITH CASH BACK'
-   135    =  'PAYMENT FROM/TO'
-   136    =  'BILL PAYMENT / GIRO'
-   137    =  'PIN CHANGE'
-   138    =  'CHEQUE BOOK ORDER'
-   139    =  'FIXED DEPOSIT'
-   140    =  'MINI STATEMENT'
-   141    =  'GIRO 1ST'
-   142    =  'CANCEL PRESSED'
-   143    =  'CUST TIMEOUT'
-   144    =  'HOST TIMEOUT'
-   145    =  'RETURN CARD PRESSED'
-   146    =  'GIRO CREDIT CARD PYMT'
-   147    =  'CARD REMOVAL TOUT'
-   148    =  'POS PURCHASE'
-   149    =  'POS VOID'
-   160    =  'MP LOADING'
-   150    =  'EBNK REGISTRATION'
-   151    =  'SMS TOPUP-REGISTRATION'
-   152    =  'SMS TOPUP-TERMINATION'
-   153    =  'REQUEST FOR TAC'
-   154    =  'REGISTER PHONE FOR TAC'
-   155    =  'LATEST PHONE# UPDATE'
-   156    =  'CONFIRM LATEST PHONE#'
-   157    =  'REGIONAL LINK REGN'
-   158    =  'AIRASIA INQUIRY'
-   159    =  'AIRASIA PAYMENT'
-   161    =  'TOUCH N GO (LOADING)'
-   162    =  'CHG DAILY W/D LIMIT'
-   163    =  'CANCEL PRE-AUTH'
-   164    =  'PMO HP REGISTRATION'
-   165    =  'CHG DAILY RETAIL LIMIT'
-   166    =  'ACTIVATE OVERSEAS W/D'
-   167    =  'DEACTIVATE OVERSEAS W/D'
-   168    =  'CONVERT BANKCARD TO D2D'
-   169    =  'MYMOBILE REGISTRATION'
-   170    =  'EBANK RESET PIN'
-   171    =  'MYMOBILE RESET PIN'
-   172    =  'CUSTOMER CONSENT'
-   173    =  'OPT STATUS INQUIRY'
-   174    =  'OPT STATUS UPDATE'
-   175    =  'NEW DAILY XFER LIMIT'
-   176    =  'CONTACTLESS PINLESS LIMIT'
-   225    =  'MINI STATEMENT'
-   226    =  'LAST TEN TRANS'
-   227    =  'DEPOSITORY LISTING'
-   ;
+DATA REPTDATE;
+  REPTDATE=INPUT('01'||PUT(MONTH(TODAY()), Z2.)||
+                 PUT(YEAR(TODAY()), 4.), DDMMYY8.)-1;
+  SELECT(DAY(REPTDATE));
+    WHEN (8)  DO; SDD = 1;  WK = '1'; WK1 = '4'; END;
+    WHEN(15)  DO; SDD = 9;  WK = '2'; WK1 = '1'; END;
+    WHEN(22)  DO; SDD = 16; WK = '3'; WK1 = '2'; END;
+    OTHERWISE DO; SDD = 23; WK = '4'; WK1 = '3';
+                            WK2= '2'; WK3 = '1'; END;
+  END;
+  MM = MONTH(REPTDATE);
+  IF WK = '1' THEN DO;
+     MM1 = MM - 1;
+     IF MM1 = 0 THEN MM1 = 12;
+  END;
+  ELSE MM1 = MM;
+  MM2 = MM - 1;
+  IF MM2 = 0 THEN MM2 = 12;
+  SDATE = MDY(MM,SDD,YEAR(REPTDATE));
+  SDESC = 'PUBLIC BANK BERHAD';
+  CALL SYMPUT('NOWK',PUT(WK,$1.));
+  CALL SYMPUT('NOWK1',PUT('1',$1.));
+  CALL SYMPUT('NOWK2',PUT('2',$1.));
+  CALL SYMPUT('NOWK3',PUT('3',$1.));
+  CALL SYMPUT('REPTMON',PUT(MM,Z2.));
+  CALL SYMPUT('REPTMON1',PUT(MM1,Z2.));
+  CALL SYMPUT('REPTMON2',PUT(MM2,Z2.));
+  CALL SYMPUT('REPTYEAR',PUT(REPTDATE,YEAR4.));
+  CALL SYMPUT('REPTYR',PUT(REPTDATE,YEAR2.));
+  CALL SYMPUT('REPTDAY',PUT(DAY(REPTDATE),Z2.));
+  CALL SYMPUT('RDATE',PUT(REPTDATE,DDMMYY8.));
+  CALL SYMPUT('TDATE',REPTDATE);
+  CALL SYMPUT('SDATE',PUT(SDATE,DDMMYY8.));
+  CALL SYMPUT('SDESC',PUT(SDESC,$26.));
 RUN;
 
-  data work.&full;
-    length TRNXTYPE $ 32;
-    infile ocmtxt recfm=f lrecl=%eval(224+&record_extra) length=record_bytes;
-    input @1 raw $char224.
-    %if &record_extra > 0 %then %do;
-          @225 separator $char&record_extra..
-    %end;
-          ;
-    CARDNO           = substr(raw,71,20);
-    BRANCH           = input(substr(raw,12,3),s370fpd3.);
-    TERMNO           = input(substr(raw,15,4),s370fib4.);
-    TRNXDT           = input(substr(raw,1,5),?? s370fpd5.);
-    TRNXTIME         = input(substr(raw,6,4),?? s370fpd4.);
-    TRNXCODE         = input(substr(raw,19,2),s370fib2.);
-    ATMTYPE          = input(substr(raw,10,2),?? 2.);
-    TRNXAMT          = input(substr(raw,21,8),s370fpd8.2);
-    SUCCESS_TRAN_AMT = input(substr(raw,29,8),s370fpd8.2);
-    COMPIND          = substr(raw,38,1);
-    AUTHIND          = substr(raw,39,1);
-    DENIAL_CD        = input(substr(raw,47,3),?? 3.);
-    CARDTYPE         = substr(raw,55,2);
-    ACCTNO           = input(substr(raw,91,16),?? 16.);
-    STATE_CD         = substr(raw,167,2);
+LIBNAME BNM "SAP.PBB.D&REPTYEAR" DISP=OLD;
+LIBNAME BNM1 "SAP.PBB.SASDATA" DISP=SHR;
 
-    TRNXDATE = input(put(mod(abs(TRNXDT),100000000),z8.),?? yymmdd8.);
-    if record_bytes ne %eval(224+&record_extra)
-       or (missing(TRNXDATE) and missing(TRNXTIME))
-       %if &record_extra = 1 %then %do;
-       or separator ne '0A'x
-       %end;
-       %else %if &record_extra = 2 %then %do;
-       or separator ne '0D0A'x
-       %end;
-       then do;
-      putlog 'ERROR: Invalid journal record or record layout at row ' _n_;
-      call symputx('parse_failed',1,'L');
-      stop;
-    end;
+DATA _NULL_;
+  SET LOAN.REPTDATE(OBS=1);
+  CALL SYMPUT('LOAN', PUT(REPTDATE, DDMMYY8.));
+RUN;
 
-    TRNXTYPE = put(TRNXCODE,EIBMTYPE.);
-    if COMPIND = 'S' and AUTHIND = 'A' then TRNXSTAT = 'S';
-    else TRNXSTAT = 'R';
+DATA _NULL_;
+  SET DEPOSIT.REPTDATE(OBS=1);
+  CALL SYMPUT('DEPOSIT', PUT(REPTDATE, DDMMYY8.));
+RUN;
 
-    format TERMNO z4. TRNXTIME z6.;
-    drop raw record_bytes TRNXDT COMPIND AUTHIND
-         %if &record_extra > 0 %then %do;
-         separator
-         %end;
-         ;
-  run;
-  %if &syserr > 4 or &parse_failed %then %do;
-    %let syscc=8;
-    %return;
-  %end;
+DATA _NULL_;
+  SET FD.REPTDATE(OBS=1);
+  CALL SYMPUT('FD', PUT(REPTDATE, DDMMYY8.));
+RUN;
 
-  %local dsid rows close_rc;
-  %let dsid=%sysfunc(open(work.&full,i));
-  %if &dsid = 0 %then %do;
-    %put ERROR: Cannot open the parsed journal dataset.;
-    %let syscc=8;
-    %return;
-  %end;
-  %let rows=%sysfunc(attrn(&dsid,nobs));
-  %let close_rc=%sysfunc(close(&dsid));
-  %if &rows = 0 %then %do;
-    %put ERROR: Journal contains no transaction records.;
-    %let syscc=8;
-    %return;
-  %end;
+DATA _NULL_;
+  INFILE BNMTBL1 OBS=1;
+  INPUT @1 REPTDATE YYMMDD8.;
+  CALL SYMPUT('KAPITI1', PUT(REPTDATE, DDMMYY8.));
+RUN;
 
-  data work.&cash;
-    set work.&full;
-    where TRNXSTAT = 'S'
-      and CARDTYPE in ('00','02','03','04')
-      and TRNXCODE in (1,2,129);
-    format TRNXDATE ddmmyy10.;
-    keep TRNXDATE TRNXTIME CARDNO TRNXAMT TRNXTYPE;
-  run;
-  %if &syserr > 4 %then %return;
+DATA _NULL_;
+  INFILE BNMTBL2 OBS=1;
+  INPUT @1 REPTDATE YYMMDD8.;
+  CALL SYMPUT('KAPITI2', PUT(REPTDATE, DDMMYY8.));
+RUN;
 
-  proc copy in=work out=atmhold memtype=data;
-    select &full &cash;
-  run;
-  %if &syserr <= 4 %then
-    %put NOTE: Published &full..sas7bdat and &cash..sas7bdat to &holding_path.;
-%mend;
+DATA _NULL_;
+  INFILE BNMTBL3 OBS=1;
+  INPUT @1 REPTDATE YYMMDD8.;
+  CALL SYMPUT('KAPITI3', PUT(REPTDATE, DDMMYY8.));
+RUN;
 
-%extract_atm;
-%let atm_run_status=&syscc;
-proc printto;
-run;
-%put NOTE: EIBMTCSM status=&atm_run_status. Log: &log_path;
+%MACRO PROCESS;
+  %IF "&LOAN"="&RDATE" AND
+      "&DEPOSIT"="&RDATE" AND
+      "&FD"="&RDATE" AND
+      "&KAPITI1"="&RDATE" AND
+      "&KAPITI2"="&RDATE" AND
+      "&KAPITI3"="&RDATE" %THEN %DO;
 
+      /*** REPORT ON DOMESTIC ASSETS AND LIABILITIES ***/
+      %INC PGM(DALMPBBD);
+      %INC PGM(DALWBP);
+      %INC PGM(DALMBP);
+      PROC DATASETS LIB=WORK KILL NOLIST; RUN;
+  /*  %INC PGM(DEPMPBBD); */
+      PROC COPY IN=BNM OUT=DEPOBACK;
+        SELECT SAVG&REPTMON&NOWK
+               CURN&REPTMON&NOWK
+               DEPT&REPTMON&NOWK;
+      RUN;
+      PROC DATASETS LIB=BNM NOLIST;
+        DELETE SAVG&REPTMON&NOWK
+               CURN&REPTMON&NOWK
+               DEPT&REPTMON&NOWK;
+      RUN;
+      %INC PGM(FALMPBBD);
+      %INC PGM(FALWPBBP);
+      %INC PGM(FALMPBBP);
+      %INC PGM(FALQPBBP);
+      PROC COPY IN=BNM OUT=DEPOBACK;
+        SELECT FDWKLY
+               FDMTHLY;
+      RUN;
+      PROC COPY IN=BNM1 OUT=BNM;
+        SELECT LOAN&REPTMON&NOWK
+               ULOAN&REPTMON&NOWK;
+      RUN;
+      PROC DATASETS LIB=WORK KILL NOLIST; RUN;
+  /*  %INC PGM(LNMHPBBD); */
+      %INC PGM(LALWPBBP);
+      %INC PGM(LALMPBBP);
+      %INC PGM(LALQPBBP);
+      PROC DATASETS LIB=BNM NOLIST;
+        DELETE LOAN&REPTMON&NOWK
+               ULOAN&REPTMON&NOWK;
+      RUN;
+      %INC PGM(KALWPBBP);
+      %INC PGM(KALMPBBP);
+      %INC PGM(KALMSTOR);
+      %INC PGM(NALMPBBP);
+      %INC PGM(KALQPBBP);
+      PROC DATASETS LIB=WORK KILL NOLIST; RUN;
+      %INC PGM(EIBRDL1A);
+      %INC PGM(EIBRDL2A);
+      %INC PGM(EIBRDL3A);
+      %INC PGM(KALMLIFE);
+      %INC PGM(EIBMSAPC);
+      %INC PGM(EIBWRDLA);
+      PROC DATASETS LIB=WORK KILL NOLIST; RUN;
 
-
+  %END;
+  %ELSE %DO;
+        %IF "&LOAN" NE "&RDATE" %THEN
+            %PUT THE LOAN EXTRACTION IS NOT DATED &RDATE;
+        %IF "&DEPOSIT" NE "&RDATE" %THEN
+            %PUT THE DEPOSIT EXTRACTION IS NOT DATED &RDATE;
+        %IF "&KAPITI1" NE "&RDATE" %THEN
+            %PUT THE KAPITI1 EXTRACTION IS NOT DATED &RDATE;
+        %IF "&KAPITI2" NE "&RDATE" %THEN
+            %PUT THE KAPITI2 EXTRACTION IS NOT DATED &RDATE;
+        %IF "&KAPITI3" NE "&RDATE" %THEN
+            %PUT THE KAPITI3 EXTRACTION IS NOT DATED &RDATE;
+        %PUT THE JOB IS NOT DONE !!;
+        %DO;
+           DATA A;
+              ABORT 77;
+        %END;
+  %END;
+%MEND;
+%PROCESS;
+DATA _NULL_;
+   FILE SFTP01;
+   IF DAY(TODAY())>2 OR (DAY(TODAY())=2 & HOUR(TIME())>20) THEN
+      PUT @1 "PUT //SAP.PBB.KAPMNI.RDAL       ""RDAL KAPMNI EIR.TXT"""
+           / "PUT //SAP.PBB.NSRS.KAPMNI.RDAL  ""NSRS KAPMNI EIR.TXT"""
+           ;
+   ELSE
+      PUT @1 "PUT //SAP.PBB.KAPMNI.RDAL       ""RDAL KAPMNI.TXT"""
+           / "PUT //SAP.PBB.NSRS.KAPMNI.RDAL  ""NSRS KAPMNI.TXT"""
+           ;
+RUN;
+//******************************************************************
+//* FTP HOST DATASETS TO DATA REPORT REPOSITORY SYSTEM (DRR)
+//******************************************************************
+//RUNSFTP  EXEC COZBATCH
+//CMD.SYSUT1 DD DISP=SHR,DSN=OPER.PBB.PARMLIB(DRR#SFTP)
+//           DD *
+lzopts servercp=$servercp,notrim,overflow=trunc,mode=text
+lzopts linerule=$lr
+cd "FD-BNM REPORTING/PBB/BNM RPTG"
+//           DD DISP=SHR,DSN=&&FTPPUT
+//           DD *
+EOB
+/*
