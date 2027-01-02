@@ -1,294 +1,670 @@
-/* MNPLE_PIBB_HOLDING - EIIMNPLE (PIBB only), based on EIFMNP02.
-   Submit this entire file in SAS EG. Set run_date blank for server today.
-   The daily Ddd member must still contain the intended snapshot.
-   Existing holding outputs for the same bank/month are replaced. */
-%let run_date=2027-01-01; /* T-1: 31DEC2026, PIBB LNNOTE D31 */
-%let mnroot=/stgsrcsys/host/holding;
-%let server_log=0; /* 0 displays the full log in SAS EG, 1 writes it to /host_pq/logs. */
-%let pibbbackup=/stgsrcsys/host/holding/pythonpas/polars/backup/20270101_074529_883119;
-%let pibbfinal=/stgsrcsys/host/holding/wofpibb/final;
-%let mnenrich=/sas/ln/dwh/enrichment;
+1                                                          The SAS System                            08:55 Saturday, January 2, 2027
 
-%MACRO DCLVAR;
-   RETAIN D1-D12 31 D4 D6 D9 D11 30;
-   ARRAY LDAY D1-D12;
-%MEND DCLVAR;
-*;
-%MACRO NXTBLDT;
-   DD = DAY(ISSDTE);
-   MM = MONTH(BLDATE) + 1;
-   YY = YEAR(BLDATE);
-   IF MM > 12 THEN DO;
-      MM = 1; YY + 1;
-   END;
-   IF MM = 2 THEN
-      IF MOD(YY,4) = 0 THEN D2 = 29;
-      ELSE D2 = 28;
-   IF DD > LDAY(MM) THEN DD = LDAY(MM);
-   BLDATE = MDY(MM,DD,YY);
-%MEND NXTBLDT;
+1          ;*';*";*/;quit;run;
+2          OPTIONS PAGENO=MIN;
+3          %LET _CLIENTTASKLABEL='Program 1';
+4          %LET _CLIENTPROCESSFLOWNAME='Standalone Not In Project';
+5          %LET _CLIENTPROJECTPATH='';
+6          %LET _CLIENTPROJECTPATHHOST='';
+7          %LET _CLIENTPROJECTNAME='';
+8          %LET _SASPROGRAMFILE='';
+9          %LET _SASPROGRAMFILEHOST='';
+10         
+11         ODS _ALL_ CLOSE;
+12         OPTIONS DEV=SVG;
+13         GOPTIONS XPIXELS=0 YPIXELS=0;
+14         %macro HTML5AccessibleGraphSupported;
+15             %if %_SAS_VERCOMP_FV(9,4,4, 0,0,0) >= 0 %then ACCESSIBLE_GRAPH;
+16         %mend;
+17         FILENAME EGHTML TEMP;
+18         ODS HTML5(ID=EGHTML) FILE=EGHTML
+19             OPTIONS(BITMAP_MODE='INLINE')
+20             %HTML5AccessibleGraphSupported
+21             ENCODING='utf-8'
+22             STYLE=HTMLBlue
+23             NOGTITLE
+24             NOGFOOTNOTE
+25             GPATH=&sasworklocation
+26         ;
+NOTE: Writing HTML5(EGHTML) Body file: EGHTML
+27         
+28         /* MNPLE_PIBB_HOLDING - EIIMNPLE (PIBB only), based on EIFMNP02.
+29            Submit this entire file in SAS EG. Set run_date blank for server today.
+30            The daily Ddd member must still contain the intended snapshot.
+31            Existing holding outputs for the same bank/month are replaced. */
+32         %let run_date=2027-01-01; /* T-1: 31DEC2026, PIBB LNNOTE D31 */
+33         %let mnroot=/stgsrcsys/host/holding;
+34         %let server_log=0; /* 0 displays the full log in SAS EG, 1 writes it to /host_pq/logs. */
+35         %let pibbbackup=/stgsrcsys/host/holding/pythonpas/polars/backup/20270101_074529_883119;
+36         %let pibbfinal=/stgsrcsys/host/holding/wofpibb/final;
+37         %let mnenrich=/sas/ln/dwh/enrichment;
+38         
+39         %MACRO DCLVAR;
+40            RETAIN D1-D12 31 D4 D6 D9 D11 30;
+41            ARRAY LDAY D1-D12;
+42         %MEND DCLVAR;
+43         *;
+44         %MACRO NXTBLDT;
+45            DD = DAY(ISSDTE);
+46            MM = MONTH(BLDATE) + 1;
+47            YY = YEAR(BLDATE);
+48            IF MM > 12 THEN DO;
+49               MM = 1; YY + 1;
+50            END;
+51            IF MM = 2 THEN
+52               IF MOD(YY,4) = 0 THEN D2 = 29;
+53               ELSE D2 = 28;
+54            IF DD > LDAY(MM) THEN DD = LDAY(MM);
+55            BLDATE = MDY(MM,DD,YY);
+56         %MEND NXTBLDT;
+57         
+2                                                          The SAS System                            08:55 Saturday, January 2, 2027
 
-/* Preserve the bank's original date fields only where types conflict. */
-%macro mn_seed(member);
-  %local conflict opts src_lib src_mem;
-  %let src_lib=PIBFIN;
-  %let src_mem=&member.x;
-  %put NOTE: &bank input &src_lib..&src_mem;
-  %let conflict=;
-  %let opts=;
-  proc sql noprint;
-    select a.name into :conflict separated by ' '
-    from dictionary.columns a inner join dictionary.columns b
-      on upcase(a.name)=upcase(b.name)
-    where a.libname='WORK' and a.memname='MN_LAST'
-      and b.libname="&src_lib" and b.memname="%upcase(&src_mem)"
-      and a.type ne b.type
-      and upcase(a.name) in ('WRIOFF_DT','REPOSDTE','VALUEDTE',
-                             'MAN_REV_DATE','SYS_REV_DATE','LMO_MAINT_DT');
-  quit;
-  %if &syscc > 4 %then %return;
-  %if %length(&conflict) %then %do;
-    %let opts=(drop=&conflict);
-    %put NOTE: Retaining &bank &member fields &conflict from the bank input.;
-  %end;
-  proc sort data=&src_lib..&src_mem out=work.mn_seed equals;
-    by acctno;
-  run;
-  %if &syscc > 4 %then %return;
-  data work.&member._&bank;
-    merge work.mn_seed(in=a) work.mn_last &opts;
-    by acctno;
-    if a;
-  run;
-%mend;
+58         /* Preserve the bank's original date fields only where types conflict. */
+59         %macro mn_seed(member);
+60           %local conflict opts src_lib src_mem;
+61           %let src_lib=PIBFIN;
+62           %let src_mem=&member.x;
+63           %put NOTE: &bank input &src_lib..&src_mem;
+64           %let conflict=;
+65           %let opts=;
+66           proc sql noprint;
+67             select a.name into :conflict separated by ' '
+68             from dictionary.columns a inner join dictionary.columns b
+69               on upcase(a.name)=upcase(b.name)
+70             where a.libname='WORK' and a.memname='MN_LAST'
+71               and b.libname="&src_lib" and b.memname="%upcase(&src_mem)"
+72               and a.type ne b.type
+73               and upcase(a.name) in ('WRIOFF_DT','REPOSDTE','VALUEDTE',
+74                                      'MAN_REV_DATE','SYS_REV_DATE','LMO_MAINT_DT');
+75           quit;
+76           %if &syscc > 4 %then %return;
+77           %if %length(&conflict) %then %do;
+78             %let opts=(drop=&conflict);
+79             %put NOTE: Retaining &bank &member fields &conflict from the bank input.;
+80           %end;
+81           proc sort data=&src_lib..&src_mem out=work.mn_seed equals;
+82             by acctno;
+83           run;
+84           %if &syscc > 4 %then %return;
+85           data work.&member._&bank;
+86             merge work.mn_seed(in=a) work.mn_last &opts;
+87             by acctno;
+88             if a;
+89           run;
+90         %mend;
+91         
+92         %macro mn_bank(bank);
+93           %local basepath;
+94           %let basepath=&pibbbackup;
+95           %put NOTE: START &bank;
+96           %put NOTE: NPLOBAL input &basepath/nplobal.sas7bdat;
+97           libname mnbase "&basepath" access=readonly;
+98           %if &syslibrc ne 0 %then %do; %let syscc=8; %return; %end;
+99           %if not %sysfunc(exist(mnbase.nplobal)) %then %do;
+100            %put ERROR: Missing NPLOBAL in &basepath;
+101            %let syscc=8;
+102            %return;
+103          %end;
+104        
+105          data work.reptdate_&bank;
+106            set work.mnple_date;
+107          run;
+108        
+109          /* MN_SRC already applies the common WHERE conditions on LNNOTE. */
+110          proc sort data=work.mn_src_&bank out=work.mn_loan equals;
+111            where paidind ne 'P' and loantype in (128,130,380,381,700,705,131,132,720,725);
+112            by acctno noteno;
+113          run;
+114          %if &syscc > 4 %then %return;
+115        
+3                                                          The SAS System                            08:55 Saturday, January 2, 2027
 
-%macro mn_bank(bank);
-  %local basepath;
-  %let basepath=&pibbbackup;
-  %put NOTE: START &bank;
-  %put NOTE: NPLOBAL input &basepath/nplobal.sas7bdat;
-  libname mnbase "&basepath" access=readonly;
-  %if &syslibrc ne 0 %then %do; %let syscc=8; %return; %end;
-  %if not %sysfunc(exist(mnbase.nplobal)) %then %do;
-    %put ERROR: Missing NPLOBAL in &basepath;
-    %let syscc=8;
-    %return;
-  %end;
+116          proc sort data=work.mn_src_&bank out=work.mn_last equals;
+117            by acctno descending noteno;
+118          run;
+119          %if &syscc > 4 %then %return;
+120          proc sort data=work.mn_last nodupkey equals;
+121            by acctno;
+122          run;
+123          proc sort data=work.mn_src_&bank out=work.mn_open(keep=acctno noteno) equals;
+124            where paidind ne 'P';
+125            by acctno descending noteno;
+126          run;
+127          %if &syscc > 4 %then %return;
+128          proc sort data=work.mn_open nodupkey equals;
+129            by acctno;
+130          run;
+131        
+132          data work.mn_last;
+133            merge work.mn_last(in=a) work.mn_open;
+134            by acctno;
+135            if a;
+136          run;
+137          %if &syscc > 4 %then %return;
+138        
+139          %mn_seed(wiis)
+140          %if &syscc > 4 %then %return;
+141          %mn_seed(waq)
+142          %if &syscc > 4 %then %return;
+143          %mn_seed(wsp2)
+144          %if &syscc > 4 %then %return;
+145        
+146          proc sort data=mnbase.nplobal(keep=acctno noteno ntbrch name loantype
+147              loanstat iisp oip spp1 spp2 curbalp netbalp exist uhcp)
+148              out=work.mn_opening equals;
+149            by acctno;
+150          run;
+151          %if &syscc > 4 %then %return;
+152        
+153          data work.mn_nplobal6;
+154            length loantype ntbrch 8;
+155            merge work.mn_opening(in=a)
+156                  work.mn_last(drop=loanstat)
+157                  work.wiis_&bank(in=b keep=acctno);
+158            by acctno;
+159            if b then borstat='W';
+160            if a or b then output;
+161          run;
+162          %if &syscc > 4 %then %return;
+163        
+164          /* Original EIFMNP02 output rules. Server numeric minimum is 3 bytes. */
+165        DATA WORK.LOAN&REPTMON._&bank
+166             WORK.PLOAN&REPTMON._&bank;
+167           KEEP LOANTYPE NTBRCH ACCTNO NOTENO NAME BORSTAT LOANSTAT NETPROC
+168                ORGBAL CURBAL NOTETERM ISSDTE BLDATE BILPAY INTRATE APPVALUE
+169                MARKETVL DAYS TERMCHG IISP OIP SPP1 SPP2 CURBALP NETBALP USER5
+170                FEEAMT FEEAMT3 FEEAMT4 EXIST FEEYTD FEEPDYTD UHCP CENSUS7
+171                VINNO FEETOT2 FEEAMT8 PENDBRH COSTCTR EARNTERM FEEAMTA FEEAMT5
+172                OLDNOTEDAYARR ACCRUAL;
+173           LENGTH LOANTYPE NTBRCH NOTETERM ISSDTE BLDATE DAYS 3 LOANSTAT 3;
+4                                                          The SAS System                            08:55 Saturday, January 2, 2027
 
-  data work.reptdate_&bank;
-    set work.mnple_date;
-  run;
+174           %DCLVAR
+175           MERGE WORK.MN_NPLOBAL6 (IN=AA) WORK.MN_LOAN (IN=BB DROP=LOANSTAT);
+176           BY ACCTNO;
+177           IF _N_ = 1 THEN SET WORK.MNPLE_DATE;
+178           IF BORSTAT ^= 'Z';
+179           ISSDTE = ISSUEDT;
+180           CENSUS7 = SUBSTR(PUT(CENSUS,8.2),7,1);
+181           IF ACCTNO = 8095419311 THEN BLDATE = '21JAN1997'D;
+182           IF BLDATE > 0 THEN DO;
+183              IF BILPAY > 0 THEN DO;
+184                 IF BILTOT = . THEN BILTOT = 0;
+185                 IF BILTOT / BILPAY <= 0.01 THEN DO;
+186                    %NXTBLDT
+187                 END;
+188              END;
+189              DAYS = REPTDATE - BLDATE;
+190              IF OLDNOTEDAYARR > 0 AND 98000<=NOTENO<=98999 THEN DO;
+191                 IF DAYS < 0 THEN DAYS = 0;
+192                 DAYS = SUM(DAYS,OLDNOTEDAYARR);
+193              END;
+194           END;
+195           IF INTAMT > 0.1 THEN TERMCHG = INTAMT + INTEARN2;
+196           ELSE TERMCHG = 0;
+197           IF BORSTAT NOT IN ('F','I','R','Y','W','Z','A') &
+198              NOTENO IN (98010,98011,99010,99011) THEN BORSTAT = 'S';
+199        *;
+200           IF AA THEN DO;
+201              IF ^BB THEN DO;
+202                 LOANSTAT = .;
+203                 DAYS = 0;
+204                 BORSTAT = ' ';
+205              END;
+206            **  TEMPORARY FOR FEB99 RUN  **;
+207              ELSE IF DAYS <= 0 THEN LOANSTAT = 1;
+208              IF LOANSTAT = 1 AND BORSTAT = ' ' THEN BORSTAT = 'A';
+209            ****;
+210            * ELSE IF BORSTAT = 'A' THEN LOANSTAT = 1;
+211            * IF LOANSTAT = 1 AND BORSTAT = ' ' THEN BORSTAT = 'A';
+212            OUTPUT WORK.LOAN&REPTMON._&bank;
+213           END;
+214           ELSE IF DAYS > 89 OR BORSTAT NOT IN (' ','A','C','S','T')
+215             OR USER5 = 'N' THEN DO;
+216                IF BORSTAT = 'Y' AND DAYS <= 182 THEN
+217                   OUTPUT WORK.PLOAN&REPTMON._&bank;
+218                ELSE OUTPUT WORK.LOAN&REPTMON._&bank;
+219           END;
+220           ELSE OUTPUT WORK.PLOAN&REPTMON._&bank;
+221        RUN;
+222          %if &syscc > 4 %then %return;
+223          libname mnbase clear;
+224          proc datasets lib=work nolist;
+225            delete mn_src_&bank mn_last mn_open mn_loan mn_opening mn_nplobal6 mn_seed;
+226          quit;
+227          %put NOTE: Staged &bank in WORK.;
+228        %mend;
+229        
+230        %macro mn_main;
+231          %local dd reptmon stamp logfile cut drops savedcc;
+5                                                          The SAS System                            08:55 Saturday, January 2, 2027
 
-  /* MN_SRC already applies the common WHERE conditions on LNNOTE. */
-  proc sort data=work.mn_src_&bank out=work.mn_loan equals;
-    where paidind ne 'P' and loantype in (128,130,380,381,700,705,131,132,720,725);
-    by acctno noteno;
-  run;
-  %if &syscc > 4 %then %return;
+232          %let syscc=0;
+233          %let cut=%sysfunc(getoption(yearcutoff));
+234          data _null_;
+235            now=datetime();
+236            call symputx('stamp',cats(put(datepart(now),yymmddn8.),'_',
+237              compress(put(timepart(now),time15.6),':.')),'L');
+238          run;
+239          %let logfile=/host_pq/logs/MNPLE_PIBB_&stamp..log;
+240          %if &server_log=1 %then %do;
+241            %put NOTE: MNPLE log &logfile;
+242            proc printto log="&logfile" new; run;
+243            %if &syserr > 4 %then %goto failed;
+244          %end;
+245          options yearcutoff=1950;
+246          data work.mnple_date(keep=reptdate);
+247            format reptdate date9.;
+248            if missing(symget('run_date')) then rpt=today();
+249            else rpt=input(symget('run_date'),yymmdd10.);
+250            if missing(rpt) then do;
+251              put 'ERROR: Invalid run_date. Use YYYY-MM-DD.';
+252              stop;
+253            end;
+254            reptdate=rpt-1;
+255            call symputx('dd',put(day(reptdate),z2.),'L');
+256            call symputx('reptmon',put(month(reptdate),z2.),'L');
+257            put 'NOTE: MNPLE ' reptdate=;
+258          run;
+259          %if %length(&dd)=0 %then %goto failed;
+260          libname pibfin "&pibbfinal" access=readonly;
+261          %if &syslibrc ne 0 %then %goto failed;
+262          %if not %sysfunc(exist(pibfin.wiisx)) or
+263              not %sysfunc(exist(pibfin.waqx)) or
+264              not %sysfunc(exist(pibfin.wsp2x)) %then %do;
+265            %put ERROR: Missing WIISX, WAQX or WSP2X in &pibbfinal;
+266            %goto failed;
+267          %end;
+268          libname mnenr "&mnenrich" access=readonly;
+269          %if &syslibrc ne 0 %then %goto failed;
+270          libname mnout "&mnroot";
+271          %if &syslibrc ne 0 %then %goto failed;
+272          %if not %sysfunc(exist(mnenr.enrh_ln_note_d&dd)) %then %do;
+273            %put ERROR: Missing &mnenrich/enrh_ln_note_d&dd..sas7bdat;
+274            %goto failed;
+275          %end;
+276        
+277          /* Filter once, before latest-note selection. Exclude missing COSTCTR. */
+278          %let drops=;
+279          proc sql noprint;
+280            select name into :drops separated by ' ' from dictionary.columns
+281            where libname='MNENR' and memname="ENRH_LN_NOTE_D&dd"
+282              and upcase(name) in ('NFEEAMT10','NFEEAMT11','NFEEAMT12');
+283          quit;
+284          data work.mn_src_pibb(compress=yes);
+285            set mnenr.enrh_ln_note_d&dd;
+286            where reversed ne 'Y' and noteno ne . and ntbrch ne .
+287              and loantype in (128,130,700,705,983,993,996,380,381,131,132,720,725)
+288              and not missing(costctr)
+289              and ((costctr>=3000 and costctr<=3999) or costctr in (4043,4048));
+6                                                          The SAS System                            08:55 Saturday, January 2, 2027
 
-  proc sort data=work.mn_src_&bank out=work.mn_last equals;
-    by acctno descending noteno;
-  run;
-  %if &syscc > 4 %then %return;
-  proc sort data=work.mn_last nodupkey equals;
-    by acctno;
-  run;
-  proc sort data=work.mn_src_&bank out=work.mn_open(keep=acctno noteno) equals;
-    where paidind ne 'P';
-    by acctno descending noteno;
-  run;
-  %if &syscc > 4 %then %return;
-  proc sort data=work.mn_open nodupkey equals;
-    by acctno;
-  run;
+290            %if %length(&drops) %then %do;
+291              drop &drops;
+292            %end;
+293          run;
+294          %if &syscc > 4 %then %goto failed;
+295          %mn_bank(pibb)
+296          %if &syscc > 4 %then %goto failed;
+297        
+298          /* Publish PIBB only. */
+299          %put NOTE: Copying LOAN&reptmon._PIBB and PLOAN&reptmon._PIBB to &mnroot;
+300          proc copy in=work out=mnout memtype=data;
+301            select reptdate_pibb wiis_pibb waq_pibb wsp2_pibb
+302                   loan&reptmon._pibb ploan&reptmon._pibb;
+303          run;
+304          %if &syscc > 4 %then %goto failed;
+305          %put NOTE: MNPLE complete. Output &mnroot;
+306          %goto finish;
+307        %failed:
+308          %put ERROR: MNPLE failed. SYSCC=&syscc SYSERR=&syserr;
+309          %put NOTE: Last SAS error: %superq(syserrortext);
+310          %let syscc=8;
+311        %finish:
+312          %let savedcc=&syscc;
+313          options yearcutoff=&cut;
+314          %if &server_log=1 %then %do;
+315            proc printto; run;
+316            %put NOTE: MNPLE SYSCC=&savedcc LOG=&logfile;
+317          %end;
+318          %else %put NOTE: MNPLE SYSCC=&savedcc. See the SAS EG log.;
+319        %mend;
+320        %mn_main;
 
-  data work.mn_last;
-    merge work.mn_last(in=a) work.mn_open;
-    by acctno;
-    if a;
-  run;
-  %if &syscc > 4 %then %return;
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
 
-  %mn_seed(wiis)
-  %if &syscc > 4 %then %return;
-  %mn_seed(waq)
-  %if &syscc > 4 %then %return;
-  %mn_seed(wsp2)
-  %if &syscc > 4 %then %return;
 
-  proc sort data=mnbase.nplobal(keep=acctno noteno ntbrch name loantype
-      loanstat iisp oip spp1 spp2 curbalp netbalp exist uhcp)
-      out=work.mn_opening equals;
-    by acctno;
-  run;
-  %if &syscc > 4 %then %return;
+NOTE: Compression was disabled for data set WORK.MNPLE_DATE because compression overhead would increase the size of the data set.
+NOTE: MNPLE reptdate=31DEC2026
+NOTE: The data set WORK.MNPLE_DATE has 1 observations and 1 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.01 seconds
+      
 
-  data work.mn_nplobal6;
-    length loantype ntbrch 8;
-    merge work.mn_opening(in=a)
-          work.mn_last(drop=loanstat)
-          work.wiis_&bank(in=b keep=acctno);
-    by acctno;
-    if b then borstat='W';
-    if a or b then output;
-  run;
-  %if &syscc > 4 %then %return;
+NOTE: Libref PIBFIN was successfully assigned as follows: 
+      Engine:        V9 
+      Physical Name: /stgsrcsys/host/holding/wofpibb/final
+NOTE: Libref MNENR was successfully assigned as follows: 
+      Engine:        V9 
+      Physical Name: /sas/ln/dwh/enrichment
+NOTE: Libref MNOUT refers to the same physical library as A.
+NOTE: Libref MNOUT was successfully assigned as follows: 
+      Engine:        V9 
+      Physical Name: /stgsrcsys/host/holding
+NOTE: No rows were selected.
+NOTE: PROCEDURE SQL used (Total process time):
+7                                                          The SAS System                            08:55 Saturday, January 2, 2027
 
-  /* Original EIFMNP02 output rules. Server numeric minimum is 3 bytes. */
-DATA WORK.LOAN&REPTMON._&bank
-     WORK.PLOAN&REPTMON._&bank;
-   KEEP LOANTYPE NTBRCH ACCTNO NOTENO NAME BORSTAT LOANSTAT NETPROC
-        ORGBAL CURBAL NOTETERM ISSDTE BLDATE BILPAY INTRATE APPVALUE
-        MARKETVL DAYS TERMCHG IISP OIP SPP1 SPP2 CURBALP NETBALP USER5
-        FEEAMT FEEAMT3 FEEAMT4 EXIST FEEYTD FEEPDYTD UHCP CENSUS7
-        VINNO FEETOT2 FEEAMT8 PENDBRH COSTCTR EARNTERM FEEAMTA FEEAMT5
-        OLDNOTEDAYARR ACCRUAL;
-   LENGTH LOANTYPE NTBRCH NOTETERM ISSDTE BLDATE DAYS 3 LOANSTAT 3;
-   %DCLVAR
-   MERGE WORK.MN_NPLOBAL6 (IN=AA) WORK.MN_LOAN (IN=BB DROP=LOANSTAT);
-   BY ACCTNO;
-   IF _N_ = 1 THEN SET WORK.MNPLE_DATE;
-   IF BORSTAT ^= 'Z';
-   ISSDTE = ISSUEDT;
-   CENSUS7 = SUBSTR(PUT(CENSUS,8.2),7,1);
-   IF ACCTNO = 8095419311 THEN BLDATE = '21JAN1997'D;
-   IF BLDATE > 0 THEN DO;
-      IF BILPAY > 0 THEN DO;
-         IF BILTOT = . THEN BILTOT = 0;
-         IF BILTOT / BILPAY <= 0.01 THEN DO;
-            %NXTBLDT
-         END;
-      END;
-      DAYS = REPTDATE - BLDATE;
-      IF OLDNOTEDAYARR > 0 AND 98000<=NOTENO<=98999 THEN DO;
-         IF DAYS < 0 THEN DAYS = 0;
-         DAYS = SUM(DAYS,OLDNOTEDAYARR);
-      END;
-   END;
-   IF INTAMT > 0.1 THEN TERMCHG = INTAMT + INTEARN2;
-   ELSE TERMCHG = 0;
-   IF BORSTAT NOT IN ('F','I','R','Y','W','Z','A') &
-      NOTENO IN (98010,98011,99010,99011) THEN BORSTAT = 'S';
-*;
-   IF AA THEN DO;
-      IF ^BB THEN DO;
-         LOANSTAT = .;
-         DAYS = 0;
-         BORSTAT = ' ';
-      END;
-    **  TEMPORARY FOR FEB99 RUN  **;
-      ELSE IF DAYS <= 0 THEN LOANSTAT = 1;
-      IF LOANSTAT = 1 AND BORSTAT = ' ' THEN BORSTAT = 'A';
-    ****;
-    * ELSE IF BORSTAT = 'A' THEN LOANSTAT = 1;
-    * IF LOANSTAT = 1 AND BORSTAT = ' ' THEN BORSTAT = 'A';
-    OUTPUT WORK.LOAN&REPTMON._&bank;
-   END;
-   ELSE IF DAYS > 89 OR BORSTAT NOT IN (' ','A','C','S','T')
-     OR USER5 = 'N' THEN DO;
-        IF BORSTAT = 'Y' AND DAYS <= 182 THEN
-           OUTPUT WORK.PLOAN&REPTMON._&bank;
-        ELSE OUTPUT WORK.LOAN&REPTMON._&bank;
-   END;
-   ELSE OUTPUT WORK.PLOAN&REPTMON._&bank;
-RUN;
-  %if &syscc > 4 %then %return;
-  libname mnbase clear;
-  proc datasets lib=work nolist;
-    delete mn_src_&bank mn_last mn_open mn_loan mn_opening mn_nplobal6 mn_seed;
-  quit;
-  %put NOTE: Staged &bank in WORK.;
-%mend;
+      real time           0.00 seconds
+      cpu time            0.01 seconds
+      
 
-%macro mn_main;
-  %local dd reptmon stamp logfile cut drops savedcc;
-  %let syscc=0;
-  %let cut=%sysfunc(getoption(yearcutoff));
-  data _null_;
-    now=datetime();
-    call symputx('stamp',cats(put(datepart(now),yymmddn8.),'_',
-      compress(put(timepart(now),time15.6),':.')),'L');
-  run;
-  %let logfile=/host_pq/logs/MNPLE_PIBB_&stamp..log;
-  %if &server_log=1 %then %do;
-    %put NOTE: MNPLE log &logfile;
-    proc printto log="&logfile" new; run;
-    %if &syserr > 4 %then %goto failed;
-  %end;
-  options yearcutoff=1950;
-  data work.mnple_date(keep=reptdate);
-    format reptdate date9.;
-    if missing(symget('run_date')) then rpt=today();
-    else rpt=input(symget('run_date'),yymmdd10.);
-    if missing(rpt) then do;
-      put 'ERROR: Invalid run_date. Use YYYY-MM-DD.';
-      stop;
-    end;
-    reptdate=rpt-1;
-    call symputx('dd',put(day(reptdate),z2.),'L');
-    call symputx('reptmon',put(month(reptdate),z2.),'L');
-    put 'NOTE: MNPLE ' reptdate=;
-  run;
-  %if %length(&dd)=0 %then %goto failed;
-  libname pibfin "&pibbfinal" access=readonly;
-  %if &syslibrc ne 0 %then %goto failed;
-  %if not %sysfunc(exist(pibfin.wiisx)) or
-      not %sysfunc(exist(pibfin.waqx)) or
-      not %sysfunc(exist(pibfin.wsp2x)) %then %do;
-    %put ERROR: Missing WIISX, WAQX or WSP2X in &pibbfinal;
-    %goto failed;
-  %end;
-  libname mnenr "&mnenrich" access=readonly;
-  %if &syslibrc ne 0 %then %goto failed;
-  libname mnout "&mnroot";
-  %if &syslibrc ne 0 %then %goto failed;
-  %if not %sysfunc(exist(mnenr.enrh_ln_note_d&dd)) %then %do;
-    %put ERROR: Missing &mnenrich/enrh_ln_note_d&dd..sas7bdat;
-    %goto failed;
-  %end;
 
-  /* Filter once, before latest-note selection. Exclude missing COSTCTR. */
-  %let drops=;
-  proc sql noprint;
-    select name into :drops separated by ' ' from dictionary.columns
-    where libname='MNENR' and memname="ENRH_LN_NOTE_D&dd"
-      and upcase(name) in ('NFEEAMT10','NFEEAMT11','NFEEAMT12');
-  quit;
-  data work.mn_src_pibb(compress=yes);
-    set mnenr.enrh_ln_note_d&dd;
-    where reversed ne 'Y' and noteno ne . and ntbrch ne .
-      and loantype in (128,130,700,705,983,993,996,380,381,131,132,720,725)
-      and not missing(costctr)
-      and ((costctr>=3000 and costctr<=3999) or costctr in (4043,4048));
-    %if %length(&drops) %then %do;
-      drop &drops;
-    %end;
-  run;
-  %if &syscc > 4 %then %goto failed;
-  %mn_bank(pibb)
-  %if &syscc > 4 %then %goto failed;
+NOTE: There were 1270329 observations read from the data set MNENR.ENRH_LN_NOTE_D31.
+      WHERE (reversed not = 'Y') and (noteno not = .) and (ntbrch not = .) and loantype in (128, 130, 131, 132, 380, 381, 700, 705, 
+      720, 725, 983, 993, 996) and (not MISSING(costctr)) and ((costctr>=3000 and costctr<=3999) or costctr=4043 or costctr=4048);
+NOTE: The data set WORK.MN_SRC_PIBB has 1270329 observations and 503 variables.
+NOTE: Compressing data set WORK.MN_SRC_PIBB decreased size by 63.05 percent. 
+      Compressed is 24704 pages; un-compressed would require 66862 pages.
+NOTE: DATA statement used (Total process time):
+      real time           1:25.28
+      cpu time            1:02.78
+      
 
-  /* Publish PIBB only. */
-  %put NOTE: Copying LOAN&reptmon._PIBB and PLOAN&reptmon._PIBB to &mnroot;
-  proc copy in=work out=mnout memtype=data;
-    select reptdate_pibb wiis_pibb waq_pibb wsp2_pibb
-           loan&reptmon._pibb ploan&reptmon._pibb;
-  run;
-  %if &syscc > 4 %then %goto failed;
-  %put NOTE: MNPLE complete. Output &mnroot;
-  %goto finish;
-%failed:
-  %put ERROR: MNPLE failed. SYSCC=&syscc SYSERR=&syserr;
-  %put NOTE: Last SAS error: %superq(syserrortext);
-  %let syscc=8;
-%finish:
-  %let savedcc=&syscc;
-  options yearcutoff=&cut;
-  %if &server_log=1 %then %do;
-    proc printto; run;
-    %put NOTE: MNPLE SYSCC=&savedcc LOG=&logfile;
-  %end;
-  %else %put NOTE: MNPLE SYSCC=&savedcc. See the SAS EG log.;
-%mend;
-%mn_main;
+NOTE: START pibb
+NOTE: NPLOBAL input /stgsrcsys/host/holding/pythonpas/polars/backup/20270101_074529_883119/nplobal.sas7bdat
+NOTE: Libref MNBASE was successfully assigned as follows: 
+      Engine:        V9 
+      Physical Name: /stgsrcsys/host/holding/pythonpas/polars/backup/20270101_074529_883119
 
+NOTE: Compression was disabled for data set WORK.REPTDATE_PIBB because compression overhead would increase the size of the data set.
+NOTE: There were 1 observations read from the data set WORK.MNPLE_DATE.
+NOTE: The data set WORK.REPTDATE_PIBB has 1 observations and 1 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.01 seconds
+      
+
+
+NOTE: There were 413771 observations read from the data set WORK.MN_SRC_PIBB.
+      WHERE (paidind not = 'P') and loantype in (128, 130, 131, 132, 380, 381, 700, 705, 720, 725);
+NOTE: The data set WORK.MN_LOAN has 413771 observations and 503 variables.
+NOTE: Compressing data set WORK.MN_LOAN decreased size by 58.70 percent. 
+      Compressed is 8995 pages; un-compressed would require 21780 pages.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           12.66 seconds
+      cpu time            13.62 seconds
+      
+
+
+NOTE: There were 1270329 observations read from the data set WORK.MN_SRC_PIBB.
+NOTE: The data set WORK.MN_LAST has 1270329 observations and 503 variables.
+NOTE: Compressing data set WORK.MN_LAST decreased size by 63.05 percent. 
+      Compressed is 24703 pages; un-compressed would require 66862 pages.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           24.93 seconds
+      cpu time            28.87 seconds
+      
+
+
+NOTE: There were 1270329 observations read from the data set WORK.MN_LAST.
+NOTE: 24457 observations with duplicate key values were deleted.
+NOTE: The data set WORK.MN_LAST has 1245872 observations and 503 variables.
+NOTE: Compressing data set WORK.MN_LAST decreased size by 63.04 percent. 
+      Compressed is 24234 pages; un-compressed would require 65575 pages.
+NOTE: PROCEDURE SORT used (Total process time):
+8                                                          The SAS System                            08:55 Saturday, January 2, 2027
+
+      real time           23.76 seconds
+      cpu time            25.62 seconds
+      
+
+
+NOTE: Compression was disabled for data set WORK.MN_OPEN because compression overhead would increase the size of the data set.
+NOTE: There were 445620 observations read from the data set WORK.MN_SRC_PIBB.
+      WHERE paidind not = 'P';
+NOTE: The data set WORK.MN_OPEN has 445620 observations and 2 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           8.24 seconds
+      cpu time            9.12 seconds
+      
+
+
+NOTE: There were 445620 observations read from the data set WORK.MN_OPEN.
+NOTE: 0 observations with duplicate key values were deleted.
+NOTE: The data set WORK.MN_OPEN has 445620 observations and 2 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.06 seconds
+      cpu time            0.16 seconds
+      
+
+
+NOTE: There were 1245872 observations read from the data set WORK.MN_LAST.
+NOTE: There were 445620 observations read from the data set WORK.MN_OPEN.
+NOTE: The data set WORK.MN_LAST has 1245872 observations and 503 variables.
+NOTE: Compressing data set WORK.MN_LAST decreased size by 63.04 percent. 
+      Compressed is 24234 pages; un-compressed would require 65575 pages.
+NOTE: DATA statement used (Total process time):
+      real time           21.39 seconds
+      cpu time            21.24 seconds
+      
+
+NOTE: pibb input PIBFIN.wiisx
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: Retaining pibb wiis fields WRIOFF_DT REPOSDTE VALUEDTE MAN_REV_DATE SYS_REV_DATE LMO_MAINT_DT from the bank input.
+
+NOTE: There were 1385 observations read from the data set PIBFIN.WIISX.
+NOTE: The data set WORK.MN_SEED has 1385 observations and 548 variables.
+NOTE: Compressing data set WORK.MN_SEED decreased size by 54.22 percent. 
+      Compressed is 38 pages; un-compressed would require 83 pages.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.05 seconds
+      cpu time            0.04 seconds
+      
+
+
+WARNING: Multiple lengths were specified for the variable ASCORE_PERM by input data set(s). This can cause truncation of data.
+WARNING: Multiple lengths were specified for the variable ASCORE_LTST by input data set(s). This can cause truncation of data.
+WARNING: Multiple lengths were specified for the variable CLIMATE_PRIN_TAXONOMY_CLASS by input data set(s). This can cause 
+         truncation of data.
+NOTE: There were 1385 observations read from the data set WORK.MN_SEED.
+NOTE: There were 1245872 observations read from the data set WORK.MN_LAST.
+9                                                          The SAS System                            08:55 Saturday, January 2, 2027
+
+NOTE: The data set WORK.WIIS_PIBB has 1385 observations and 552 variables.
+NOTE: Compressing data set WORK.WIIS_PIBB decreased size by 56.63 percent. 
+      Compressed is 36 pages; un-compressed would require 83 pages.
+NOTE: DATA statement used (Total process time):
+      real time           7.03 seconds
+      cpu time            6.96 seconds
+      
+
+NOTE: pibb input PIBFIN.waqx
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: Retaining pibb waq fields WRIOFF_DT REPOSDTE VALUEDTE MAN_REV_DATE SYS_REV_DATE LMO_MAINT_DT from the bank input.
+
+NOTE: There were 1385 observations read from the data set PIBFIN.WAQX.
+NOTE: The data set WORK.MN_SEED has 1385 observations and 544 variables.
+NOTE: Compressing data set WORK.MN_SEED decreased size by 54.22 percent. 
+      Compressed is 38 pages; un-compressed would require 83 pages.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.05 seconds
+      cpu time            0.04 seconds
+      
+
+
+WARNING: Multiple lengths were specified for the variable ASCORE_PERM by input data set(s). This can cause truncation of data.
+WARNING: Multiple lengths were specified for the variable ASCORE_LTST by input data set(s). This can cause truncation of data.
+WARNING: Multiple lengths were specified for the variable CLIMATE_PRIN_TAXONOMY_CLASS by input data set(s). This can cause 
+         truncation of data.
+NOTE: There were 1385 observations read from the data set WORK.MN_SEED.
+NOTE: There were 1245872 observations read from the data set WORK.MN_LAST.
+NOTE: The data set WORK.WAQ_PIBB has 1385 observations and 548 variables.
+NOTE: Compressing data set WORK.WAQ_PIBB decreased size by 56.63 percent. 
+      Compressed is 36 pages; un-compressed would require 83 pages.
+NOTE: DATA statement used (Total process time):
+      real time           7.30 seconds
+      cpu time            7.25 seconds
+      
+
+NOTE: pibb input PIBFIN.wsp2x
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: Retaining pibb wsp2 fields WRIOFF_DT REPOSDTE VALUEDTE MAN_REV_DATE SYS_REV_DATE LMO_MAINT_DT from the bank input.
+
+NOTE: There were 1385 observations read from the data set PIBFIN.WSP2X.
+NOTE: The data set WORK.MN_SEED has 1385 observations and 542 variables.
+NOTE: Compressing data set WORK.MN_SEED decreased size by 55.42 percent. 
+      Compressed is 37 pages; un-compressed would require 83 pages.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.04 seconds
+      cpu time            0.04 seconds
+      
+
+
+10                                                         The SAS System                            08:55 Saturday, January 2, 2027
+
+WARNING: Multiple lengths were specified for the variable ASCORE_PERM by input data set(s). This can cause truncation of data.
+WARNING: Multiple lengths were specified for the variable ASCORE_LTST by input data set(s). This can cause truncation of data.
+WARNING: Multiple lengths were specified for the variable CLIMATE_PRIN_TAXONOMY_CLASS by input data set(s). This can cause 
+         truncation of data.
+NOTE: There were 1385 observations read from the data set WORK.MN_SEED.
+NOTE: There were 1245872 observations read from the data set WORK.MN_LAST.
+NOTE: The data set WORK.WSP2_PIBB has 1385 observations and 546 variables.
+NOTE: Compressing data set WORK.WSP2_PIBB decreased size by 56.63 percent. 
+      Compressed is 36 pages; un-compressed would require 83 pages.
+NOTE: DATA statement used (Total process time):
+      real time           6.93 seconds
+      cpu time            6.90 seconds
+      
+
+
+NOTE: Input data set is already sorted; it has been copied to the output data set.
+NOTE: There were 134531 observations read from the data set MNBASE.NPLOBAL.
+NOTE: The data set WORK.MN_OPENING has 134531 observations and 14 variables.
+NOTE: Compressing data set WORK.MN_OPENING decreased size by 30.74 percent. 
+      Compressed is 160 pages; un-compressed would require 231 pages.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.10 seconds
+      cpu time            0.10 seconds
+      
+
+
+NOTE: There were 134531 observations read from the data set WORK.MN_OPENING.
+NOTE: There were 1245872 observations read from the data set WORK.MN_LAST.
+NOTE: There were 1385 observations read from the data set WORK.WIIS_PIBB.
+NOTE: The data set WORK.MN_NPLOBAL6 has 134657 observations and 511 variables.
+NOTE: Compressing data set WORK.MN_NPLOBAL6 decreased size by 63.10 percent. 
+      Compressed is 2616 pages; un-compressed would require 7089 pages.
+NOTE: DATA statement used (Total process time):
+      real time           10.14 seconds
+      cpu time            10.08 seconds
+      
+
+
+WARNING: Multiple lengths were specified for the variable LOANTYPE by input data set(s). This can cause truncation of data.
+WARNING: Multiple lengths were specified for the variable NTBRCH by input data set(s). This can cause truncation of data.
+WARNING: Multiple lengths were specified for the variable NOTETERM by input data set(s). This can cause truncation of data.
+WARNING: Multiple lengths were specified for the variable BLDATE by input data set(s). This can cause truncation of data.
+NOTE: There were 134657 observations read from the data set WORK.MN_NPLOBAL6.
+NOTE: There were 413771 observations read from the data set WORK.MN_LOAN.
+NOTE: There were 1 observations read from the data set WORK.MNPLE_DATE.
+NOTE: The data set WORK.LOAN12_PIBB has 136249 observations and 44 variables.
+NOTE: Compressing data set WORK.LOAN12_PIBB decreased size by 47.74 percent. 
+      Compressed is 358 pages; un-compressed would require 685 pages.
+NOTE: The data set WORK.PLOAN12_PIBB has 395056 observations and 44 variables.
+NOTE: Compressing data set WORK.PLOAN12_PIBB decreased size by 32.23 percent. 
+      Compressed is 1346 pages; un-compressed would require 1986 pages.
+NOTE: DATA statement used (Total process time):
+      real time           4.33 seconds
+      cpu time            4.28 seconds
+      
+
+NOTE: Libref MNBASE has been deassigned.
+
+11                                                         The SAS System                            08:55 Saturday, January 2, 2027
+
+NOTE: Deleting WORK.MN_SRC_PIBB (memtype=DATA).
+NOTE: Deleting WORK.MN_LAST (memtype=DATA).
+NOTE: Deleting WORK.MN_OPEN (memtype=DATA).
+NOTE: Deleting WORK.MN_LOAN (memtype=DATA).
+NOTE: Deleting WORK.MN_OPENING (memtype=DATA).
+NOTE: Deleting WORK.MN_NPLOBAL6 (memtype=DATA).
+NOTE: Deleting WORK.MN_SEED (memtype=DATA).
+NOTE: PROCEDURE DATASETS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.02 seconds
+      
+
+NOTE: Staged pibb in WORK.
+NOTE: Copying LOAN12_PIBB and PLOAN12_PIBB to /stgsrcsys/host/holding
+
+NOTE: Copying WORK.REPTDATE_PIBB to MNOUT.REPTDATE_PIBB (memtype=DATA).
+NOTE: There were 1 observations read from the data set WORK.REPTDATE_PIBB.
+NOTE: The data set MNOUT.REPTDATE_PIBB has 1 observations and 1 variables.
+NOTE: Copying WORK.WIIS_PIBB to MNOUT.WIIS_PIBB (memtype=DATA).
+NOTE: There were 1385 observations read from the data set WORK.WIIS_PIBB.
+NOTE: The data set MNOUT.WIIS_PIBB has 1385 observations and 552 variables.
+NOTE: Compressing data set MNOUT.WIIS_PIBB decreased size by 56.63 percent. 
+      Compressed is 36 pages; un-compressed would require 83 pages.
+NOTE: Copying WORK.WAQ_PIBB to MNOUT.WAQ_PIBB (memtype=DATA).
+NOTE: There were 1385 observations read from the data set WORK.WAQ_PIBB.
+NOTE: The data set MNOUT.WAQ_PIBB has 1385 observations and 548 variables.
+NOTE: Compressing data set MNOUT.WAQ_PIBB decreased size by 56.63 percent. 
+      Compressed is 36 pages; un-compressed would require 83 pages.
+NOTE: Copying WORK.WSP2_PIBB to MNOUT.WSP2_PIBB (memtype=DATA).
+NOTE: There were 1385 observations read from the data set WORK.WSP2_PIBB.
+NOTE: The data set MNOUT.WSP2_PIBB has 1385 observations and 546 variables.
+NOTE: Compressing data set MNOUT.WSP2_PIBB decreased size by 56.63 percent. 
+      Compressed is 36 pages; un-compressed would require 83 pages.
+NOTE: Copying WORK.LOAN12_PIBB to MNOUT.LOAN12_PIBB (memtype=DATA).
+NOTE: There were 136249 observations read from the data set WORK.LOAN12_PIBB.
+NOTE: The data set MNOUT.LOAN12_PIBB has 136249 observations and 44 variables.
+NOTE: Compressing data set MNOUT.LOAN12_PIBB decreased size by 47.74 percent. 
+      Compressed is 358 pages; un-compressed would require 685 pages.
+NOTE: Copying WORK.PLOAN12_PIBB to MNOUT.PLOAN12_PIBB (memtype=DATA).
+NOTE: There were 395056 observations read from the data set WORK.PLOAN12_PIBB.
+NOTE: The data set MNOUT.PLOAN12_PIBB has 395056 observations and 44 variables.
+NOTE: Compressing data set MNOUT.PLOAN12_PIBB decreased size by 32.23 percent. 
+      Compressed is 1346 pages; un-compressed would require 1986 pages.
+NOTE: PROCEDURE COPY used (Total process time):
+      real time           1.29 seconds
+      cpu time            1.22 seconds
+      
+
+NOTE: MNPLE complete. Output /stgsrcsys/host/holding
+NOTE: MNPLE SYSCC=4 See the SAS EG log.
+321        
+322        %LET _CLIENTTASKLABEL=;
+323        %LET _CLIENTPROCESSFLOWNAME=;
+324        %LET _CLIENTPROJECTPATH=;
+325        %LET _CLIENTPROJECTPATHHOST=;
+326        %LET _CLIENTPROJECTNAME=;
+327        %LET _SASPROGRAMFILE=;
+328        %LET _SASPROGRAMFILEHOST=;
+12                                                         The SAS System                            08:55 Saturday, January 2, 2027
+
+329        
+330        ;*';*";*/;quit;run;
+331        ODS _ALL_ CLOSE;
+332        
+333        
+334        QUIT; RUN;
+335        
+Error: SDS Failed to provide the decoder for the data set. Call to GetMetadataObjects failed
