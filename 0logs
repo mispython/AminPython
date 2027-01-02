@@ -1,3 +1,6 @@
+/stgsrcsys/host/holding/pythonpas/JNL_MONTHLY_20270101.filepart
+
+
 //EIBMTCSM JOB MSGCLASS=X,MSGLEVEL=(1,1),REGION=8M                      JOB07068
 /*JOBPARM S=S1M2
 //**********************************************************************
