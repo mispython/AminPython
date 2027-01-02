@@ -1,614 +1,154 @@
-this is FALQPBBP, 
-%INC PGM(KALMPBBF);
-/*********************************************************************/
-/* RM FD ACCEPTED BY REMAINING MATURITY                              */
-/*********************************************************************/
-*;
-%MACRO DCLVAR;
-   RETAIN RD1-RD12 FD1-FD12 31 RD2 FD2 28 RD4 RD6 RD9 RD11
-          FD4 FD6 FD9 FD11 30 RPYR RPMTH RPDAY;
-   ARRAY RPDAYS RD1-RD12;
-   ARRAY FDDAYS FD1-FD12;
-%MEND DCLVAR;
-*;
-%MACRO REMMTH;
-   FDYR  = YEAR(FDDATE);
-   FDMTH = MONTH(FDDATE);
-   FDDAY = DAY(FDDATE);
-   IF FDMTH = 2 THEN
-      IF MOD(FDYR,4) = 0 THEN FD2 = 29;
-      ELSE FD2 = 28;
-   IF FDDAY = FDDAYS(FDMTH) THEN FDDAY=RPDAYS(RPMTH);
-   REMY = FDYR - RPYR;
-   REMM = FDMTH - RPMTH;
-   REMD = FDDAY - RPDAY;
-   REMMTH = REMY*12 + REMM + REMD/RPDAYS(RPMTH);
-%MEND REMMTH;
+/* EIBQTR1A input check for report date 31DEC2026.
+   Assumed run date: 02JAN2027 (OVERDFT d01; optional UMA_HOE 270101).
+   Set EIBQTR1A_DCIMTBL to the DCI extract path before submitting. */
 
-DATA ALM (KEEP=BIC CUSTCODE REMMTH CURBAL);
-   %DCLVAR;
-   SET BNM.FDMTHLY;
+%let stamp=%sysfunc(datetime(),b8601dt15.);
+%let log=/host_pq/logs/EIBQTR1A_INPUT_CHECK_20261231.&stamp..log;
+%put NOTE: Input check log &log;
+proc printto log="&log" new;
+run;
 
-   IF _N_ = 1 THEN DO;
-      REPTDATE = INPUT("&RDATE",DDMMYY8.);
-      RPYR  = YEAR(REPTDATE);
-      RPMTH = MONTH(REPTDATE);
-      RPDAY = DAY(REPTDATE);
-      IF RPMTH = 2 THEN
-         IF MOD(RPYR,4) = 0 THEN RD2 = 29;
-         ELSE RD2 = 28;
-   END;
-   IF OPENIND='O' THEN DO;
-      FDDATE = INPUT(PUT(MATDATE,Z8.),YYMMDD8.);
-      %REMMTH;
-   END;
-   ELSE IF OPENIND='D' THEN REMMTH=-1;
-RUN;
+data work.input_check;
+    length kind $8 item $32 status $16 path folder $1024 member $32
+           detail $256 header $8 alternate $1024;
+    infile datalines4 dlm='|' dsd truncover;
+    input kind :$8. item :$32. path :$1024.;
 
-PROC SUMMARY DATA=ALM NWAY;
-   CLASS BIC CUSTCODE REMMTH;
-   VAR   CURBAL;
-   OUTPUT OUT=ALM SUM=AMOUNT;
-RUN;
+    if item='DCIMTBL' then path=sysget('EIBQTR1A_DCIMTBL');
+    if item='UMA.UMA_HOE' and not fileexist(path) then do;
+        alternate='/dwh/uma_hoe/uma_hoe_270101.sas7bdat';
+        if fileexist(alternate) then path=alternate;
+    end;
 
-DATA ALMDEPT (KEEP=BNMCODE AMOUNT CUSTCODE REMMTH);
-   LENGTH BNMCODE $14.;
-   SET ALM;
+    if missing(path) then do;
+        status='PATH_NEEDED';
+        detail='Set EIBQTR1A_DCIMTBL for 31DEC2026.';
+    end;
+    else if not fileexist(path) then do;
+        if kind='OPTIONAL' then do;
+            status='OPTIONAL_ABSENT';
+            detail='Neither UMA_HOE filename exists. Job uses zero records.';
+        end;
+        else do;
+            status='MISSING';
+            detail='Path not found or not visible to this SAS account.';
+        end;
+    end;
+    else if kind in ('DATASET','OPTIONAL') then do;
+        slash=findc(strip(path),'/','b');
+        folder=substr(path,1,slash-1);
+        member=scan(substr(path,slash+1),1,'.');
+        rc=libname('QTRCHK',folder,'V9','ACCESS=READONLY');
+        if rc=0 then do;
+            dsid=open(cats('QTRCHK.',member),'i');
+            if dsid>0 then do;
+                status='OK';
+                detail='SAS dataset opened.';
+                rc=close(dsid);
+            end;
+            else do;
+                status='UNREADABLE';
+                detail=sysmsg();
+            end;
+            rc=libname('QTRCHK');
+        end;
+        else do;
+            status='UNREADABLE';
+            detail=sysmsg();
+        end;
+    end;
+    else do;
+        rc=filename('QTRFILE',path);
+        fid=0;
+        if rc=0 then fid=fopen('QTRFILE','I',32767,'V');
+        if fid<=0 then do;
+            status='UNREADABLE';
+            detail=sysmsg();
+        end;
+        else do;
+            rc=fread(fid);
+            if rc ne 0 then do;
+                status='UNREADABLE';
+                detail='No readable first record.';
+            end;
+            else if kind='KAPITI' then do;
+                rc=fget(fid,header,8);
+                if rc=0 and header='20261231' then do;
+                    status='OK';
+                    detail='Header date is 20261231.';
+                end;
+                else do;
+                    status='BAD_HEADER';
+                    detail=cats('Expected 20261231, found [',header,'].');
+                end;
+            end;
+            else do;
+                status='OK';
+                detail='First record is readable.';
+            end;
+            rc=fclose(fid);
+        end;
+        if fileref('QTRFILE')=0 then rc=filename('QTRFILE');
+    end;
 
-   RM=PUT(REMMTH,KREMMTH.);
-   SELECT(CUSTCODE);
-     WHEN('81','82','83','84') DO;
-        BNMCODE = BIC||CUSTCODE||RM||'0000Y'; OUTPUT;
-     END;
-     WHEN('85','86','90','91','92','95','96','98','99') DO;
-        BNMCODE = BIC||'85'||RM||'0000Y'; OUTPUT;
-     END;
-     OTHERWISE;
-   END;
-RUN;
-*;
-PROC SUMMARY DATA=ALMDEPT NWAY;
-   WHERE SUBSTR(BNMCODE,1,5) = '42130';
-   CLASS BNMCODE;
-   VAR   AMOUNT;
-   OUTPUT OUT=ALMDEPT1 (DROP=_TYPE_ _FREQ_) SUM=AMOUNT;
-RUN;
-*;
-TITLE1 'SPECIAL PURPOSE ITEMS (QUARTERLY): EXTERNAL LIABILITIES';
-TITLE2 'AS AT ' &RDATE;
-TITLE3 'CODE 81 & 85 FOR 42130-80-XX-0000Y';
-PROC PRINT DATA=ALMDEPT1;
-SUM AMOUNT;
-RUN;
-*;
-PROC SUMMARY DATA=ALMDEPT NWAY;
-   WHERE SUBSTR(BNMCODE,1,5) = '42132';
-   CLASS BNMCODE;
-   VAR   AMOUNT;
-   OUTPUT OUT=ALMDEPT1 (DROP=_TYPE_ _FREQ_) SUM=AMOUNT;
-RUN;
-*;
-TITLE1 'SPECIAL PURPOSE ITEMS (QUARTERLY): EXTERNAL LIABILITIES';
-TITLE2 'AS AT ' &RDATE;
-TITLE3 'CODE 81 & 85 FOR 42132-80-XX-0000Y';
-PROC PRINT DATA=ALMDEPT1;
-SUM AMOUNT;
-RUN;
-*;
-PROC SUMMARY DATA=ALMDEPT NWAY;
-   WHERE SUBSTR(BNMCODE,1,5) = '42630';
-   CLASS BNMCODE;
-   VAR   AMOUNT;
-   OUTPUT OUT=ALMDEPT1 (DROP=_TYPE_ _FREQ_) SUM=AMOUNT;
-RUN;
-*;
-TITLE1 'REPORT ON EXTERNAL LIABILITIES FOR FCY FD FROM FNBE (85)';
-TITLE2 'AS AT ' &RDATE;
-PROC PRINT DATA=ALMDEPT1;
-SUM AMOUNT;
-RUN;
-*;
+    putlog '[' status +(-1) '] ' item +(-1) ' | ' path +(-1) ' | ' detail;
+    keep kind item status path detail;
+datalines4;
+DATASET|LOAN.LNNOTE|/sas/ln/dwh/enrichment/enrh_ln_note_d31.sas7bdat
+DATASET|LOAN.LNCOMM|/sas/ln/dwh/enrichment/enrh_ln_comm_d31.sas7bdat
+DATASET|DEPOSIT.CURRENT|/sas/deposit/dwh/integration/intg_dp_acct_current_d31.sas7bdat
+DATASET|DEPOSIT.SAVING|/sas/deposit/dwh/integration/intg_dp_acct_saving_d31.sas7bdat
+DATASET|DEPOSIT.UMA|/sas/deposit/dwh/integration/intg_dp_acct_uma_d31.sas7bdat
+DATASET|FD.FD|/sas/deposit/dwh/enrichment/enrh_dp_fd_cert_d31.sas7bdat
+DATASET|LMTE.OVERDFT|/sas/deposit/dwh/integration/intg_dp_acct_overdft_d01.sas7bdat
+DATASET|FEE.LNFEE124|/exdwh/host/ln_fees/lnfee12426.sas7bdat
+DATASET|SASD.LOAN12|/exdwh/host/ln/store_sasdata/loan12.sas7bdat
+DATASET|DAILY.EXCLUDE_31|/exdwh/host/ln/dispay_daily/exclude_31.sas7bdat
+DATASET|LNHIST.LNHIST|/exdwh/host/ln/dispay/lnhist.sas7bdat
+DATASET|NID.RNID31|/dwh/rnid/rnid261231.sas7bdat
+DATASET|FORATE.FORATE|/exdwh/host/forate/forate.sas7bdat
+DATASET|FORATE.FORATEBKP|/exdwh/host/forate/foratebkp.sas7bdat
+DATASET|BNM1.LOAN124|/dwh/dwh_m/tempsource/ln/loan124.sas7bdat
+DATASET|BNM1.LOAN114|/dwh/dwh_m/tempsource/ln/loan114.sas7bdat
+DATASET|BNM1.LNWOF124|/dwh/dwh_m/tempsource/ln/lnwof124.sas7bdat
+DATASET|BNM1.LNWOF114|/dwh/dwh_m/tempsource/ln/lnwof114.sas7bdat
+DATASET|BNM1.LNWOD124|/dwh/dwh_m/tempsource/ln/lnwod124.sas7bdat
+DATASET|BNM1.LNWOD114|/dwh/dwh_m/tempsource/ln/lnwod114.sas7bdat
+DATASET|BNM1.ULOAN124|/dwh/dwh_m/tempsource/ln/uloan124.sas7bdat
+DATASET|DISPAY.DISBURN12|/exdwh/host/ln/dispay/disburn12.sas7bdat
+DATASET|DISPAY.REPAYN12|/exdwh/host/ln/dispay/repayn12.sas7bdat
+DATASET|DISPAY.ROLLOVER12|/exdwh/host/ln/dispay/rollover12.sas7bdat
+DATASET|BNMK.K1TBL124|/exdwh/host/kapiti/k1tbl124.sas7bdat
+DATASET|BNMK.K3TBL124|/exdwh/host/kapiti/k3tbl124.sas7bdat
+DATASET|BNMK.DCIWTB124|/exdwh/host/kapiti/dciwtb124.sas7bdat
+DATASET|EQ.CRA12426|/dwh/eq_d/cra12426.sas7bdat
+DATASET|EQ.UTRP12426|/dwh/eq_d/utrp12426.sas7bdat
+DATASET|DCIWH.DCI124|/dwh/dci/dci12426.sas7bdat
+DATASET|DCIWH.DCIMATURED124|/dwh/dci/dcimatured12426.sas7bdat
+KAPITI|BNMTBL1|/sasdata/rawdata/eq/BNMTBL1_20261231.txt
+KAPITI|BNMTBL2|/sasdata/rawdata/eq/BNMTBL2_20261231.txt
+KAPITI|BNMTBL3|/sasdata/rawdata/eq/BNMTBL3_20261231.txt
+TEXT|BNMTBLX|/host_pq/mis/input/textfile/UTMS307A_20261231.txt
+TEXT|CISDP|/host_pq/mis/input/textfile/CISDEMO_DP_GDG_261231
+TEXT|DCIMTBL|
+TEXT|PBBDPFMT|/dwh/ftp/batch/PBBDPFMT.txt
+TEXT|PBBELF|/dwh/ftp/batch/PBBELF.txt
+OPTIONAL|UMA.UMA_HOE|/dwh/uma_hoe/uma_hoe270101.sas7bdat
+;;;;
+run;
 
-this is LALQPBBP, 
+proc sql noprint;
+    select count(*),
+           sum(status='OK'),
+           sum(status='OPTIONAL_ABSENT'),
+           sum(status not in ('OK','OPTIONAL_ABSENT'))
+      into :total trimmed, :ok trimmed, :optional trimmed, :issues trimmed
+      from work.input_check;
+quit;
 
-/***********************************************************/
-/**                                                       **/
-/** REPORT ON DOMESTIC ASSETS AND LIABILITIES - PART III  **/
-/**                                                       **/
-/***********************************************************/
-%INC PGM(PBBLNFMT);
-PROC DATASETS LIB=BNM NOLIST;
-   DELETE LALQ&REPTMON&NOWK;
-RUN;
-
-DATA LOAN&REPTMON&NOWK;
-     SET BNM.LOAN&REPTMON&NOWK;
-     WHERE PAIDIND NOT IN ('P','C') OR EIR_ADJ NE . ;
-RUN;
-
-/**********************************************************/
-/** LOAN - BY STATE CODE AND BY PURPOSE CODE             **/
-/**********************************************************/
-PROC SUMMARY DATA=LOAN&REPTMON&NOWK NWAY;
-VAR BAL_AFT_EIR;
-CLASS FISSPURP STATECD AMTIND;
-WHERE SUBSTR(PRODCD, 1, 2) = '34';
-OUTPUT OUT=ALQ
-       SUM=AMOUNT;
-RUN;
-DATA ALQ1;
-   SET ALQ;
-   IF FISSPURP IN ('0220','0230','0210','0211','0212') THEN DO;
-      FISSPURP = '0200';
-      OUTPUT;
-   END;
-DATA ALQ;
-   SET ALQ ALQ1;
-RUN;
-
-DATA ALQLOAN (KEEP=BNMCODE AMTIND AMOUNT);
-  LENGTH BNMCODE $14.;
-  SET ALQ;
-
-         BNMCODE='340000000'||FISSPURP||STATECD; OUTPUT;
-PROC APPEND DATA=ALQLOAN BASE=BNM.LALQ&REPTMON&NOWK; RUN;
-PROC DATASETS LIB=WORK NOLIST; DELETE ALQ ALQLOAN; RUN;
-
-/**********************************************************/
-/** LOAN - BY STATE CODE AND BY SECTOR CODE              **/
-/**********************************************************/
-PROC SUMMARY DATA=LOAN&REPTMON&NOWK NWAY;
-VAR BAL_AFT_EIR;
-CLASS SECTORCD STATECD AMTIND;
-WHERE SUBSTR(PRODCD, 1, 2) = '34' AND SECTORCD NE '0410';
-OUTPUT OUT=ALQ
-       SUM=AMOUNT;
-RUN;
-
-   /**NEW SECTOR MAPPING **/
-DATA ALQ;
-   SET ALQ;
-   SECTA = PUT(SECTORCD,$NEWSECT.);
-   SECVALID = PUT(SECTORCD,$VALIDSE.);
-
-   IF SECTA NE '    ' THEN SECTCD = SECTA;
-   ELSE SECTCD = SECTORCD;
-
-DATA ALQ;
-   SET ALQ;
-   IF SECVALID = 'INVALID' THEN DO;
-   IF SUBSTR(SECTCD,1,1) = '1' THEN DO; SECTCD = '1400';  END;
-   IF SUBSTR(SECTCD,1,1) = '2' THEN DO; SECTCD = '2900';  END;
-   IF SUBSTR(SECTCD,1,1) = '3' THEN DO; SECTCD = '3919';  END;
-   IF SUBSTR(SECTCD,1,1) = '4' THEN DO; SECTCD = '4010';  END;
-   IF SUBSTR(SECTCD,1,1) = '5' THEN DO; SECTCD = '5999';  END;
-   IF SUBSTR(SECTCD,1,2) = '61' THEN DO; SECTCD = '6120'; END;
-   IF SUBSTR(SECTCD,1,2) = '62' THEN DO; SECTCD = '6130'; END;
-   IF SUBSTR(SECTCD,1,2) = '63' THEN DO; SECTCD = '6310'; END;
-   IF SUBSTR(SECTCD,1,2) IN ('64','65','66','67','68','69') THEN DO;
-   SECTCD = '6130'; END;
-   IF SUBSTR(SECTCD,1,1) = '7' THEN DO; SECTCD = '7199'; END;
-   IF SUBSTR(SECTCD,1,2) IN ('81','82') THEN DO;
-      SECTCD = '8110';  END;
-   IF SUBSTR(SECTCD,1,2)IN ('83','84','85','86','87','88','89') THEN DO;
-      SECTCD = '8999';  END;
-   IF SUBSTR(SECTCD,1,2) = '91' THEN DO; SECTCD = '9101';  END;
-   IF SUBSTR(SECTCD,1,2) = '92' THEN DO; SECTCD = '9410';  END;
-   IF SUBSTR(SECTCD,1,2) IN ('93','94','95') THEN DO;
-      SECTCD = '9499';  END;
-   IF SUBSTR(SECTCD,1,2) IN ('96','97','98','99') THEN DO;
-      SECTCD = '9999';  END;
-   END;
-
-RUN;
-DATA ALQ2;
-   SET ALQ;
-
-   IF SECTCD IN ('1111','1112','1113','1114','1115','1116',
-      '1117','1119','1120','1130','1140','1150')
-      THEN DO;
-           IF SECTCD IN ('1111','1113','1115','1117','1119') THEN DO;
-              SECTORCD = '1110'; OUTPUT; END;
-      SECTORCD = '1100'; OUTPUT; END;
-   IF SECTCD IN ('2210','2220')
-      THEN DO; SECTORCD = '2200';
-      OUTPUT;END;
-   IF SECTCD IN ('2301','2302','2303') THEN DO;
-    IF SECTCD IN ('2301','2302') THEN DO; SECTORCD = '2300'; OUTPUT; END;
-      SECTORCD = '2300'; OUTPUT;
-      IF SECTCD IN ('2303') THEN DO; SECTORCD = '2302';
-      OUTPUT; END;
-   END;
-   IF SECTCD IN ('3110','3115','3111','3112','3113','3114') THEN DO;
-      IF SECTCD IN ('3110','3113','3114')
-         THEN DO; SECTORCD = '3100'; OUTPUT; END;
-      IF SECTCD IN ('3115','3111','3112')
-         THEN DO; SECTORCD = '3110'; OUTPUT; END;
-   END;
-      IF SECTCD IN ('3211','3212','3219')
-         THEN DO; SECTORCD = '3210'; OUTPUT; END;
-      IF SECTCD IN ('3221','3222')
-         THEN DO; SECTORCD = '3220'; OUTPUT; END;
-      IF SECTCD IN ('3231','3232')
-         THEN DO; SECTORCD = '3230'; OUTPUT; END;
-      IF SECTCD IN ('3241','3242')
-         THEN DO; SECTORCD = '3240'; OUTPUT; END;
-      IF SECTCD IN ('3270','3280','3290','3271','3272','3273',
-                    '3311','3312','3313')
-         THEN DO;
-            IF SECTCD IN ('3270','3280','3290','3271','3272','3273')
-               THEN DO; SECTORCD = '3260'; OUTPUT; END;
-            IF SECTCD IN ('3271','3272','3273')
-               THEN DO; SECTORCD = '3270'; OUTPUT; END;
-            IF SECTCD IN ('3311','3312','3313')
-               THEN DO; SECTORCD = '3310';OUTPUT; END;
-      END;
-      IF SECTCD IN ('3431','3432','3433')
-         THEN DO; SECTORCD = '3430'; OUTPUT; END;
-      IF SECTCD IN ('3551','3552')
-         THEN DO; SECTORCD = '3550'; OUTPUT; END;
-      IF SECTCD IN ('3611','3619')
-         THEN DO; SECTORCD = '3610'; OUTPUT; END;
-      IF SECTCD IN ('3710','3720','3730','3720','3721','3731','3732')
-         THEN DO; SECTORCD = '3700'; OUTPUT;
-            IF SECTCD IN ('3721')
-                THEN DO; SECTORCD = '3720'; OUTPUT; END;
-            IF SECTCD IN ('3731','3732')
-                THEN DO; SECTORCD = '3730'; OUTPUT; END;
-      END;
-      IF SECTCD IN ('3811','3812')
-         THEN DO; SECTORCD = '3800'; OUTPUT; END;
-   IF SECTCD IN ('3813','3814','3819')
-      THEN DO; SECTORCD = '3812';
-      OUTPUT; END;
-   IF SECTCD IN ('3832','3834','3835','3833')
-      THEN DO;
-         SECTORCD = '3831';
-         OUTPUT;
-         IF SECTCD IN ('3833') THEN DO; SECTORCD = '3832';
-         OUTPUT; END;
-   END;
-   IF SECTCD IN ('3842','3843','3844')
-      THEN DO; SECTORCD = '3841';
-      OUTPUT; END;
-   IF SECTCD IN ('3851','3852','3853')
-      THEN DO; SECTORCD = '3850';
-      OUTPUT; END;
-   IF SECTCD IN ('3861','3862','3863','3864','3865','3866')
-      THEN DO; SECTORCD = '3860';
-      OUTPUT; END;
-   IF SECTCD IN ('3871','3872','3872')
-      THEN DO; SECTORCD = '3870';
-      OUTPUT; END;
-   IF SECTCD IN ('3891','3892','3893','3894')
-      THEN DO; SECTORCD = '3890';
-      OUTPUT; END;
-   IF SECTCD IN ('3911','3919')
-      THEN DO; SECTORCD = '3910';
-      OUTPUT; END;
-   IF SECTCD IN ('3951','3952','3953','3954','3955','3956','3957')
-      THEN DO; SECTORCD = '3950'; OUTPUT;
-         IF SECTCD IN ('3952','3953')
-            THEN DO; SECTORCD = '3951';OUTPUT; END;
-         IF SECTCD IN ('3955','3956','3957')
-            THEN DO; SECTORCD = '3954'; OUTPUT; END;
-      END;
-   IF SECTCD IN ('5001','5002','5003','5004','5005','5006','5008')
-      THEN DO; SECTORCD = '5010';
-      OUTPUT; END;
-   IF SECTCD IN ('6110','6120','6130')
-      THEN DO; SECTORCD = '6100';
-      OUTPUT; END;
-   IF SECTCD IN ('6310','6320')
-      THEN DO; SECTORCD = '6300';
-      OUTPUT; END;
-      IF SECTCD IN ('7111','7112','7117','7113','7114','7115','7116')
-         THEN DO; SECTORCD = '7110';
-         OUTPUT; END;
-      IF SECTCD IN ('7113','7114','7115','7116')
-         THEN DO; SECTORCD = '7112';
-         OUTPUT;
-      END;
-      IF SECTCD IN ('7112','7114')
-         THEN DO; SECTORCD = '7113'; OUTPUT; END;
-      IF SECTCD IN ('7116')
-         THEN DO; SECTORCD = '7115'; OUTPUT; END;
-   IF SECTCD IN ('7121','7122','7123','7124')
-      THEN DO; SECTORCD = '7120';
-      OUTPUT;
-      IF SECTCD IN ('7124')
-         THEN DO; SECTORCD = '7123'; OUTPUT; END;
-      IF SECTCD IN ('7122')
-         THEN DO; SECTORCD = '7121'; OUTPUT; END;
-   END;
-   IF SECTCD IN ('7131','7132','7133','7134')
-      THEN DO; SECTORCD = '7130';
-      OUTPUT; END;
-   IF SECTCD IN ('7191','7192','7193','7199')
-      THEN DO; SECTORCD = '7190';
-      OUTPUT; END;
-   IF SECTCD IN ('7210','7220')
-      THEN DO; SECTORCD = '7200';
-      OUTPUT; END;
-   IF SECTCD IN ('8110','8120','8130')
-      THEN DO; SECTORCD = '8100';
-      OUTPUT; END;
-   IF SECTCD IN ('8310','8330','8340','8320','8331','8332')
-      THEN DO; SECTORCD = '8300';
-      OUTPUT;
-      IF SECTCD IN ('8320','8331','8332')
-         THEN DO; SECTORCD = '8330'; OUTPUT; END;
-   END;
-   IF SECTCD IN ('8321')
-      THEN DO; SECTORCD = '8320';
-      OUTPUT; END;
-   IF SECTCD IN ('8333')
-      THEN DO; SECTORCD = '8332';
-      OUTPUT; END;
-   IF SECTCD IN('8420','8411','8412','8413','8414','8415','8416')
-      THEN DO; SECTORCD = '8400';
-      OUTPUT;
-   IF SECTCD IN ('8411','8412','8413','8414','8415','8416')
-      THEN DO; SECTORCD = '8410';
-      OUTPUT; END;
-   END;
-   IF SUBSTR(SECTCD,1,2) = '89'
-      THEN DO; SECTORCD = '8900'; OUTPUT;
-      IF SECTCD IN ('8910','8911','8912','8913','8914')
-          THEN DO;
-         IF SECTCD IN('8911','8912','8913','8914') THEN DO;
-            SECTORCD = '8910'; OUTPUT; END;
-         IF SECTCD IN ('8910')
-         THEN DO; SECTORCD = '8914';OUTPUT; END;
-      END;
-      IF SECTCD IN ('8921','8922','8920')
-         THEN DO;
-         IF SECTCD IN ('8921','8922') THEN DO;
-            SECTORCD = '8920'; OUTPUT; END;
-         IF SECTCD IN ('8920')
-            THEN DO; SECTORCD = '8922'; OUTPUT; END;
-      END;
-      IF SECTCD IN ('8931','8932')
-          THEN DO; SECTORCD = '8930';OUTPUT; END;
-      IF SECTCD IN ('8991','8999')
-         THEN DO; SECTORCD = '8990'; OUTPUT; END;
-   END;
-   IF SECTCD IN ('9101','9102','9103')
-      THEN DO; SECTORCD = '9100';
-      OUTPUT; END;
-   IF SECTCD IN ('9201','9202','9203')
-      THEN DO; SECTORCD = '9200';
-      OUTPUT; END;
-   IF SECTCD IN ('9311','9312','9313','9314')
-      THEN DO; SECTORCD = '9300';
-      OUTPUT; END;
-   IF SUBSTR(SECTCD,1,2) = '94'
-      THEN DO; SECTORCD = '9400';
-      OUTPUT;
-      IF SECTCD IN ('9433','9434','9435','9432','9431','9440',
-                    '9450') THEN DO;
-          IF SECTCD IN ('9433','9434','9435') THEN DO;
-            SECTORCD = '9432'; OUTPUT; END;
-          SECTORCD = '9430'; OUTPUT;
-      END;
-      IF SECTCD IN ('9410','9420')
-         THEN DO; SECTORCD = '9499'; OUTPUT; END;
-   END;
-RUN;
-DATA ALQ;
-    SET ALQ(IN=A) ALQ2;
-    IF A THEN SECTORCD = SECTCD;
-DATA ALQA;
-  SET ALQ;
-   IF SECTORCD IN ('1100','1200','1300','1400')
-      THEN DO; SECTORCD = '1000'; OUTPUT; END;
-   ELSE IF SECTORCD IN ('2100','2200','2300','2400','2900')
-      THEN DO; SECTORCD = '2000'; OUTPUT; END;
-   ELSE IF SECTORCD IN ('3100','3120','3210','3220','3230','3240',
-                      '3250','3260','3310','3430','3550','3610',
-                      '3700','3800','3825','3831','3841','3850',
-                      '3860','3870','3890','3910','3950','3960')
-      THEN DO; SECTORCD = '3000'; OUTPUT; END;
-   ELSE IF SECTORCD IN ('4010','4020','4030')
-      THEN DO; SECTORCD = '4000'; OUTPUT; END;
-   ELSE IF SECTORCD IN ('5010','5020','5030','5040','5050','5999')
-      THEN DO; SECTORCD = '5000'; OUTPUT; END;
-   ELSE IF SECTORCD IN ('6100','6300')
-      THEN DO; SECTORCD = '6000'; OUTPUT; END;
-   ELSE IF SECTORCD IN ('7110','7120','7130','7190','7200')
-      THEN DO; SECTORCD = '7000'; OUTPUT; END;
-   ELSE IF SECTORCD IN ('8100','8300','8400','8900')
-      THEN DO; SECTORCD = '8000'; OUTPUT; END;
-   ELSE IF SECTORCD IN ('9100','9200','9300','9400','9500','9600')
-      THEN DO; SECTORCD = '9000'; OUTPUT; END;
-RUN;
-DATA ALQ;
-   SET ALQ ALQA;
-   IF SECTORCD EQ '    ' THEN SECTORCD = '9999';
-RUN;
-   /*** NEW SECTOR MAPPING END ***/
-DATA ALQLOAN (KEEP=BNMCODE AMTIND AMOUNT);
-  LENGTH BNMCODE $14.;
-  SET ALQ;
-         IF SECTORCD NE '9700' THEN DO;
-         BNMCODE='340000000'||SECTORCD||STATECD; OUTPUT;
-         END;
-RUN;
-
-PROC APPEND DATA=ALQLOAN BASE=BNM.LALQ&REPTMON&NOWK; RUN;
-PROC DATASETS LIB=WORK NOLIST; DELETE ALQ ALQLOAN; RUN;
-
-/**********************************************************/
-/** FIXED AND FLOATING RATE LOANS                        **/
-/**********************************************************/
-/* OPTION MISSING IS TO INCLUDE THOSE ODS WITH USURYIDX = . */
-PROC SUMMARY DATA=LOAN&REPTMON&NOWK NWAY MISSING;
-CLASS PRODCD PRODUCT USURYIDX AMTIND;
-VAR   BAL_AFT_EIR;
-WHERE SUBSTR(PRODCD, 1, 2) = '34' OR SUBSTR(PRODCD,1,2)='54';
-OUTPUT OUT=ALQ
-       SUM=AMOUNT;
-RUN;
-
-DATA ALQLOAN (KEEP=BNMCODE AMTIND AMOUNT);
-  LENGTH BNMCODE $14.;
-  SET ALQ;
-
-  IF PRODCD IN ('34180','34380') THEN BIC = PUT(PRODUCT,ODRATE.);
-  ELSE IF PRODCD='34240'         THEN BIC = PUT(PRODUCT,ODRATE.);
-  ELSE BIC = PUT(PRODUCT,LNRATE.);
-  IF BIC ^= ' ';
-     BNMCODE=BIC||'00000000Y'; OUTPUT;
-
-PROC SUMMARY DATA=ALQLOAN NWAY;
-CLASS BNMCODE AMTIND;
-VAR   AMOUNT;
-OUTPUT OUT=ALQLOAN (DROP=_TYPE_ _FREQ_)
-       SUM=AMOUNT;
-RUN;
-
- * PROC APPEND DATA=ALQLOAN BASE=BNM.LALQ&REPTMON&NOWK; RUN;
-PROC DATASETS LIB=WORK NOLIST; DELETE ALQ UALQ ALQLOAN; RUN;
-
-/***********************************************************/
-/** FINAL CONSOLIDATION                                   **/
-/***********************************************************/
-PROC SUMMARY DATA=BNM.LALQ&REPTMON&NOWK NWAY;
-CLASS BNMCODE AMTIND;
-VAR AMOUNT;
-OUTPUT OUT=BNM.LALQ&REPTMON&NOWK (DROP=_TYPE_ _FREQ_)
-       SUM=AMOUNT;
-RUN;
-*;
-OPTIONS NOCENTER NODATE NONUMBER;
-TITLE1 &SDESC;
-TITLE2 'REPORT ON DOMESTIC ASSETS AND LIABILITIES PART III - M&I LOAN';
-TITLE3 'REPORT DATE : ' &RDATE;
-TITLE4;
-PROC PRINT DATA=BNM.LALQ&REPTMON&NOWK;
-FORMAT AMOUNT COMMA25.2;
-RUN;
-
-this is KALQPBBP 
-
-/** PROGRAM : KALQPBBP                       **/
-/** DATE    : 11/12/96                       **/
-/** REPORT  : RDAL PART III (KAPITI ITEMS )  **/
-
-/** READING THE INPUT FILE **/
-/** INCLUDE THE FORMAT FILE **/
-/** AND CREATE THE FORMAT   **/
-%INC PGM(KALMPBBF);
-%LET AMTIND='D';
-
-PROC DATASETS LIB=BNM NOLIST;
-  DELETE KALQ&REPTMON&NOWK;
-RUN;
-
-/***********************************************************/
-/**                                                       **/
-/** REPORT ON DOMESTIC ASSETS AND LIABILITIES - PART II   **/
-/**                                                       **/
-/***********************************************************/
-%MACRO DCLVAR;
-   RETAIN RD1-RD12 ND1-ND12 31 RD2 ND2 28 RD4 RD6 RD9 RD11
-          ND4 ND6 ND9 ND11 30 RPYR RPMTH RPDAY;
-   ARRAY RPDAYS RD1-RD12;
-   ARRAY NDDAYS ND1-ND12;
-%MEND DCLVAR;
-*;
-%MACRO REMMTH;
-   NDYR  = YEAR(NDDATE);
-   NDMTH = MONTH(NDDATE);
-   NDDAY = DAY(NDDATE);
-   IF NDMTH = 2 THEN
-      IF MOD(NDYR,4) = 0 THEN ND2 = 29;
-      ELSE ND2 = 28;
-   IF NDDAY = NDDAYS(NDMTH) THEN NDDAY=RPDAYS(RPMTH);
-   REMY = NDYR - RPYR;
-   REMM = NDMTH - RPMTH;
-   REMD = NDDAY - RPDAY;
-   REMMTH = REMY*12 + REMM + REMD/RPDAYS(RPMTH);
-%MEND REMMTH;
-
-/*************************************************/
-/*  DEPOSIT FR NON-RESIDENT (REMAINING MATURITY) */
-/*************************************************/
-DATA K1TABL (KEEP=BNMCODE AMOUNT AMTIND);
-  LENGTH BNMCODE $14. AMTIND $1.;
-
-  %DCLVAR;
-  SET BNMK.K1TBL&REPTMON&NOWK
-      (RENAME=(GWBALC=AMOUNT));
-
-  AMTIND=&AMTIND;
-
-  IF _N_ = 1 THEN DO;
-     REPTDATE = INPUT("&RDATE",DDMMYY8.);
-     RPYR  = YEAR(REPTDATE);
-     RPMTH = MONTH(REPTDATE);
-     RPDAY = DAY(REPTDATE);
-     IF RPMTH = 2 THEN
-        IF MOD(RPYR,4) = 0 THEN RD2 = 29;
-        ELSE RD2 = 28;
-  END;
-
-  IF GWMVT EQ 'P' AND GWMVTS EQ 'M';
-     IF GWDLP IN ('FDA','FDB','FDL','FDS') THEN BIC='42000';
-     ELSE IF GWDLP IN ('BF','BO') THEN BIC='48000';
-
-     IF BIC ^= ' ';
-        NDDATE=GWMDT;
-        %REMMTH;
-
-        IF GWNANC='00001' AND GWACT='CV' THEN RM='51';
-        ELSE RM=PUT(REMMTH,KREMMTH.);
-
-        IF GWSAC='UO' AND GWACT='CV' AND SUBSTR(GWAN,1,1)='0' AND
-        (GWCNAP='MY' OR GWAN='000418') THEN DO;
-           BNMCODE=BIC||'82'||RM||'0000Y'; OUTPUT; END;
-        ELSE IF NOT('BA' <= GWCTP <= 'BZ') AND GWCNAL^='MY' AND
-        GWSAC='UF' THEN DO;
-           BNMCODE=BIC||'85'||RM||'0000Y'; OUTPUT;
-        END;
-
-        IF BNMCODE=' ';
-           IF GWCNAL^='MY';
-              SELECT(GWCNAP);
-                 WHEN('CA','FR','IT','DE','JP','US','GB') DO;
-                    BNMCODE=BIC||'83'||RM||'0000Y'; OUTPUT;
-                 END;
-                 OTHERWISE DO;
-                    BNMCODE=BIC||'84'||RM||'0000Y'; OUTPUT;
-                 END;
-              END;
-
-PROC SUMMARY DATA=K1TABL NWAY;
-   CLASS BNMCODE AMTIND;
-   VAR   AMOUNT;
-   OUTPUT OUT=K1TABL  SUM=AMOUNT;
-RUN;
-PROC PRINT; RUN;
-
-PROC APPEND DATA=K1TABL BASE=BNM.KALQ&REPTMON&NOWK; RUN;
-PROC DATASETS LIB=WORK NOLIST; DELETE K1TABL; RUN;
-
-
-
-this is EIBRDL3A.
-/** PROGRAM : PBBRDAL3                       **/
-/** DATE    : 22/1/97                        **/
-/** REPORT  : RDAL PART III                  **/
-
-DATA BNM.ALQKM&REPTMON (KEEP=ITCODE AMTIND AMOUNT);
-  SET BNM.LALQ&REPTMON&NOWK
-      BNM.KALQ&REPTMON&NOWK;
-  RENAME BNMCODE=ITCODE;
-RUN;
-
-/* MERGE QUARTERLY ITEMS INTO WEEKLY (19/11)    */
-/* AS EL REPORTING MAY REQUIRE QUARTERLY ITEMS  */
-PROC APPEND DATA=BNM.ALQKM&REPTMON BASE=BNM.ALWKM&REPTMON&NOWK;
-RUN;
-
-PROC DATASETS LIB=BNM NOLIST; DELETE ALQKM&REPTMON; RUN;
+%put NOTE: EIBQTR1A report date 31DEC2026 assumed run date 02JAN2027.;
+%put NOTE: Checked=&total OK=&ok Optional_absent=&optional Issues=&issues.;
+proc printto;
+run;
+%put NOTE: Input check log &log;
+%put NOTE: Checked=&total OK=&ok Optional_absent=&optional Issues=&issues.;
