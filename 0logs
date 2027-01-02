@@ -1,78 +1,136 @@
-kind	item	status	path	detail
-TEXT	BNMTBLX	MISSING	/host_pq/mis/input/textfile/UTMS307A_20261231.txt	Path not found or not visible to this SAS account.
-TEXT	CISDP	MISSING	/host_pq/mis/input/textfile/CISDEMO_DP_GDG_261231	Path not found or not visible to this SAS account.
-TEXT	DCIMTBL	PATH_NEEDED		Set EIBQTR1A_DCIMTBL for 31DEC2026.
-TEXT	PBBDPFMT	OK	/dwh/ftp/batch/PBBDPFMT.txt	First record is readable.
-TEXT	PBBELF	OK	/dwh/ftp/batch/PBBELF.txt	First record is readable.
-OPTIONAL	UMA.UMA_HOE	OK	/dwh/uma_hoe/uma_hoe270101.sas7bdat	SAS dataset opened.
+1                                                          The SAS System                            08:55 Saturday, January 2, 2027
 
+1          ;*';*";*/;quit;run;
+2          OPTIONS PAGENO=MIN;
+3          %LET _CLIENTTASKLABEL='Program 4';
+4          %LET _CLIENTPROCESSFLOWNAME='Standalone Not In Project';
+5          %LET _CLIENTPROJECTPATH='';
+6          %LET _CLIENTPROJECTPATHHOST='';
+7          %LET _CLIENTPROJECTNAME='';
+8          %LET _SASPROGRAMFILE='';
+9          %LET _SASPROGRAMFILEHOST='';
+10         
+11         ODS _ALL_ CLOSE;
+12         OPTIONS DEV=SVG;
+13         GOPTIONS XPIXELS=0 YPIXELS=0;
+14         %macro HTML5AccessibleGraphSupported;
+15             %if %_SAS_VERCOMP_FV(9,4,4, 0,0,0) >= 0 %then ACCESSIBLE_GRAPH;
+16         %mend;
+17         FILENAME EGHTML TEMP;
+18         ODS HTML5(ID=EGHTML) FILE=EGHTML
+19             OPTIONS(BITMAP_MODE='INLINE')
+20             %HTML5AccessibleGraphSupported
+21             ENCODING='utf-8'
+22             STYLE=HTMLBlue
+23             NOGTITLE
+24             NOGFOOTNOTE
+25             GPATH=&sasworklocation
+26         ;
+NOTE: Writing HTML5(EGHTML) Body file: EGHTML
+27         
+28         
+29         
+30         """Download EIBMTH1A's BNMTBLX input from Fusion Kondor."""
+           ___________________________________________________________
+           180
+ERROR 180-322: Statement is not valid or it is used out of proper order.
+31         
+32         import argparse
+33         from datetime import date, datetime
+34         import logging
+35         from pathlib import Path, PurePosixPath
+36         from tempfile import TemporaryDirectory
+37         from zoneinfo import ZoneInfo
+38         
+39         from EIBMTH1A import MIS_TEXT, run_psftp, sftp_credentials
+40         from EIBMTH1A_PRECHECK import LOG_DIR, report_period
+41         
+42         
+43         HOST_DESC = "Fusion Kondor"
+44         REMOTE_DIR = PurePosixPath("/finastra/InterfaceFiles/output/PBB/EDW")
+45         CONTROL_FILE = Path("/sasdata/dwh/control/ctl_dwh_sftp_info.sas7bdat")
+WARNING: Apparent invocation of macro Y not resolved.
+WARNING: Apparent invocation of macro M not resolved.
+WARNING: Apparent invocation of macro D not resolved.
+46         LOGGER = logging.getLogger("DOWNLOAD_UTMS307A")
+47         
+48         
+49         def download(report_date, remote_path, control_file, host_key):
+50             filename = f"UTMS307A_{report_date:%Y%m%d}.txt"
+51             destination = MIS_TEXT / filename
+2                                                          The SAS System                            08:55 Saturday, January 2, 2027
 
+52             remote_path = remote_path or str(REMOTE_DIR / filename)
+WARNING: Apparent invocation of macro S not resolved.
+WARNING: Apparent invocation of macro S not resolved.
+WARNING: Apparent invocation of macro S not resolved.
+53             if any(char in remote_path for char in ('"', "\r", "\n", "\0")):
+54                 raise ValueError("Remote path contains a quote or control character")
+55             credentials = sftp_credentials(control_file, HOST_DESC)
+56             destination.parent.mkdir(parents=True, exist_ok=True)
+57             LOGGER.info("Downloading %s from %s to %s", remote_path, HOST_DESC, destination)
+58             with TemporaryDirectory(prefix=".utms307a-", dir=destination.parent) as directory:
+59                 directory = Path(directory)
+60                 staged = directory / filename
+61                 run_psftp(directory, [f'get "{remote_path}" "{staged}"'], credentials, host_key)
+WARNING: Apparent invocation of macro S not resolved.
+WARNING: Apparent invocation of macro S not resolved.
+62                 size = staged.stat().st_size
+63                 if not size:
+64                     raise ValueError(f"Downloaded {filename} is empty")
+65                 staged.replace(destination)
+66             LOGGER.info("Downloaded %s bytes to %s", size, destination)
+67         
+68         
+69         def main(argv=None):
+70             parser = argparse.ArgumentParser(description=__doc__)
+71             parser.add_argument("--report-date", type=date.fromisoformat,
+72                                 help="Override the EIBMTH1A report date (YYYY-MM-DD)")
+73             parser.add_argument("--remote-path",
+74                                 help=f"Override the remote file path under {REMOTE_DIR}")
+75             parser.add_argument("--sftp-control", type=Path, default=CONTROL_FILE)
+76             parser.add_argument("--host-key", help="Verified SSH host-key fingerprint for PSFTP")
+77             args = parser.parse_args(argv)
+WARNING: Apparent invocation of macro Y not resolved.
+WARNING: Apparent invocation of macro M not resolved.
+WARNING: Apparent invocation of macro DT not resolved.
+WARNING: Apparent invocation of macro H not resolved.
+WARNING: Apparent invocation of macro M not resolved.
+WARNING: Apparent invocation of macro S not resolved.
+WARNING: Apparent invocation of macro F not resolved.
+78         
+79             now = datetime.now(ZoneInfo("Asia/Singapore"))
+80             report_date = args.report_date or report_period(now.date())[0]
+81             LOG_DIR.mkdir(parents=True, exist_ok=True)
+WARNING: Apparent invocation of macro S not resolved.
+82             log_path = LOG_DIR / f"DOWNLOAD_UTMS307A.{now:%Y%m%dT%H%M%S%f}.log"
+WARNING: Apparent invocation of macro S not resolved.
+83             logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
+84                                 handlers=[logging.FileHandler(log_path, encoding="utf-8"),
+85                                           logging.StreamHandler()])
+86             LOGGER.info("Log file: %s", log_path)
+87             LOGGER.info("Report date: %s", report_date)
+88             try:
+89                 download(report_date, args.remote_path, args.sftp_control, args.host_key)
+90             except Exception:
+91                 LOGGER.exception("DOWNLOAD_UTMS307A failed")
+92                 return 1
+93         
+94         %LET _CLIENTTASKLABEL=;
+95         %LET _CLIENTPROCESSFLOWNAME=;
+3                                                          The SAS System                            08:55 Saturday, January 2, 2027
 
-"""Download EIBMTH1A's BNMTBLX input from Fusion Kondor."""
+96         %LET _CLIENTPROJECTPATH=;
+97         %LET _CLIENTPROJECTPATHHOST=;
+98         %LET _CLIENTPROJECTNAME=;
+99         %LET _SASPROGRAMFILE=;
+100        %LET _SASPROGRAMFILEHOST=;
+101        
+102        ;
 
-import argparse
-from datetime import date, datetime
-import logging
-from pathlib import Path, PurePosixPath
-from tempfile import TemporaryDirectory
-from zoneinfo import ZoneInfo
-
-from EIBMTH1A import MIS_TEXT, run_psftp, sftp_credentials
-from EIBMTH1A_PRECHECK import LOG_DIR, report_period
-
-
-HOST_DESC = "Fusion Kondor"
-REMOTE_DIR = PurePosixPath("/finastra/InterfaceFiles/output/PBB/EDW")
-CONTROL_FILE = Path("/sasdata/dwh/control/ctl_dwh_sftp_info.sas7bdat")
-LOGGER = logging.getLogger("DOWNLOAD_UTMS307A")
-
-
-def download(report_date, remote_path, control_file, host_key):
-    filename = f"UTMS307A_{report_date:%Y%m%d}.txt"
-    destination = MIS_TEXT / filename
-    remote_path = remote_path or str(REMOTE_DIR / filename)
-    if any(char in remote_path for char in ('"', "\r", "\n", "\0")):
-        raise ValueError("Remote path contains a quote or control character")
-    credentials = sftp_credentials(control_file, HOST_DESC)
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    LOGGER.info("Downloading %s from %s to %s", remote_path, HOST_DESC, destination)
-    with TemporaryDirectory(prefix=".utms307a-", dir=destination.parent) as directory:
-        directory = Path(directory)
-        staged = directory / filename
-        run_psftp(directory, [f'get "{remote_path}" "{staged}"'], credentials, host_key)
-        size = staged.stat().st_size
-        if not size:
-            raise ValueError(f"Downloaded {filename} is empty")
-        staged.replace(destination)
-    LOGGER.info("Downloaded %s bytes to %s", size, destination)
-
-
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--report-date", type=date.fromisoformat,
-                        help="Override the EIBMTH1A report date (YYYY-MM-DD)")
-    parser.add_argument("--remote-path",
-                        help=f"Override the remote file path under {REMOTE_DIR}")
-    parser.add_argument("--sftp-control", type=Path, default=CONTROL_FILE)
-    parser.add_argument("--host-key", help="Verified SSH host-key fingerprint for PSFTP")
-    args = parser.parse_args(argv)
-
-    now = datetime.now(ZoneInfo("Asia/Singapore"))
-    report_date = args.report_date or report_period(now.date())[0]
-    LOG_DIR.mkdir(parents=True, exist_ok=True)
-    log_path = LOG_DIR / f"DOWNLOAD_UTMS307A.{now:%Y%m%dT%H%M%S%f}.log"
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
-                        handlers=[logging.FileHandler(log_path, encoding="utf-8"),
-                                  logging.StreamHandler()])
-    LOGGER.info("Log file: %s", log_path)
-    LOGGER.info("Report date: %s", report_date)
-    try:
-        download(report_date, args.remote_path, args.sftp_control, args.host_key)
-    except Exception:
-        LOGGER.exception("DOWNLOAD_UTMS307A failed")
-        return 1
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+102      !  *';*";*/;quit;run;
+103        ODS _ALL_ CLOSE;
+104        
+105        
+106        QUIT; RUN;
+107        
