@@ -1,158 +1,68 @@
-/* Submit on the Linux SAS server with XCMD enabled.
-   Set utms_report_date to the requested report date (YYYY-MM-DD). */
-%let utms_report_date=2026-12-31;
-%let utms_stamp=%sysfunc(datetime(),hex16.);
-%let utms_log=/host_pq/logs/DOWNLOAD_UTMS307A.&utms_stamp..log;
-%put NOTE: Download log &utms_log;
-proc printto log="&utms_log";
-run;
+"""Download EIBMTH1A's BNMTBLX input from Fusion Kondor."""
 
-%macro download_utms307a;
-    %local stage_ready prepared transfer_rc stage;
-    %let stage_ready=0;
-    %let prepared=0;
-    %let transfer_rc=1;
-    %let stage=/host_pq/mis/input/textfile/.utms307a.&utms_stamp.;
+import argparse
+from datetime import date, datetime
+import logging
+from pathlib import Path, PurePosixPath
+from tempfile import TemporaryDirectory
+from zoneinfo import ZoneInfo
 
-    %if %upcase(%sysfunc(getoption(xcmd))) ne XCMD %then %do;
-        %put ERROR: SAS server has NOXCMD. This download requires XCMD to run PSFTP.;
-        %return;
-    %end;
+from EIBMTH1A import MIS_TEXT, run_psftp, sftp_credentials
+from EIBMTH1A_PRECHECK import LOG_DIR, report_period
 
-    data _null_;
-        rc=system("mkdir -m 700 -- &stage");
-        if rc=0 then call symputx('stage_ready',1,'L');
-        else putlog 'ERROR: Could not create the private download staging directory.';
-    run;
-    %if &stage_ready ne 1 %then %return;
 
-    libname utmsctl '/sasdata/dwh/control' access=readonly;
-    filename utmsuser "&stage/user";
-    filename utmspass "&stage/password";
-    filename utmskey  "&stage/hostkey";
-    filename utmsname "&stage/name";
-    filename utmsbat  "&stage/transfer.sftp";
+HOST_DESC = "Fusion Kondor"
+REMOTE_DIR = PurePosixPath("/finastra/InterfaceFiles/output/PBB/EDW")
+CONTROL_FILE = Path("/sasdata/dwh/control/ctl_dwh_sftp_info.sas7bdat")
+LOGGER = logging.getLogger("DOWNLOAD_UTMS307A")
 
-    data _null_;
-        length requested $32 name $32 host user password hostkey $1024
-               endpoint $2049 remote $256 command $320;
-        requested=symget('utms_report_date');
-        report_date=input(requested,?? yymmdd10.);
-        if missing(report_date) or put(report_date,yymmdd10.) ne strip(requested) then do;
-            putlog 'ERROR: utms_report_date must be YYYY-MM-DD.';
-            stop;
-        end;
-        name=cats('UTMS307A_',put(report_date,yymmddn8.),'.txt');
 
-        dsid=open('utmsctl.ctl_dwh_sftp_info','i');
-        if dsid<=0 then do;
-            putlog 'ERROR: Could not open the SAS SFTP control dataset.';
-            stop;
-        end;
-        desc_col=varnum(dsid,'HOST_DESC');
-        host_col=varnum(dsid,'HOST_IP');
-        user_col=varnum(dsid,'SFTP_ID');
-        pass_col=varnum(dsid,'SFTP_PW');
-        key_col=varnum(dsid,'HOST_KEY');
-        if min(desc_col,host_col,user_col,pass_col)=0 then do;
-            rc=close(dsid);
-            putlog 'ERROR: Required SFTP control columns are missing.';
-            stop;
-        end;
-        matches=0;
-        do while(fetch(dsid)=0);
-            if strip(getvarc(dsid,desc_col))='Fusion Kondor' then do;
-                matches+1;
-                host=strip(getvarc(dsid,host_col));
-                user=strip(getvarc(dsid,user_col));
-                password=getvarc(dsid,pass_col);
-                if key_col>0 then hostkey=strip(getvarc(dsid,key_col));
-            end;
-        end;
-        rc=close(dsid);
-        if matches ne 1 or cmiss(host,user,password)>0 then do;
-            call missing(host,user,password,hostkey);
-            putlog 'ERROR: Expected one complete Fusion Kondor row in the SFTP control dataset.';
-            stop;
-        end;
-        if indexc(cats(host,user,hostkey), '000A0D'x)>0
-            or indexc(trim(password), '000A0D'x)>0 then do;
-            call missing(host,user,password,hostkey);
-            putlog 'ERROR: SFTP control values must fit on one line.';
-            stop;
-        end;
+def download(report_date, remote_path, control_file, host_key):
+    filename = f"UTMS307A_{report_date:%Y%m%d}.txt"
+    destination = MIS_TEXT / filename
+    remote_path = remote_path or str(REMOTE_DIR / filename)
+    if any(char in remote_path for char in ('"', "\r", "\n", "\0")):
+        raise ValueError("Remote path contains a quote or control character")
+    credentials = sftp_credentials(control_file, HOST_DESC)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    LOGGER.info("Downloading %s from %s to %s", remote_path, HOST_DESC, destination)
+    with TemporaryDirectory(prefix=".utms307a-", dir=destination.parent) as directory:
+        directory = Path(directory)
+        staged = directory / filename
+        run_psftp(directory, [f'get "{remote_path}" "{staged}"'], credentials, host_key)
+        size = staged.stat().st_size
+        if not size:
+            raise ValueError(f"Downloaded {filename} is empty")
+        staged.replace(destination)
+    LOGGER.info("Downloaded %s bytes to %s", size, destination)
 
-        endpoint=cats(user,'@',host);
-        remote=cats('/finastra/InterfaceFiles/output/PBB/EDW/',name);
-        file utmsuser; width=lengthn(endpoint); put endpoint $varying2049. width;
-        file utmspass; width=lengthn(password); put password $varying1024. width;
-        file utmskey;
-        width=lengthn(hostkey);
-        if width>0 then put hostkey $varying1024. width;
-        else put;
-        call missing(host,user,password,hostkey,endpoint);
-        file utmsname; put name;
-        file utmsbat;
-        command=cats('get "',remote,'" "payload"');
-        put command;
-        put 'quit';
-        putlog 'NOTE: Requesting ' name ' from Fusion Kondor.';
-        call symputx('prepared',1,'L');
-    run;
 
-    filename utmsuser clear;
-    filename utmspass clear;
-    filename utmskey clear;
-    filename utmsname clear;
-    filename utmsbat clear;
-    libname utmsctl clear;
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--report-date", type=date.fromisoformat,
+                        help="Override the EIBMTH1A report date (YYYY-MM-DD)")
+    parser.add_argument("--remote-path",
+                        help=f"Override the remote file path under {REMOTE_DIR}")
+    parser.add_argument("--sftp-control", type=Path, default=CONTROL_FILE)
+    parser.add_argument("--host-key", help="Verified SSH host-key fingerprint for PSFTP")
+    args = parser.parse_args(argv)
 
-    %if &prepared = 1 %then %do;
-        filename utmssh "&stage/run.sh";
-        data _null_;
-            file utmssh;
-            put '#!/bin/sh';
-            put "cd &stage || exit 92";
-            put 'endpoint=$(cat user)';
-            put 'hostkey=$(cat hostkey)';
-            put 'name=$(cat name)';
-            put 'set -- -batch -b transfer.sftp';
-            put 'if [ -n "$hostkey" ]; then set -- "$@" -hostkey "$hostkey"; fi';
-            put 'psftp "$@" -pwfile password "$endpoint" > psftp.log 2>&1';
-            put 'rc=$?';
-            put 'if [ "$rc" -ne 0 ] && grep -qi -- "unknown option" psftp.log && grep -q -- "-pwfile" psftp.log; then';
-            put '  psftp "$@" -pw "$(cat password)" "$endpoint" > psftp.log 2>&1';
-            put '  rc=$?';
-            put 'fi';
-            put 'if [ "$rc" -ne 0 ]; then exit "$rc"; fi';
-            put 'if [ ! -s payload ]; then exit 90; fi';
-            put 'mv -f -- payload "../$name" || exit 91';
-        run;
-        filename utmssh clear;
+    now = datetime.now(ZoneInfo("Asia/Singapore"))
+    report_date = args.report_date or report_period(now.date())[0]
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    log_path = LOG_DIR / f"DOWNLOAD_UTMS307A.{now:%Y%m%dT%H%M%S%f}.log"
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
+                        handlers=[logging.FileHandler(log_path, encoding="utf-8"),
+                                  logging.StreamHandler()])
+    LOGGER.info("Log file: %s", log_path)
+    LOGGER.info("Report date: %s", report_date)
+    try:
+        download(report_date, args.remote_path, args.sftp_control, args.host_key)
+    except Exception:
+        LOGGER.exception("DOWNLOAD_UTMS307A failed")
+        return 1
+    return 0
 
-        data _null_;
-            rc=system("chmod 600 -- &stage./user &stage./password &stage./hostkey");
-            if rc=0 then rc=system("sh &stage./run.sh");
-            call symputx('transfer_rc',rc,'L');
-        run;
-    %end;
 
-    /* Remove only files created inside this run's private stage. */
-    data _null_;
-        rc=system(catx(' ', 'rm -f --', "&stage./user", "&stage./password",
-                       "&stage./hostkey", "&stage./name", "&stage./transfer.sftp",
-                       "&stage./run.sh", "&stage./psftp.log", "&stage./payload"));
-        rc2=system("rmdir -- &stage");
-        if max(rc,rc2) ne 0 then putlog 'WARNING: Could not clean the private staging directory.';
-    run;
-
-    %if &transfer_rc = 0 %then
-        %put NOTE: Download completed. File is in /host_pq/mis/input/textfile.;
-    %else
-        %put ERROR: UTMS307A download failed (status &transfer_rc). Check file availability and the PSFTP configuration.;
-%mend;
-%download_utms307a
-
-proc printto;
-run;
-%put NOTE: Download log &utms_log;
+if __name__ == "__main__":
+    raise SystemExit(main())
