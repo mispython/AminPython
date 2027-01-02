@@ -1,151 +1,264 @@
-/* Submit on the Linux SAS server with XCMD enabled.
-   Optional environment variable UTMS307A_REPORT_DATE, YYYY-MM-DD. */
-%let utms_stamp=%sysfunc(datetime(),hex16.);
-%let utms_log=/host_pq/logs/DOWNLOAD_UTMS307A.&utms_stamp..log;
-%put NOTE: Download log &utms_log;
-proc printto log="&utms_log";
-run;
+NOTE: PROCEDURE PRINTTO used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
 
-%macro download_utms307a;
-    %local stage_ready prepared transfer_rc stage;
-    %let stage_ready=0;
-    %let prepared=0;
-    %let transfer_rc=1;
-    %let stage=/host_pq/mis/input/textfile/.utms307a.&utms_stamp.;
+35         
+36         %macro download_utms307a;
+37             %local stage_ready prepared transfer_rc stage;
+38             %let stage_ready=0;
+39             %let prepared=0;
+40             %let transfer_rc=1;
+41             %let stage=/host_pq/mis/input/textfile/.utms307a.&utms_stamp.;
+42         
+43             %if %upcase(%sysfunc(getoption(xcmd))) ne XCMD %then %do;
+44                 %put ERROR: SAS server has NOXCMD. This download requires XCMD to run PSFTP.;
+45                 %return;
+46             %end;
+47         
+48             data _null_;
+49                 rc=system("umask 077; mkdir '&stage'");
+50                 if rc=0 then call symputx('stage_ready',1,'L');
+2                                                          The SAS System                            08:55 Saturday, January 2, 2027
 
-    %if %upcase(%sysfunc(getoption(xcmd))) ne XCMD %then %do;
-        %put ERROR: SAS server has NOXCMD. This download requires XCMD to run PSFTP.;
-        %return;
-    %end;
+51                 else putlog 'ERROR: Could not create the private download staging directory.';
+52             run;
+53             %if &stage_ready ne 1 %then %return;
+54         
+55             libname utmsctl '/sasdata/dwh/control' access=readonly;
+56             filename utmsuser "&stage/user";
+57             filename utmspass "&stage/password";
+58             filename utmskey  "&stage/hostkey";
+59             filename utmsname "&stage/name";
+60             filename utmsbat  "&stage/transfer.sftp";
+61         
+62             data _null_;
+63                 length requested $32 name $32 host user password hostkey $1024
+64                        endpoint $2049 remote $256 command $320;
+65                 requested=sysget('UTMS307A_REPORT_DATE');
+66                 if missing(requested) then requested='2026-12-31';
+67                 report_date=input(requested,?? yymmdd10.);
+68                 if missing(report_date) or put(report_date,yymmdd10.) ne strip(requested) then do;
+69                     putlog 'ERROR: UTMS307A_REPORT_DATE must be YYYY-MM-DD.';
+70                     stop;
+71                 end;
+72                 name=cats('UTMS307A_',put(report_date,yymmddn8.),'.txt');
+73         
+74                 dsid=open('utmsctl.ctl_dwh_sftp_info','i');
+75                 if dsid<=0 then do;
+76                     putlog 'ERROR: Could not open the SAS SFTP control dataset.';
+77                     stop;
+78                 end;
+79                 desc_col=varnum(dsid,'HOST_DESC');
+80                 host_col=varnum(dsid,'HOST_IP');
+81                 user_col=varnum(dsid,'SFTP_ID');
+82                 pass_col=varnum(dsid,'SFTP_PW');
+83                 key_col=varnum(dsid,'HOST_KEY');
+84                 if min(desc_col,host_col,user_col,pass_col)=0 then do;
+85                     rc=close(dsid);
+86                     putlog 'ERROR: Required SFTP control columns are missing.';
+87                     stop;
+88                 end;
+89                 matches=0;
+90                 do while(fetch(dsid)=0);
+91                     if strip(getvarc(dsid,desc_col))='Fusion Kondor' then do;
+92                         matches+1;
+93                         host=strip(getvarc(dsid,host_col));
+94                         user=strip(getvarc(dsid,user_col));
+95                         password=getvarc(dsid,pass_col);
+96                         if key_col>0 then hostkey=strip(getvarc(dsid,key_col));
+97                     end;
+98                 end;
+99                 rc=close(dsid);
+100                if matches ne 1 or cmiss(host,user,password)>0 then do;
+101                    putlog 'ERROR: Expected one complete Fusion Kondor row in the SFTP control dataset.';
+102                    stop;
+103                end;
+104                if indexc(cats(host,user,hostkey), '000A0D'x)>0
+105                    or indexc(trim(password), '000A0D'x)>0 then do;
+106                    putlog 'ERROR: SFTP control values must fit on one line.';
+107                    stop;
+108                end;
+3                                                          The SAS System                            08:55 Saturday, January 2, 2027
 
-    data _null_;
-        rc=system("umask 077; mkdir '&stage'");
-        if rc=0 then call symputx('stage_ready',1,'L');
-        else putlog 'ERROR: Could not create the private download staging directory.';
-    run;
-    %if &stage_ready ne 1 %then %return;
+109        
+110                endpoint=cats(user,'@',host);
+111                remote=cats('/finastra/InterfaceFiles/output/PBB/EDW/',name);
+112                file utmsuser; width=lengthn(endpoint); put endpoint $varying2049. width;
+113                file utmspass; width=lengthn(password); put password $varying1024. width;
+114                file utmskey;
+115                width=lengthn(hostkey);
+116                if width>0 then put hostkey $varying1024. width;
+117                else put;
+118                file utmsname; put name;
+119                file utmsbat;
+120                command=cats('get "',remote,'" "payload"');
+121                put command;
+122                put 'quit';
+123                putlog 'NOTE: Requesting ' name ' from Fusion Kondor.';
+124                call symputx('prepared',1,'L');
+125            run;
+126        
+127            filename utmsuser clear;
+128            filename utmspass clear;
+129            filename utmskey clear;
+130            filename utmsname clear;
+131            filename utmsbat clear;
+132            libname utmsctl clear;
+133        
+134            %if &prepared = 1 %then %do;
+135                filename utmssh "&stage/run.sh";
+136                data _null_;
+137                    file utmssh;
+138                    put '#!/bin/sh';
+139                    put 'endpoint=$(cat user)';
+140                    put 'hostkey=$(cat hostkey)';
+141                    put 'name=$(cat name)';
+142                    put 'set -- -batch -b transfer.sftp';
+143                    put 'if [ -n "$hostkey" ]; then set -- "$@" -hostkey "$hostkey"; fi';
+144                    put 'psftp "$@" -pwfile password "$endpoint" > psftp.log 2>&1';
+145                    put 'rc=$?';
+146                    put 'if [ "$rc" -ne 0 ] && grep -qi -- "unknown option" psftp.log && grep -q -- "-pwfile" psftp.log; then';
+147                    put '  psftp "$@" -pw "$(cat password)" "$endpoint" > psftp.log 2>&1';
+148                    put '  rc=$?';
+149                    put 'fi';
+150                    put 'if [ "$rc" -ne 0 ]; then exit "$rc"; fi';
+151                    put 'if [ ! -s payload ]; then exit 90; fi';
+152                    put 'mv -f -- payload "../$name" || exit 91';
+153                run;
+154                filename utmssh clear;
+155        
+156                data _null_;
+157                    rc=system("cd '&stage' && sh run.sh");
+158                    call symputx('transfer_rc',rc,'L');
+159                run;
+160            %end;
+161        
+162            /* Remove only files created inside this run's private stage. */
+163            data _null_;
+164                rc=system("cd '&stage' && rm -f -- user password hostkey name transfer.sftp run.sh psftp.log payload");
+165                rc2=system("rmdir '&stage'");
+166                if max(rc,rc2) ne 0 then putlog 'WARNING: Could not clean the private staging directory.';
+4                                                          The SAS System                            08:55 Saturday, January 2, 2027
 
-    libname utmsctl '/sasdata/dwh/control' access=readonly;
-    filename utmsuser "&stage/user";
-    filename utmspass "&stage/password";
-    filename utmskey  "&stage/hostkey";
-    filename utmsname "&stage/name";
-    filename utmsbat  "&stage/transfer.sftp";
+167            run;
+168        
+169            %if &transfer_rc = 0 %then
+170                %put NOTE: Download completed. File is in /host_pq/mis/input/textfile.;
+171            %else
+172                %put ERROR: UTMS307A download failed (status &transfer_rc). Check file availability and the PSFTP configuration.;
+173        %mend;
+174        %download_utms307a
 
-    data _null_;
-        length requested $32 name $32 host user password hostkey $1024
-               endpoint $2049 remote $256 command $320;
-        requested=sysget('UTMS307A_REPORT_DATE');
-        if missing(requested) then requested='2026-12-31';
-        report_date=input(requested,?? yymmdd10.);
-        if missing(report_date) or put(report_date,yymmdd10.) ne strip(requested) then do;
-            putlog 'ERROR: UTMS307A_REPORT_DATE must be YYYY-MM-DD.';
-            stop;
-        end;
-        name=cats('UTMS307A_',put(report_date,yymmddn8.),'.txt');
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.00 seconds
+      
 
-        dsid=open('utmsctl.ctl_dwh_sftp_info','i');
-        if dsid<=0 then do;
-            putlog 'ERROR: Could not open the SAS SFTP control dataset.';
-            stop;
-        end;
-        desc_col=varnum(dsid,'HOST_DESC');
-        host_col=varnum(dsid,'HOST_IP');
-        user_col=varnum(dsid,'SFTP_ID');
-        pass_col=varnum(dsid,'SFTP_PW');
-        key_col=varnum(dsid,'HOST_KEY');
-        if min(desc_col,host_col,user_col,pass_col)=0 then do;
-            rc=close(dsid);
-            putlog 'ERROR: Required SFTP control columns are missing.';
-            stop;
-        end;
-        matches=0;
-        do while(fetch(dsid)=0);
-            if strip(getvarc(dsid,desc_col))='Fusion Kondor' then do;
-                matches+1;
-                host=strip(getvarc(dsid,host_col));
-                user=strip(getvarc(dsid,user_col));
-                password=getvarc(dsid,pass_col);
-                if key_col>0 then hostkey=strip(getvarc(dsid,key_col));
-            end;
-        end;
-        rc=close(dsid);
-        if matches ne 1 or cmiss(host,user,password)>0 then do;
-            putlog 'ERROR: Expected one complete Fusion Kondor row in the SFTP control dataset.';
-            stop;
-        end;
-        if indexc(cats(host,user,hostkey), '000A0D'x)>0
-            or indexc(trim(password), '000A0D'x)>0 then do;
-            putlog 'ERROR: SFTP control values must fit on one line.';
-            stop;
-        end;
+NOTE: Libref UTMSCTL was successfully assigned as follows: 
+      Engine:        V9 
+      Physical Name: /sasdata/dwh/control
 
-        endpoint=cats(user,'@',host);
-        remote=cats('/finastra/InterfaceFiles/output/PBB/EDW/',name);
-        file utmsuser; width=lengthn(endpoint); put endpoint $varying2049. width;
-        file utmspass; width=lengthn(password); put password $varying1024. width;
-        file utmskey;
-        width=lengthn(hostkey);
-        if width>0 then put hostkey $varying1024. width;
-        else put;
-        file utmsname; put name;
-        file utmsbat;
-        command=cats('get "',remote,'" "payload"');
-        put command;
-        put 'quit';
-        putlog 'NOTE: Requesting ' name ' from Fusion Kondor.';
-        call symputx('prepared',1,'L');
-    run;
+NOTE: The file UTMSUSER is:
+      Filename=/host_pq/mis/input/textfile/.utms307a.41DF825875F71345/user,
+      Owner Name=root,Group Name=sas,
+      Access Permission=-rwxrwxr-x,
+      Last Modified=02Jan2027:21:21:27
 
-    filename utmsuser clear;
-    filename utmspass clear;
-    filename utmskey clear;
-    filename utmsname clear;
-    filename utmsbat clear;
-    libname utmsctl clear;
+NOTE: The file UTMSPASS is:
+      Filename=/host_pq/mis/input/textfile/.utms307a.41DF825875F71345/password,
+      Owner Name=root,Group Name=sas,
+      Access Permission=-rwxrwxr-x,
+      Last Modified=02Jan2027:21:21:27
 
-    %if &prepared = 1 %then %do;
-        filename utmssh "&stage/run.sh";
-        data _null_;
-            file utmssh;
-            put '#!/bin/sh';
-            put 'endpoint=$(cat user)';
-            put 'hostkey=$(cat hostkey)';
-            put 'name=$(cat name)';
-            put 'set -- -batch -b transfer.sftp';
-            put 'if [ -n "$hostkey" ]; then set -- "$@" -hostkey "$hostkey"; fi';
-            put 'psftp "$@" -pwfile password "$endpoint" > psftp.log 2>&1';
-            put 'rc=$?';
-            put 'if [ "$rc" -ne 0 ] && grep -qi -- "unknown option" psftp.log && grep -q -- "-pwfile" psftp.log; then';
-            put '  psftp "$@" -pw "$(cat password)" "$endpoint" > psftp.log 2>&1';
-            put '  rc=$?';
-            put 'fi';
-            put 'if [ "$rc" -ne 0 ]; then exit "$rc"; fi';
-            put 'if [ ! -s payload ]; then exit 90; fi';
-            put 'mv -f -- payload "../$name" || exit 91';
-        run;
-        filename utmssh clear;
+NOTE: The file UTMSKEY is:
+      Filename=/host_pq/mis/input/textfile/.utms307a.41DF825875F71345/hostkey,
+      Owner Name=root,Group Name=sas,
+      Access Permission=-rwxrwxr-x,
+      Last Modified=02Jan2027:21:21:27
 
-        data _null_;
-            rc=system("cd '&stage' && sh run.sh");
-            call symputx('transfer_rc',rc,'L');
-        run;
-    %end;
+NOTE: The file UTMSNAME is:
+      Filename=/host_pq/mis/input/textfile/.utms307a.41DF825875F71345/name,
+      Owner Name=root,Group Name=sas,
+      Access Permission=-rwxrwxr-x,
+      Last Modified=02Jan2027:21:21:27
 
-    /* Remove only files created inside this run's private stage. */
-    data _null_;
-        rc=system("cd '&stage' && rm -f -- user password hostkey name transfer.sftp run.sh psftp.log payload");
-        rc2=system("rmdir '&stage'");
-        if max(rc,rc2) ne 0 then putlog 'WARNING: Could not clean the private staging directory.';
-    run;
+NOTE: The file UTMSBAT is:
+      Filename=/host_pq/mis/input/textfile/.utms307a.41DF825875F71345/transfer.sftp,
+      Owner Name=root,Group Name=sas,
+      Access Permission=-rwxrwxr-x,
+      Last Modified=02Jan2027:21:21:27
 
-    %if &transfer_rc = 0 %then
-        %put NOTE: Download completed. File is in /host_pq/mis/input/textfile.;
-    %else
-        %put ERROR: UTMS307A download failed (status &transfer_rc). Check file availability and the PSFTP configuration.;
-%mend;
-%download_utms307a
+NOTE: Invalid argument to function SYSGET('UTMS307A_REP'[12 of 20 characters shown]) at line 6667 column 190.
+NOTE: Requesting UTMS307A_20261231.txt  from Fusion Kondor.
+requested=2026-12-31 name=UTMS307A_20261231.txt host=172.27.24.137 user=sftpedw password=abcd1234 hostkey= 
+endpoint=sftpedw@172.27.24.137 remote=/finastra/InterfaceFiles/output/PBB/EDW/UTMS307A_20261231.txt
+command=get "/finastra/InterfaceFiles/output/PBB/EDW/UTMS307A_20261231.txt" "payload" report_date=24471 dsid=1 desc_col=4 host_col=3
+user_col=1 pass_col=2 key_col=5 rc=0 matches=1 width=0 _ERROR_=1 _N_=1
+NOTE: 1 record was written to the file UTMSUSER.
+      The minimum record length was 21.
+      The maximum record length was 21.
+NOTE: 1 record was written to the file UTMSPASS.
+5                                                          The SAS System                            08:55 Saturday, January 2, 2027
 
-proc printto;
-run;
-%put NOTE: Download log &utms_log;
+      The minimum record length was 8.
+      The maximum record length was 8.
+NOTE: 1 record was written to the file UTMSKEY.
+      The minimum record length was 0.
+      The maximum record length was 0.
+NOTE: 1 record was written to the file UTMSNAME.
+      The minimum record length was 21.
+      The maximum record length was 21.
+NOTE: 2 records were written to the file UTMSBAT.
+      The minimum record length was 4.
+      The maximum record length was 77.
+NOTE: DATA statement used (Total process time):
+      real time           0.06 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: Fileref UTMSUSER has been deassigned.
+NOTE: Fileref UTMSPASS has been deassigned.
+NOTE: Fileref UTMSKEY has been deassigned.
+NOTE: Fileref UTMSNAME has been deassigned.
+NOTE: Fileref UTMSBAT has been deassigned.
+NOTE: Libref UTMSCTL has been deassigned.
+
+NOTE: The file UTMSSH is:
+      Filename=/host_pq/mis/input/textfile/.utms307a.41DF825875F71345/run.sh,
+      Owner Name=root,Group Name=sas,
+      Access Permission=-rwxrwxr-x,
+      Last Modified=02Jan2027:21:21:27
+
+NOTE: 15 records were written to the file UTMSSH.
+      The minimum record length was 2.
+      The maximum record length was 100.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: Fileref UTMSSH has been deassigned.
+
+ERROR: '/sasapp/configEDW/Lev5/SASEDW/'/host_pq/mis/input/textfile/.utms307a.41DF825875F71345' & sh run.sh' : No such directory.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+ERROR: '/sasapp/configEDW/Lev5/SASEDW/'/host_pq/mis/input/textfile/.utms307a.41DF825875F71345' & rm -f -- user password hostkey 
+       name transfer.sftp run.sh psftp.log payload' : No such directory.
+WARNING: Could not clean the private staging directory.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.00 seconds
+      
+
+ERROR: UTMS307A download failed (status 2). Check file availability and the PSFTP configuration.
+175        
+176        proc printto;
+177        run;
+6                                                          The SAS System                            08:55 Saturday, January 2, 2027
+
+
