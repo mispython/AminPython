@@ -1,476 +1,364 @@
-1                                                          The SAS System                            07:17 Saturday, January 2, 2027
+/* MNPLE WOFF reconciliation, SAS EG. Submit entire file.
+   Reads both banks, writes only WORK. Verify D31 snapshot before rerun.
+   Use a fresh session. Results: WORK.MNPLE_COUNTS and WORK.PLOANmm_bank. */
+%let run_date=2027-01-01;
+/* Full WOFF01 SAS snapshots, with separate timestamps per bank.
+   Blank ID requires exactly one complete dated snapshot in the reporting month.
+   Use ROOT for files directly in backup/ only after verifying the snapshot. */
+%let pbb_id=20261231_154144_712224;
+%let pibb_id=20270101_074529_883119;
+%let pbb_root=/stgsrcsys/host/holding/pythonpas/polars_pbb/backup;
+%let pibb_root=/stgsrcsys/host/holding/pythonpas/polars/backup;
+%let mnenrich=/sas/ln/dwh/enrichment;
 
-1          ;*';*";*/;quit;run;
-2          OPTIONS PAGENO=MIN;
-3          %LET _CLIENTTASKLABEL='Program 3';
-4          %LET _CLIENTPROCESSFLOWNAME='Standalone Not In Project';
-5          %LET _CLIENTPROJECTPATH='';
-6          %LET _CLIENTPROJECTPATHHOST='';
-7          %LET _CLIENTPROJECTNAME='';
-8          %LET _SASPROGRAMFILE='';
-9          %LET _SASPROGRAMFILEHOST='';
-10         
-11         ODS _ALL_ CLOSE;
-12         OPTIONS DEV=SVG;
-13         GOPTIONS XPIXELS=0 YPIXELS=0;
-14         %macro HTML5AccessibleGraphSupported;
-15             %if %_SAS_VERCOMP_FV(9,4,4, 0,0,0) >= 0 %then ACCESSIBLE_GRAPH;
-16         %mend;
-17         FILENAME EGHTML TEMP;
-18         ODS HTML5(ID=EGHTML) FILE=EGHTML
-19             OPTIONS(BITMAP_MODE='INLINE')
-20             %HTML5AccessibleGraphSupported
-21             ENCODING='utf-8'
-22             STYLE=HTMLBlue
-23             NOGTITLE
-24             NOGFOOTNOTE
-25             GPATH=&sasworklocation
-26         ;
-NOTE: Writing HTML5(EGHTML) Body file: EGHTML
-27         
-28         /* MNPLE WOFF reconciliation, SAS EG. Submit entire file.
-29            Reads both banks, writes only WORK. Verify D31 snapshot before rerun.
-30            Use a fresh session. Results: WORK.MNPLE_COUNTS and WORK.PLOANmm_bank. */
-31         %let run_date=2027-01-01;
-32         /* Full WOFF01 SAS snapshots, with separate timestamps per bank.
-33            Blank ID requires exactly one complete dated snapshot in the reporting month.
-34            Use ROOT for files directly in backup/ only after verifying the snapshot. */
-35         %let pbb_id=20261231_154144_712224;
-36         %let pibb_id=20270101_074529_883119;
-37         %let pbb_root=/stgsrcsys/host/holding/pythonpas/polars_pbb/backup;
-38         %let pibb_root=/stgsrcsys/host/holding/pythonpas/polars/backup;
-39         %let mnenrich=/sas/ln/dwh/enrichment;
-40         
-41         %MACRO DCLVAR;
-42            RETAIN D1-D12 31 D4 D6 D9 D11 30;
-43            ARRAY LDAY D1-D12;
-44         %MEND DCLVAR;
-45         *;
-46         %MACRO NXTBLDT;
-47            DD = DAY(ISSDTE);
-48            MM = MONTH(BLDATE) + 1;
-49            YY = YEAR(BLDATE);
-50            IF MM > 12 THEN DO;
-51               MM = 1; YY + 1;
-52            END;
-53            IF MM = 2 THEN
-54               IF MOD(YY,4) = 0 THEN D2 = 29;
-55               ELSE D2 = 28;
-56            IF DD > LDAY(MM) THEN DD = LDAY(MM);
-57            BLDATE = MDY(MM,DD,YY);
-2                                                          The SAS System                            07:17 Saturday, January 2, 2027
+%MACRO DCLVAR;
+   RETAIN D1-D12 31 D4 D6 D9 D11 30;
+   ARRAY LDAY D1-D12;
+%MEND DCLVAR;
+*;
+%MACRO NXTBLDT;
+   DD = DAY(ISSDTE);
+   MM = MONTH(BLDATE) + 1;
+   YY = YEAR(BLDATE);
+   IF MM > 12 THEN DO;
+      MM = 1; YY + 1;
+   END;
+   IF MM = 2 THEN
+      IF MOD(YY,4) = 0 THEN D2 = 29;
+      ELSE D2 = 28;
+   IF DD > LDAY(MM) THEN DD = LDAY(MM);
+   BLDATE = MDY(MM,DD,YY);
+%MEND NXTBLDT;
 
-58         %MEND NXTBLDT;
-59         
-60         /* Preserve the bank's original date fields only where types conflict. */
-61         %macro mn_seed(member);
-62           %local conflict opts;
-63           %let conflict=;
-64           %let opts=;
-65           proc sql noprint;
-66             select a.name into :conflict separated by ' '
-67             from dictionary.columns a inner join dictionary.columns b
-68               on upcase(a.name)=upcase(b.name)
-69             where a.libname='WORK' and a.memname='MN_LAST'
-70               and b.libname='MNBASE' and b.memname="%upcase(&member)"
-71               and a.type ne b.type
-72               and upcase(a.name) in ('WRIOFF_DT','REPOSDTE','VALUEDTE',
-73                                      'MAN_REV_DATE','SYS_REV_DATE','LMO_MAINT_DT');
-74           quit;
-75           %if &syscc > 4 %then %return;
-76           %if %length(&conflict) %then %do;
-77             %let opts=(drop=&conflict);
-78             %put NOTE: Retaining &bank &member fields &conflict from the bank input.;
-79           %end;
-80           proc sort data=mnbase.&member out=work.mn_seed equals;
-81             by acctno;
-82           run;
-83           %if &syscc > 4 %then %return;
-84           data work.&member._&bank;
-85             merge work.mn_seed(in=a) work.mn_last &opts;
-86             by acctno;
-87             if a;
-88           run;
-89         %mend;
-90         
-91         %macro mn_bank(bank);
-92           %local mismatch;
-93           %let mismatch=0;
-94         
-95           %put NOTE: START &bank;
-96           libname mnbase "&&&bank._path" access=readonly;
-97           %if &syslibrc ne 0 %then %do; %let syscc=8; %return; %end;
-98         
-99           data work.reptdate_&bank;
-100            set work.mnple_date;
-101          run;
-102        
-103          /* MN_SRC already applies the common WHERE conditions on LNNOTE. */
-104          proc sort data=work.mn_src_&bank out=work.mn_loan equals;
-105            where paidind ne 'P' and loantype in (128,130,380,381,700,705,131,132,720,725);
-106            by acctno noteno;
-107          run;
-108          %if &syscc > 4 %then %return;
-109        
-110          proc sort data=work.mn_src_&bank out=work.mn_last equals;
-111            by acctno descending noteno;
-112          run;
-113          %if &syscc > 4 %then %return;
-114          proc sort data=work.mn_last nodupkey equals;
-115            by acctno;
-3                                                          The SAS System                            07:17 Saturday, January 2, 2027
+/* Preserve the bank's original date fields only where types conflict. */
+%macro mn_seed(member);
+  %local conflict opts;
+  %let conflict=;
+  %let opts=;
+  proc sql noprint;
+    select a.name into :conflict separated by ' '
+    from dictionary.columns a inner join dictionary.columns b
+      on upcase(a.name)=upcase(b.name)
+    where a.libname='WORK' and a.memname='MN_LAST'
+      and b.libname='MNBASE' and b.memname="%upcase(&member)"
+      and a.type ne b.type
+      and upcase(a.name) in ('WRIOFF_DT','REPOSDTE','VALUEDTE',
+                             'MAN_REV_DATE','SYS_REV_DATE','LMO_MAINT_DT');
+  quit;
+  %if &syscc > 4 %then %return;
+  %if %length(&conflict) %then %do;
+    %let opts=(drop=&conflict);
+    %put NOTE: Retaining &bank &member fields &conflict from the bank input.;
+  %end;
+  proc sort data=mnbase.&member out=work.mn_seed equals;
+    by acctno;
+  run;
+  %if &syscc > 4 %then %return;
+  data work.&member._&bank;
+    merge work.mn_seed(in=a) work.mn_last &opts;
+    by acctno;
+    if a;
+  run;
+%mend;
 
-116          run;
-117          proc sort data=work.mn_src_&bank out=work.mn_open(keep=acctno noteno) equals;
-118            where paidind ne 'P';
-119            by acctno descending noteno;
-120          run;
-121          %if &syscc > 4 %then %return;
-122          proc sort data=work.mn_open nodupkey equals;
-123            by acctno;
-124          run;
-125        
-126          data work.mn_last;
-127            merge work.mn_last(in=a) work.mn_open;
-128            by acctno;
-129            if a;
-130          run;
-131          %if &syscc > 4 %then %return;
-132        
-133          %mn_seed(wiis)
-134          %if &syscc > 4 %then %return;
-135          %mn_seed(waq)
-136          %if &syscc > 4 %then %return;
-137          %mn_seed(wsp2)
-138          %if &syscc > 4 %then %return;
-139        
-140          proc sort data=mnbase.nplobal(keep=acctno noteno ntbrch name loantype
-141              loanstat iisp oip spp1 spp2 curbalp netbalp exist uhcp)
-142              out=work.mn_opening equals;
-143            by acctno;
-144          run;
-145          %if &syscc > 4 %then %return;
-146        
-147          data work.mn_nplobal6;
-148            length loantype ntbrch 8;
-149            merge work.mn_opening(in=a)
-150                  work.mn_last(drop=loanstat)
-151                  work.wiis_&bank(in=b keep=acctno);
-152            by acctno;
-153            if b then borstat='W';
-154            if a or b then output;
-155          run;
-156          %if &syscc > 4 %then %return;
-157        
-158          /* Original EIFMNP02 output rules. Server numeric minimum is 3 bytes. */
-159        DATA WORK.LOAN&REPTMON._&bank
-160             WORK.PLOAN&REPTMON._&bank;
-161           KEEP LOANTYPE NTBRCH ACCTNO NOTENO NAME BORSTAT LOANSTAT NETPROC
-162                ORGBAL CURBAL NOTETERM ISSDTE BLDATE BILPAY INTRATE APPVALUE
-163                MARKETVL DAYS TERMCHG IISP OIP SPP1 SPP2 CURBALP NETBALP USER5
-164                FEEAMT FEEAMT3 FEEAMT4 EXIST FEEYTD FEEPDYTD UHCP CENSUS7
-165                VINNO FEETOT2 FEEAMT8 PENDBRH COSTCTR EARNTERM FEEAMTA FEEAMT5
-166                OLDNOTEDAYARR ACCRUAL;
-167           LENGTH LOANTYPE NTBRCH NOTETERM ISSDTE BLDATE DAYS 3 LOANSTAT 3;
-168           %DCLVAR
-169           MERGE WORK.MN_NPLOBAL6 (IN=AA) WORK.MN_LOAN (IN=BB DROP=LOANSTAT);
-170           BY ACCTNO;
-171           IF _N_ = 1 THEN SET WORK.MNPLE_DATE;
-172           IF BORSTAT ^= 'Z';
-173           ISSDTE = ISSUEDT;
-4                                                          The SAS System                            07:17 Saturday, January 2, 2027
+%macro mn_bank(bank);
+  %local mismatch;
+  %let mismatch=0;
 
-174           CENSUS7 = SUBSTR(PUT(CENSUS,8.2),7,1);
-175           IF ACCTNO = 8095419311 THEN BLDATE = '21JAN1997'D;
-176           IF BLDATE > 0 THEN DO;
-177              IF BILPAY > 0 THEN DO;
-178                 IF BILTOT = . THEN BILTOT = 0;
-179                 IF BILTOT / BILPAY <= 0.01 THEN DO;
-180                    %NXTBLDT
-181                 END;
-182              END;
-183              DAYS = REPTDATE - BLDATE;
-184              IF OLDNOTEDAYARR > 0 AND 98000<=NOTENO<=98999 THEN DO;
-185                 IF DAYS < 0 THEN DAYS = 0;
-186                 DAYS = SUM(DAYS,OLDNOTEDAYARR);
-187              END;
-188           END;
-189           IF INTAMT > 0.1 THEN TERMCHG = INTAMT + INTEARN2;
-190           ELSE TERMCHG = 0;
-191           IF BORSTAT NOT IN ('F','I','R','Y','W','Z','A') &
-192              NOTENO IN (98010,98011,99010,99011) THEN BORSTAT = 'S';
-193        *;
-194           IF AA THEN DO;
-195              IF ^BB THEN DO;
-196                 LOANSTAT = .;
-197                 DAYS = 0;
-198                 BORSTAT = ' ';
-199              END;
-200            **  TEMPORARY FOR FEB99 RUN  **;
-201              ELSE IF DAYS <= 0 THEN LOANSTAT = 1;
-202              IF LOANSTAT = 1 AND BORSTAT = ' ' THEN BORSTAT = 'A';
-203            ****;
-204            * ELSE IF BORSTAT = 'A' THEN LOANSTAT = 1;
-205            * IF LOANSTAT = 1 AND BORSTAT = ' ' THEN BORSTAT = 'A';
-206            OUTPUT WORK.LOAN&REPTMON._&bank;
-207           END;
-208           /* WOFF EIFMNP02: AA has priority. SAS missing DAYS compares below 0.
-209              Y through day 182 overrides even USER5=N for non-opening notes. */
-210           ELSE IF BORSTAT='Y' AND DAYS<=182 THEN OUTPUT WORK.PLOAN&REPTMON._&bank;
-211           ELSE IF DAYS>89 OR BORSTAT NOT IN (' ','A','C','S','T') OR USER5='N'
-212              THEN OUTPUT WORK.LOAN&REPTMON._&bank;
-213           ELSE OUTPUT WORK.PLOAN&REPTMON._&bank;
-214        RUN;
-215          %if &syscc > 4 %then %return;
-216          /* Count the actual staged outputs before any downstream WOFF report filters. */
-217          proc sql;
-218            create table work.mn_count_&bank as
-219            select "%upcase(&bank)" as bank length=4,
-220                   (select count(*) from work.mn_src_&bank) as eligible_notes,
-221                   (select count(*) from work.mn_loan) as active_notes,
-222                   (select count(*) from work.loan&reptmon._&bank) as total_loan,
-223                   count(*) as total_ploan,
-224                   count(distinct acctno) as ploan_accounts,
-225                   count(case when borstat='Y' and days<=182 then 1 else . end) as ploan_y,
-226                   count(case when borstat in (' ','A','C','S','T') and days<=89
-227                              and user5 ne 'N' then 1 else . end) as ploan_regular,
-228                   count(case when missing(days) then 1 else . end) as ploan_missing_days
-229            from work.ploan&reptmon._&bank;
-230          quit;
-231          %if &syscc > 4 %then %return;
-5                                                          The SAS System                            07:17 Saturday, January 2, 2027
+  %put NOTE: START &bank;
+  libname mnbase "&&&bank._path" access=readonly;
+  %if &syslibrc ne 0 %then %do; %let syscc=8; %return; %end;
 
-232          data _null_;
-233            set work.mn_count_&bank;
-234            put 'NOTE: MNPLE counts ' (_all_) (=);
-235            if total_ploan ne sum(ploan_y,ploan_regular) then do;
-236              put "ERROR: PLOAN classification mismatch for &bank";
-237              call symputx('mismatch',1,'L');
-238            end;
-239          run;
-240          %if &syscc > 4 %then %return;
-241          %if &mismatch %then %do; %let syscc=8; %return; %end;
-242          libname mnbase clear;
-243          proc datasets lib=work nolist;
-244            delete mn_src_&bank mn_last mn_open mn_loan mn_opening mn_nplobal6 mn_seed;
-245          quit;
-246          %put NOTE: Staged &bank in WORK.;
-247        %mend;
-248        
-249        %macro mn_main;
-250          %local pbb_path pibb_path backup_ok;
-251          %let backup_ok=0;
-252          %local dd reptmon stamp logfile cut drops savedcc members b bank existing i member id n cols rc backup;
-253          %let cut=%sysfunc(getoption(yearcutoff));
-254          options yearcutoff=1950;
-255          data work.mnple_date(keep=reptdate);
-256            format reptdate date9.;
-257            if missing(symget('run_date')) then rpt=today();
-258            else rpt=input(symget('run_date'),yymmdd10.);
-259            if missing(rpt) then do;
-260              put 'ERROR: Invalid run_date. Use YYYY-MM-DD.';
-261              stop;
-262            end;
-263            reptdate=rpt-1;
-264            call symputx('dd',put(day(reptdate),z2.),'L');
-265            call symputx('reptmon',put(month(reptdate),z2.),'L');
-266            put 'NOTE: MNPLE ' reptdate=;
-267          run;
-268          %if %length(&dd)=0 %then %goto failed;
-269          /* WOFF PBB and PIBB backups have independent creation times. */
-270          data _null_;
-271            set work.mnple_date;
-272            length root path chosen $1024 candidate requested $256 bank $4 member $8;
-273            do bank='pibb','pbb';
-274              root=symget(cats(bank,'_root'));
-275              requested=symget(cats(bank,'_id'));
-276              rc=filename('mnscan',root);
-277              handle=dopen('mnscan');
-278              if handle<=0 then do;
-279                put 'ERROR: Cannot open WOFF backup directory ' root=;
-280                stop;
-281              end;
-282              matches=0;
-283              entries=dnum(handle);
-284              put 'NOTE: WOFF scan ' bank= root= entries=;
-285              do ix=0 to entries;
-286                if ix=0 then do;
-287                  candidate='ROOT';
-288                  path=root;
-289                end;
-6                                                          The SAS System                            07:17 Saturday, January 2, 2027
+  data work.reptdate_&bank;
+    set work.mnple_date;
+  run;
 
-290                else do;
-291                  candidate=dread(handle,ix);
-292                  if candidate in ('.','..','ROOT') then continue;
-293                  put 'NOTE: WOFF entry ' bank= candidate=;
-294                  if prxmatch('/[.](partial|sas7bdat)$/i',strip(candidate)) then continue;
-295                  path=catx('/',root,candidate);
-296                end;
-297                complete=1;
-298                do member='nplobal','wiis','waq','wsp2';
-299                  if not fileexist(cats(path,'/',member,'.sas7bdat')) then do;
-300                    complete=0;
-301                    put 'NOTE: Missing backup ' path= member=;
-302                  end;
-303                end;
-304                if complete then do;
-305                  put 'NOTE: Complete WOFF backup ' bank= candidate= path=;
-306                  if not missing(requested) then do;
-307                    if candidate ne requested then continue;
-308                  end;
-309                  else do;
-310                    if not prxmatch('/^[0-9]{8}([_-][0-9]+)*$/',strip(candidate)) then continue;
-311                    if substr(candidate,1,6) ne put(reptdate,yymmn6.) then continue;
-312                  end;
-313                  matches=matches+1;
-314                  chosen=path;
-315                end;
-316              end;
-317              rc=dclose(handle);
-318              rc=filename('mnscan');
-319              if matches ne 1 then do;
-320                put 'ERROR: Set the bank-specific backup ID at the top of the program. ' bank= root= requested= matches=;
-321                stop;
-322              end;
-323              call symputx(cats(bank,'_path'),chosen,'L');
-324            end;
-325            call symputx('backup_ok',1,'L');
-326          run;
-327          %if &backup_ok ne 1 %then %goto failed;
-328          %put NOTE: PIBB backup &pibb_path;
-329          %put NOTE: PBB backup &pbb_path;
-330          libname mnenr "&mnenrich" access=readonly;
-331          %if &syslibrc ne 0 %then %goto failed;
-332          %if not %sysfunc(exist(mnenr.enrh_ln_note_d&dd)) %then %do;
-333            %put ERROR: Missing &mnenrich/enrh_ln_note_d&dd..sas7bdat;
-334            %goto failed;
-335          %end;
-336        
-337          /* Filter once, before latest-note selection. Exclude missing COSTCTR. */
-338          %let drops=;
-339          proc sql noprint;
-340            select name into :drops separated by ' ' from dictionary.columns
-341            where libname='MNENR' and memname="ENRH_LN_NOTE_D&dd"
-342              and upcase(name) in ('NFEEAMT10','NFEEAMT11','NFEEAMT12');
-343          quit;
-344          data work.mn_src_pibb(compress=yes) work.mn_src_pbb(compress=yes);
-345            set mnenr.enrh_ln_note_d&dd;
-346            where reversed ne 'Y' and noteno ne . and ntbrch ne .
-347              and loantype in (128,130,700,705,983,993,996,380,381,131,132,720,725)
-7                                                          The SAS System                            07:17 Saturday, January 2, 2027
+  /* MN_SRC already applies the common WHERE conditions on LNNOTE. */
+  proc sort data=work.mn_src_&bank out=work.mn_loan equals;
+    where paidind ne 'P' and loantype in (128,130,380,381,700,705,131,132,720,725);
+    by acctno noteno;
+  run;
+  %if &syscc > 4 %then %return;
 
-348              and not missing(costctr);
-349            %if %length(&drops) %then %do;
-350              drop &drops;
-351            %end;
-352            if (costctr>=3000 and costctr<=3999) or costctr in (4043,4048)
-353              then output work.mn_src_pibb;
-354            else output work.mn_src_pbb;
-355          run;
-356          %if &syscc > 4 %then %goto failed;
-357          %mn_bank(pibb)
-358          %if &syscc > 4 %then %goto failed;
-359          %mn_bank(pbb)
-360          %if &syscc > 4 %then %goto failed;
-361        
-362          data work.mnple_counts;
-363            set work.mn_count_pibb work.mn_count_pbb;
-364          run;
-365          proc print data=work.mnple_counts noobs; run;
-366          %if &syscc > 4 %then %goto failed;
-367        
-368          %goto finish;
-369        %failed:
-370          %put ERROR: MNPLE count failed. Discard incomplete WORK results.;
-371          %let syscc=8;
-372        %finish:
-373          %if %sysfunc(libref(mnbase))=0 %then %do;
-374            libname mnbase clear;
-375          %end;
-376          %if %sysfunc(libref(mnenr))=0 %then %do;
-377            libname mnenr clear;
-378          %end;
-379          options yearcutoff=&cut;
-380        %mend;
-381        %mn_main;
+  proc sort data=work.mn_src_&bank out=work.mn_last equals;
+    by acctno descending noteno;
+  run;
+  %if &syscc > 4 %then %return;
+  proc sort data=work.mn_last nodupkey equals;
+    by acctno;
+  run;
+  proc sort data=work.mn_src_&bank out=work.mn_open(keep=acctno noteno) equals;
+    where paidind ne 'P';
+    by acctno descending noteno;
+  run;
+  %if &syscc > 4 %then %return;
+  proc sort data=work.mn_open nodupkey equals;
+    by acctno;
+  run;
 
-NOTE: Compression was disabled for data set WORK.MNPLE_DATE because compression overhead would increase the size of the data set.
-NOTE: MNPLE reptdate=31DEC2026
-NOTE: The data set WORK.MNPLE_DATE has 1 observations and 1 variables.
-NOTE: DATA statement used (Total process time):
-      real time           0.00 seconds
-      cpu time            0.00 seconds
-      
+  data work.mn_last;
+    merge work.mn_last(in=a) work.mn_open;
+    by acctno;
+    if a;
+  run;
+  %if &syscc > 4 %then %return;
 
+  %mn_seed(wiis)
+  %if &syscc > 4 %then %return;
+  %mn_seed(waq)
+  %if &syscc > 4 %then %return;
+  %mn_seed(wsp2)
+  %if &syscc > 4 %then %return;
 
-NOTE: WOFF scan bank=pibb root=/stgsrcsys/host/holding/pythonpas/polars/backup entries=5
-NOTE: Missing backup path=/stgsrcsys/host/holding/pythonpas/polars/backup member=nplobal
-NOTE: WOFF entry bank=pibb candidate=20270101_074529_883119
-NOTE: Complete WOFF backup bank=pibb candidate=20270101_074529_883119
-path=/stgsrcsys/host/holding/pythonpas/polars/backup/20270101_074529_883119
-NOTE: WOFF entry bank=pibb candidate=wiis.sas7bdat
-NOTE: WOFF entry bank=pibb candidate=waq.sas7bdat
-NOTE: WOFF entry bank=pibb candidate=wsp2.sas7bdat
-NOTE: WOFF entry bank=pibb candidate=wofftot.sas7bdat
-NOTE: WOFF scan bank=pbb root=/stgsrcsys/host/holding/pythonpas/polars_pbb/backup entries=5
-NOTE: Missing backup path=/stgsrcsys/host/holding/pythonpas/polars_pbb/backup member=nplobal
-NOTE: WOFF entry bank=pbb candidate=20261231_154144_712224
-NOTE: Complete WOFF backup bank=pbb candidate=20261231_154144_712224
-path=/stgsrcsys/host/holding/pythonpas/polars_pbb/backup/20261231_154144_712224
-8                                                          The SAS System                            07:17 Saturday, January 2, 2027
+  proc sort data=mnbase.nplobal(keep=acctno noteno ntbrch name loantype
+      loanstat iisp oip spp1 spp2 curbalp netbalp exist uhcp)
+      out=work.mn_opening equals;
+    by acctno;
+  run;
+  %if &syscc > 4 %then %return;
 
-NOTE: WOFF entry bank=pbb candidate=wiis.sas7bdat
-NOTE: WOFF entry bank=pbb candidate=waq.sas7bdat
-NOTE: WOFF entry bank=pbb candidate=wsp2.sas7bdat
-NOTE: WOFF entry bank=pbb candidate=wofftot.sas7bdat
-NOTE: There were 1 observations read from the data set WORK.MNPLE_DATE.
-NOTE: DATA statement used (Total process time):
-      real time           0.00 seconds
-      cpu time            0.00 seconds
-      
+  data work.mn_nplobal6;
+    length loantype ntbrch 8;
+    merge work.mn_opening(in=a)
+          work.mn_last(drop=loanstat)
+          work.wiis_&bank(in=b keep=acctno);
+    by acctno;
+    if b then borstat='W';
+    if a or b then output;
+  run;
+  %if &syscc > 4 %then %return;
 
-NOTE: PIBB backup /stgsrcsys/host/holding/pythonpas/polars/backup/20270101_074529_883119
-NOTE: PBB backup /stgsrcsys/host/holding/pythonpas/polars_pbb/backup/20261231_154144_712224
-NOTE: Libref MNENR refers to the same physical library as ENR.
-NOTE: Libref MNENR was successfully assigned as follows: 
-      Engine:        V9 
-      Physical Name: /sas/ln/dwh/enrichment
-NOTE: No rows were selected.
-NOTE: PROCEDURE SQL used (Total process time):
-      real time           0.00 seconds
-      cpu time            0.00 seconds
-      
+  /* Original EIFMNP02 output rules. Server numeric minimum is 3 bytes. */
+DATA WORK.LOAN&REPTMON._&bank
+     WORK.PLOAN&REPTMON._&bank;
+   KEEP LOANTYPE NTBRCH ACCTNO NOTENO NAME BORSTAT LOANSTAT NETPROC
+        ORGBAL CURBAL NOTETERM ISSDTE BLDATE BILPAY INTRATE APPVALUE
+        MARKETVL DAYS TERMCHG IISP OIP SPP1 SPP2 CURBALP NETBALP USER5
+        FEEAMT FEEAMT3 FEEAMT4 EXIST FEEYTD FEEPDYTD UHCP CENSUS7
+        VINNO FEETOT2 FEEAMT8 PENDBRH COSTCTR EARNTERM FEEAMTA FEEAMT5
+        OLDNOTEDAYARR ACCRUAL;
+   LENGTH LOANTYPE NTBRCH NOTETERM ISSDTE BLDATE DAYS 3 LOANSTAT 3;
+   %DCLVAR
+   MERGE WORK.MN_NPLOBAL6 (IN=AA) WORK.MN_LOAN (IN=BB DROP=LOANSTAT);
+   BY ACCTNO;
+   IF _N_ = 1 THEN SET WORK.MNPLE_DATE;
+   IF BORSTAT ^= 'Z';
+   ISSDTE = ISSUEDT;
+   CENSUS7 = SUBSTR(PUT(CENSUS,8.2),7,1);
+   IF ACCTNO = 8095419311 THEN BLDATE = '21JAN1997'D;
+   IF BLDATE > 0 THEN DO;
+      IF BILPAY > 0 THEN DO;
+         IF BILTOT = . THEN BILTOT = 0;
+         IF BILTOT / BILPAY <= 0.01 THEN DO;
+            %NXTBLDT
+         END;
+      END;
+      DAYS = REPTDATE - BLDATE;
+      IF OLDNOTEDAYARR > 0 AND 98000<=NOTENO<=98999 THEN DO;
+         IF DAYS < 0 THEN DAYS = 0;
+         DAYS = SUM(DAYS,OLDNOTEDAYARR);
+      END;
+   END;
+   IF INTAMT > 0.1 THEN TERMCHG = INTAMT + INTEARN2;
+   ELSE TERMCHG = 0;
+   IF BORSTAT NOT IN ('F','I','R','Y','W','Z','A') &
+      NOTENO IN (98010,98011,99010,99011) THEN BORSTAT = 'S';
+*;
+   IF AA THEN DO;
+      IF ^BB THEN DO;
+         LOANSTAT = .;
+         DAYS = 0;
+         BORSTAT = ' ';
+      END;
+    **  TEMPORARY FOR FEB99 RUN  **;
+      ELSE IF DAYS <= 0 THEN LOANSTAT = 1;
+      IF LOANSTAT = 1 AND BORSTAT = ' ' THEN BORSTAT = 'A';
+    ****;
+    * ELSE IF BORSTAT = 'A' THEN LOANSTAT = 1;
+    * IF LOANSTAT = 1 AND BORSTAT = ' ' THEN BORSTAT = 'A';
+    OUTPUT WORK.LOAN&REPTMON._&bank;
+   END;
+   /* WOFF EIFMNP02: AA has priority. SAS missing DAYS compares below 0.
+      Y through day 182 overrides even USER5=N for non-opening notes. */
+   ELSE IF BORSTAT='Y' AND DAYS<=182 THEN OUTPUT WORK.PLOAN&REPTMON._&bank;
+   ELSE IF DAYS>89 OR BORSTAT NOT IN (' ','A','C','S','T') OR USER5='N'
+      THEN OUTPUT WORK.LOAN&REPTMON._&bank;
+   ELSE OUTPUT WORK.PLOAN&REPTMON._&bank;
+RUN;
+  %if &syscc > 4 %then %return;
+  /* Count the actual staged outputs before any downstream WOFF report filters. */
+  proc sql;
+    create table work.mn_count_&bank as
+    select "%upcase(&bank)" as bank length=4,
+           (select count(*) from work.mn_src_&bank) as eligible_notes,
+           (select count(*) from work.mn_loan) as active_notes,
+           (select count(*) from work.loan&reptmon._&bank) as total_loan,
+           count(*) as total_ploan,
+           count(distinct acctno) as ploan_accounts,
+           count(case when borstat='Y' and days<=182 then 1 else . end) as ploan_y,
+           count(case when borstat in (' ','A','C','S','T') and days<=89
+                      and user5 ne 'N' then 1 else . end) as ploan_regular,
+           count(case when missing(days) then 1 else . end) as ploan_missing_days
+    from work.ploan&reptmon._&bank;
+  quit;
+  %if &syscc > 4 %then %return;
+  data _null_;
+    set work.mn_count_&bank;
+    put 'NOTE: MNPLE counts ' (_all_) (=);
+    if total_ploan ne sum(ploan_y,ploan_regular) then do;
+      put "ERROR: PLOAN classification mismatch for &bank";
+      call symputx('mismatch',1,'L');
+    end;
+  run;
+  %if &syscc > 4 %then %return;
+  %if &mismatch %then %do; %let syscc=8; %return; %end;
+  libname mnbase clear;
+  proc datasets lib=work nolist;
+    delete mn_src_&bank mn_last mn_open mn_loan mn_opening mn_nplobal6 mn_seed;
+  quit;
+  %put NOTE: Staged &bank in WORK.;
+%mend;
 
+%macro mn_main;
+  %local pbb_path pibb_path backup_ok;
+  %let backup_ok=0;
+  %local dd reptmon cut drops savedcc phase;
+  %let savedcc=&syscc;
+  %put NOTE: MNPLE incoming session SYSCC=&savedcc. Starting separate count checks.;
+  %let syscc=0;
+  %let phase=report date and backup checks;
+  %let cut=%sysfunc(getoption(yearcutoff));
+  options yearcutoff=1950;
+  data work.mnple_date(keep=reptdate);
+    format reptdate date9.;
+    if missing(symget('run_date')) then rpt=today();
+    else rpt=input(symget('run_date'),yymmdd10.);
+    if missing(rpt) then do;
+      put 'ERROR: Invalid run_date. Use YYYY-MM-DD.';
+      stop;
+    end;
+    reptdate=rpt-1;
+    call symputx('dd',put(day(reptdate),z2.),'L');
+    call symputx('reptmon',put(month(reptdate),z2.),'L');
+    put 'NOTE: MNPLE ' reptdate=;
+  run;
+  %if %length(&dd)=0 %then %goto failed;
+  /* WOFF PBB and PIBB backups have independent creation times. */
+  data _null_;
+    set work.mnple_date;
+    length root path chosen $1024 candidate requested $256 bank $4 member $8;
+    do bank='pibb','pbb';
+      root=symget(cats(bank,'_root'));
+      requested=symget(cats(bank,'_id'));
+      rc=filename('mnscan',root);
+      handle=dopen('mnscan');
+      if handle<=0 then do;
+        put 'ERROR: Cannot open WOFF backup directory ' root=;
+        stop;
+      end;
+      matches=0;
+      entries=dnum(handle);
+      put 'NOTE: WOFF scan ' bank= root= entries=;
+      do ix=0 to entries;
+        if ix=0 then do;
+          candidate='ROOT';
+          path=root;
+        end;
+        else do;
+          candidate=dread(handle,ix);
+          if candidate in ('.','..','ROOT') then continue;
+          put 'NOTE: WOFF entry ' bank= candidate=;
+          if prxmatch('/[.](partial|sas7bdat)$/i',strip(candidate)) then continue;
+          path=catx('/',root,candidate);
+        end;
+        complete=1;
+        do member='nplobal','wiis','waq','wsp2';
+          if not fileexist(cats(path,'/',member,'.sas7bdat')) then do;
+            complete=0;
+            put 'NOTE: Missing backup ' path= member=;
+          end;
+        end;
+        if complete then do;
+          put 'NOTE: Complete WOFF backup ' bank= candidate= path=;
+          if not missing(requested) then do;
+            if candidate ne requested then continue;
+          end;
+          else do;
+            if not prxmatch('/^[0-9]{8}([_-][0-9]+)*$/',strip(candidate)) then continue;
+            if substr(candidate,1,6) ne put(reptdate,yymmn6.) then continue;
+          end;
+          matches=matches+1;
+          chosen=path;
+        end;
+      end;
+      rc=dclose(handle);
+      rc=filename('mnscan');
+      if matches ne 1 then do;
+        put 'ERROR: Set the bank-specific backup ID at the top of the program. ' bank= root= requested= matches=;
+        stop;
+      end;
+      call symputx(cats(bank,'_path'),chosen,'L');
+    end;
+    call symputx('backup_ok',1,'L');
+  run;
+  %if &backup_ok ne 1 %then %goto failed;
+  %put NOTE: PIBB backup &pibb_path;
+  %put NOTE: PBB backup &pbb_path;
+  %let phase=LNNOTE split;
+  libname mnenr "&mnenrich" access=readonly;
+  %if &syslibrc ne 0 %then %goto failed;
+  %if not %sysfunc(exist(mnenr.enrh_ln_note_d&dd)) %then %do;
+    %put ERROR: Missing &mnenrich/enrh_ln_note_d&dd..sas7bdat;
+    %goto failed;
+  %end;
 
-NOTE: There were 5553938 observations read from the data set MNENR.ENRH_LN_NOTE_D31.
-      WHERE (reversed not = 'Y') and (noteno not = .) and (ntbrch not = .) and loantype in (128, 130, 131, 132, 380, 381, 700, 705, 
-      720, 725, 983, 993, 996) and (not MISSING(costctr));
-NOTE: The data set WORK.MN_SRC_PIBB has 1270329 observations and 503 variables.
-NOTE: Compressing data set WORK.MN_SRC_PIBB decreased size by 63.05 percent. 
-      Compressed is 24704 pages; un-compressed would require 66862 pages.
-NOTE: The data set WORK.MN_SRC_PBB has 4283609 observations and 503 variables.
-NOTE: Compressing data set WORK.MN_SRC_PBB decreased size by 63.63 percent. 
-      Compressed is 82004 pages; un-compressed would require 225456 pages.
-NOTE: DATA statement used (Total process time):
-      real time           2:15.40
-      cpu time            1:59.29
-      
+  /* Filter once, before latest-note selection. Exclude missing COSTCTR. */
+  %let drops=;
+  proc sql noprint;
+    select name into :drops separated by ' ' from dictionary.columns
+    where libname='MNENR' and memname="ENRH_LN_NOTE_D&dd"
+      and upcase(name) in ('NFEEAMT10','NFEEAMT11','NFEEAMT12');
+  quit;
+  data work.mn_src_pibb(compress=yes) work.mn_src_pbb(compress=yes);
+    set mnenr.enrh_ln_note_d&dd;
+    where reversed ne 'Y' and noteno ne . and ntbrch ne .
+      and loantype in (128,130,700,705,983,993,996,380,381,131,132,720,725)
+      and not missing(costctr);
+    %if %length(&drops) %then %do;
+      drop &drops;
+    %end;
+    if (costctr>=3000 and costctr<=3999) or costctr in (4043,4048)
+      then output work.mn_src_pibb;
+    else output work.mn_src_pbb;
+  run;
+  %if &syscc > 4 %then %goto failed;
+  %let phase=PIBB calculation;
+  %mn_bank(pibb)
+  %if &syscc > 4 %then %goto failed;
+  %let phase=PBB calculation;
+  %mn_bank(pbb)
+  %if &syscc > 4 %then %goto failed;
 
-ERROR: MNPLE count failed. Discard incomplete WORK results.
-NOTE: Libref MNENR has been deassigned.
-382        
-383        %LET _CLIENTTASKLABEL=;
-384        %LET _CLIENTPROCESSFLOWNAME=;
-385        %LET _CLIENTPROJECTPATH=;
-386        %LET _CLIENTPROJECTPATHHOST=;
-387        %LET _CLIENTPROJECTNAME=;
-388        %LET _SASPROGRAMFILE=;
-389        %LET _SASPROGRAMFILEHOST=;
-390        
-391        ;*';*";*/;quit;run;
-392        ODS _ALL_ CLOSE;
-393        
-394        
-395        QUIT; RUN;
-396        
+  %let phase=final count;
+  data work.mnple_counts;
+    set work.mn_count_pibb work.mn_count_pbb;
+  run;
+  proc print data=work.mnple_counts noobs; run;
+  %if &syscc > 4 %then %goto failed;
+
+  %put NOTE: MNPLE count complete SYSCC=&syscc. Results in WORK.MNPLE_COUNTS.;
+  %goto finish;
+%failed:
+  %put ERROR: MNPLE count failed during &phase SYSCC=&syscc SYSERR=&syserr. Discard incomplete WORK results.;
+  %if &syscc < 8 %then %let syscc=8;
+%finish:
+  %if %sysfunc(libref(mnbase))=0 %then %do;
+    libname mnbase clear;
+  %end;
+  %if %sysfunc(libref(mnenr))=0 %then %do;
+    libname mnenr clear;
+  %end;
+  options yearcutoff=&cut;
+  %if &savedcc > &syscc %then %let syscc=&savedcc;
+%mend;
+%mn_main;
