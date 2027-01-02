@@ -1,52 +1,40 @@
-/stgsrcsys/host/holding/pythonpas/JNL_MONTHLY_20270101.filepart
+/* Submit the entire program in SAS EG on the SAS server.
+   Set record_extra to 1 for LF or 2 for CRLF after each 224-byte record. */
+%let input_path=/stgsrcsys/host/holding/pythonpas/JNL_MONTHLY_20270101;
+%let holding_path=/stgsrcsys/host/holding;
+%let report_date=31DEC2026;
+%let record_extra=0;
 
+%let log_stamp=%sysfunc(datetime(),b8601dt26.6);
+%let log_path=/host_pq/logs/EIBMTCSM_&log_stamp..log;
+%put NOTE: EIBMTCSM log: &log_path;
+proc printto log="&log_path" new;
+run;
+%put NOTE: EIBMTCSM log: &log_path;
 
-//EIBMTCSM JOB MSGCLASS=X,MSGLEVEL=(1,1),REGION=8M                      JOB07068
-/*JOBPARM S=S1M2
-//**********************************************************************
-//* TITLE   : EXTRACT THE PB BANK CARD TRANSACTIONAL INFORMATION FROM
-//*           OCM TO SAS DATAWAREHOUSE
-//* DATASET : ATMTRNXmmyy
-//* ESMR    : 2010-4423
-//* DATE    : 24-02-2011 (PROGAAB)
-//*
-//* TITLE   : GENERATE DAILY SAS EXTRACTION FILE FOR MASTERCARD
-//*           QUARTERLY REPORT - POPULATE DATA FIELDS INTO PBCS
-//* DATASET : ATM_CASHyyyymm
-//* ESMR    : 2018-562
-//* DATE    : 28-02-2018 (PROGJKA)
-//**********************************************************************
-//DELETE  EXEC PGM=IEFBR14
-//DEL01   DD DSN=SAP.PBB.ATMFTP,
-//           DISP=(MOD,DELETE,DELETE),
-//           SPACE=(CYL,(0))
-//DEL01   DD DSN=SAP.PBB.ATMCSFTP,
-//           DISP=(MOD,DELETE,DELETE),
-//           SPACE=(CYL,(0))
-//**********************************************************************
-//CREATE  EXEC PGM=IEFBR14
-//CRT01   DD DSN=SAP.PBB.ATMFTP,
-//           DISP=(NEW,CATLG,DELETE),
-//           DCB=(RECFM=FB,LRECL=80,BLKSIZE=27920),
-//           SPACE=(CYL,(100,100),RLSE),UNIT=(SYSDA,5)
-//CRT01   DD DSN=SAP.PBB.ATMCSFTP,
-//           DISP=(NEW,CATLG,DELETE),
-//           DCB=(RECFM=FB,LRECL=80,BLKSIZE=27920),
-//           SPACE=(CYL,(100,100),RLSE),UNIT=(SYSDA,5)
-//*
-//EIBMTCSM  EXEC SAS609
-//DEPO      DD DSN=SAP.PBB.MNITB(0),DISP=SHR
-//OCMTXT    DD DSN=ATP.TCS.JNL.MONTHLY.EXTRACT(0),DISP=SHR
-//OCM       DD DSN=SAP.PBB.OCM,DISP=OLD
-//TEMP      DD DSN=&&TEMP,DISP=(NEW,DELETE,DELETE),
-//             DCB=(RECFM=FS,LRECL=27648,BLKSIZE=27648),
-//             SPACE=(CYL,(100,50)),UNIT=(SYSDA,5)
-//SYSIN     DD *
+%macro extract_atm;
+  %local report_day full cash parse_failed;
+  %let report_day=%sysfunc(inputn(&report_date,date9.));
+  %let full=ATMTRNX%sysfunc(putn(&report_day,mmyyn4.));
+  %let cash=ATM_CASH%sysfunc(putn(&report_day,yymmn6.));
+  %let parse_failed=0;
 
-OPTIONS YEARCUTOFF=1950 NOCENTER;
+  %put NOTE: Input: &input_path;
+  %put NOTE: Output directory: &holding_path;
+  %if not %sysfunc(fileexist(&input_path)) %then %do;
+    %put ERROR: Input file is missing or inaccessible.;
+    %let syscc=8;
+    %return;
+  %end;
 
+  FILENAME ocmtxt "&input_path" encoding='asciiany';
+  LIBNAME atmhold "&holding_path";
+  %if %sysfunc(libref(atmhold)) ne 0 %then %do;
+    %let syscc=8;
+    %return;
+  %end;
 PROC FORMAT;
-   VALUE TYPE
+   VALUE EIBMTYPE
      0    =  'INCOMPLETE TRXN'
      1    =  'CASH WITHDRAWAL'
      2    =  'BALANCE INQUIRY'
@@ -137,75 +125,98 @@ PROC FORMAT;
    ;
 RUN;
 
-DATA REPTDATE;
-   SET DEPO.REPTDATE;
-   DELTDATE = INTNX('MONTH',REPTDATE,-7,'E');
-   CALL SYMPUT('REPTYEAR',PUT(REPTDATE,YEAR2.));
-   CALL SYMPUT('REPTYR1',PUT(REPTDATE,YEAR4.));
-   CALL SYMPUT('REPTMON',PUT(MONTH(REPTDATE),Z2.));
-   CALL SYMPUT('NEXT_MTH',PUT(MONTH(DELTDATE),Z2.));
-   CALL SYMPUT('REPTDATE',REPTDATE);
-RUN;
+  data work.&full;
+    length TRNXTYPE $ 32;
+    infile ocmtxt recfm=f lrecl=%eval(224+&record_extra) length=record_bytes;
+    input @1 raw $char224.
+    %if &record_extra > 0 %then %do;
+          @225 separator $char&record_extra..
+    %end;
+          ;
+    CARDNO           = substr(raw,71,20);
+    BRANCH           = input(substr(raw,12,3),s370fpd3.);
+    TERMNO           = input(substr(raw,15,4),s370fib4.);
+    TRNXDT           = input(substr(raw,1,5),?? s370fpd5.);
+    TRNXTIME         = input(substr(raw,6,4),?? s370fpd4.);
+    TRNXCODE         = input(substr(raw,19,2),s370fib2.);
+    ATMTYPE          = input(substr(raw,10,2),?? 2.);
+    TRNXAMT          = input(substr(raw,21,8),s370fpd8.2);
+    SUCCESS_TRAN_AMT = input(substr(raw,29,8),s370fpd8.2);
+    COMPIND          = substr(raw,38,1);
+    AUTHIND          = substr(raw,39,1);
+    DENIAL_CD        = input(substr(raw,47,3),?? 3.);
+    CARDTYPE         = substr(raw,55,2);
+    ACCTNO           = input(substr(raw,91,16),?? 16.);
+    STATE_CD         = substr(raw,167,2);
 
-PROC DATASETS LIBRARY=OCM;
-   DELETE ATMTRNX&NEXT_MTH;
-RUN;
+    TRNXDATE = input(put(mod(abs(TRNXDT),100000000),z8.),?? yymmdd8.);
+    if record_bytes ne %eval(224+&record_extra)
+       or (missing(TRNXDATE) and missing(TRNXTIME))
+       %if &record_extra = 1 %then %do;
+       or separator ne '0A'x
+       %end;
+       %else %if &record_extra = 2 %then %do;
+       or separator ne '0D0A'x
+       %end;
+       then do;
+      putlog 'ERROR: Invalid journal record or record layout at row ' _n_;
+      call symputx('parse_failed',1,'L');
+      stop;
+    end;
 
-DATA TEMP.ATMTRNX&REPTMON&REPTYEAR
-      OCM.ATMTRNX&REPTMON;
-  DROP YY MM DD TRNXDT COMPIND AUTHIND;
-  INFILE OCMTXT;
-  INPUT @071 CARDNO    $20.
-        @012 BRANCH    PD3.
-        @015 TERMNO    IB4.
-        @001 TRNXDT    PD5.
-        @006 TRNXTIME  PD4.
-        @019 TRNXCODE  IB2.
-        @010 ATMTYPE     2.
-        @021 TRNXAMT   PD8.2
-        @029 SUCCESS_TRAN_AMT PD8.2
-        @038 COMPIND    $1.
-        @039 AUTHIND    $1.
-        @047 DENIAL_CD   3.
-        @055 CARDTYPE   $2.
-        @091 ACCTNO     16.
-        @167 STATE_CD   $2.
-        ;
+    TRNXTYPE = put(TRNXCODE,EIBMTYPE.);
+    if COMPIND = 'S' and AUTHIND = 'A' then TRNXSTAT = 'S';
+    else TRNXSTAT = 'R';
 
-  TRNXTYPE = PUT(TRNXCODE,TYPE.);
+    format TERMNO z4. TRNXTIME z6.;
+    drop raw record_bytes TRNXDT COMPIND AUTHIND
+         %if &record_extra > 0 %then %do;
+         separator
+         %end;
+         ;
+  run;
+  %if &syserr > 4 or &parse_failed %then %do;
+    %let syscc=8;
+    %return;
+  %end;
 
-  IF TRNXDT NE . THEN DO;
-     YY = SUBSTR(TRNXDT, 5,4);
-     MM = SUBSTR(TRNXDT, 9,2);
-     DD = SUBSTR(TRNXDT,11,2);
-     TRNXDATE = MDY(MM,DD,YY);
-  END;
+  %local dsid rows close_rc;
+  %let dsid=%sysfunc(open(work.&full,i));
+  %if &dsid = 0 %then %do;
+    %put ERROR: Cannot open the parsed journal dataset.;
+    %let syscc=8;
+    %return;
+  %end;
+  %let rows=%sysfunc(attrn(&dsid,nobs));
+  %let close_rc=%sysfunc(close(&dsid));
+  %if &rows = 0 %then %do;
+    %put ERROR: Journal contains no transaction records.;
+    %let syscc=8;
+    %return;
+  %end;
 
-  FORMAT TERMNO     Z4.
-         TRNXTIME   Z6.;
+  data work.&cash;
+    set work.&full;
+    where TRNXSTAT = 'S'
+      and CARDTYPE in ('00','02','03','04')
+      and TRNXCODE in (1,2,129);
+    format TRNXDATE ddmmyy10.;
+    keep TRNXDATE TRNXTIME CARDNO TRNXAMT TRNXTYPE;
+  run;
+  %if &syserr > 4 %then %return;
 
-  IF COMPIND EQ 'S' AND AUTHIND EQ 'A' THEN
-     TRNXSTAT = 'S';
-  ELSE
-     TRNXSTAT = 'R';
-RUN;
+  proc copy in=work out=atmhold memtype=data;
+    select &full &cash;
+  run;
+  %if &syserr <= 4 %then
+    %put NOTE: Published &full..sas7bdat and &cash..sas7bdat to &holding_path.;
+%mend;
 
-DATA TEMP.ATM_CASH&REPTYR1&REPTMON;
-   SET TEMP.ATMTRNX&REPTMON&REPTYEAR;
+%extract_atm;
+%let atm_run_status=&syscc;
+proc printto;
+run;
+%put NOTE: EIBMTCSM status=&atm_run_status. Log: &log_path;
 
-   WHERE TRNXSTAT = 'S' AND
-         CARDTYPE IN ('00','02','03','04') AND
-         TRNXCODE IN (001,002,129);
 
-   FORMAT TRNXDATE DDMMYY10.;
 
-   KEEP TRNXDATE TRNXTIME CARDNO TRNXAMT TRNXTYPE;
-RUN;
-
-FILENAME TRANFILE 'SAP.PBB.ATMFTP' DISP=OLD;
-PROC CPORT LIBRARY=TEMP FILE=TRANFILE; SELECT ATMTRNX&REPTMON&REPTYEAR;
-RUN;
-
-FILENAME TRANFILE 'SAP.PBB.ATMCSFTP' DISP=OLD;
-PROC CPORT LIBRARY=TEMP FILE=TRANFILE; SELECT ATM_CASH&REPTYR1&REPTMON;
-RUN;
