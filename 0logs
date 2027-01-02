@@ -1,420 +1,148 @@
-
-
-The CONTENTS Procedure
-
-
-
-
-
-
-
-
-
-
-Data Set Name
-ENR.ENRH_LN_NOTE_D31 
-Observations
-8226717 
-
-Member Type
-DATA 
-Variables
-8 
-
-Engine
-V9 
-Indexes
-0 
-
-Created
-01/01/2027 21:03:26 
-Observation Length
-3323 
-
-Last Modified
-01/01/2027 21:03:26 
-Deleted Observations
-0 
-
-Protection
-  
-Compressed
-CHAR 
-
-Data Set Type
-  
-Reuse Space
-NO 
-
-Label
-  
-Point to Observations
-YES 
-
-Data Representation
-SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
-Sorted
-NO 
-
-Encoding
-latin1 Western (ISO) 
- 
-  
-
-
-
-
-
-
-
-Engine/Host Dependent Information
-
-
-
-Data Set Page Size
-65536 
-
-Number of Data Set Pages
-156718 
-
-Number of Data Set Repairs
-0 
-
-Filename
-/sas/ln/dwh/enrichment/enrh_ln_note_d31.sas7bdat 
-
-Release Created
-9.0401M9 
-
-Host Created
-Linux 
-
-Inode Number
-17219127280 
-
-Access Permission
-rw-rw-r-- 
-
-Owner Name
-sasdemo_edw 
-
-File Size
-10GB 
-
-File Size (bytes)
-10270736384 
-
-
-
-
-
-
-
-
-
-
-Variables in Creation Order
-
-
-#
-
-Variable
-
-Type
-
-Len
-
-
-
-1
-ACCTNO Num 8 
-
-13
-NOTENO Num 8 
-
-14
-REVERSED Char 1 
-
-15
-LOANTYPE Num 8 
-
-16
-NTBRCH Num 8 
-
-34
-COSTCTR Num 8 
-
-40
-PAIDIND Char 1 
-
-417
-ENTITY_CD Char 4 
-
-
-
-
-CHECK ENTITY_CD 
-
-
-The FREQ Procedure
-
-
-
-
-
-
-
-
-
-
-
-
-ENTITY_CD
-
-Frequency
-
-Percent
-
-Cumulative
-Frequency
-
-Cumulative
-Percent
-
-
-
- 
-4283609 77.13 4283609 77.13 
-
-PIBB
-1270329 22.87 5553938 100.00 
-
-
-
-
-CHECK BANK BASED ON COSTCTR 
-
-
-The FREQ Procedure
-
-
-
-
-
-
-
-
-
-
-
-
-BANK_COSTCTR
-
-Frequency
-
-Percent
-
-Cumulative
-Frequency
-
-Cumulative
-Percent
-
-
-
-PBB
-4283609 77.13 4283609 77.13 
-
-PIBB
-1270329 22.87 5553938 100.00 
-
-
-
-
-COMPARE ENTITY_CD VS COSTCTR 
-
-
-The FREQ Procedure
-
-
-
-
-
-
-
-
-
-Frequency
- 
- 
-
-
-
-
-
-
-
-
-Table of ENTITY_CD by BANK_COSTCTR
-
-
-ENTITY_CD
-
-BANK_COSTCTR
-
-
-PBB
-
-PIBB
-
-Total
-
-
-
- 
-
-
-4283609
- 
-
-0
- 
-
-4283609
- 
-
-PIBB
-
-
-0
- 
-
-1270329
- 
-
-1270329
- 
-
-Total
-
-
-4283609
- 
-
-1270329
- 
-
-5553938
- 
- 
-
-
-
-
-SUMMARY BY ENTITY_CD AND COSTCTR 
-
-
-
-
-
-
-
-
-
-
-
-ENTITY_CD
-
-BANK_COSTCTR
-
-TOTAL_RECORD
-
-TOTAL_ACCOUNT
-
-MIN_COSTCTR
-
-MAX_COSTCTR
-
-
-  PBB 4,283,609 4,227,635 2 8048 
-PIBB PIBB 1,270,329 1,245,872 3002 3863 
-
-
-
-
-ACTIVE LOAN - ENTITY_CD VS COSTCTR 
-
-
-The FREQ Procedure
-
-
-
-
-
-
-
-
-
-Frequency
- 
- 
-
-
-
-
-
-
-
-
-Table of ENTITY_CD by BANK_COSTCTR
-
-
-ENTITY_CD
-
-BANK_COSTCTR
-
-
-PBB
-
-PIBB
-
-Total
-
-
-
- 
-
-
-1284577
- 
-
-0
- 
-
-1284577
- 
-
-PIBB
-
-
-0
- 
-
-413771
- 
-
-413771
- 
-
-Total
-
-
-1284577
- 
-
-413771
- 
-
-1698348
- 
- 
+/* PBB LNNOTE comparison. Run the entire file in SAS EG.
+   Change 30 to 29 to check the current WOFPBB holding setting.
+   Ddd names alone do not verify the month or year. */
+%let day1=30;
+%let day2=31;
+libname enr '/sas/ln/dwh/enrichment' access=readonly;
+
+%macro compare_notes;
+  %local stamp logfile d i;
+  %let stamp=%sysfunc(datetime(),b8601dt15.)_%sysfunc(putn(%sysfunc(datetime()),hex16.));
+  %let logfile=/host_pq/logs/COMPARE_LNNOTE_&stamp..log;
+  %put NOTE: Log file &logfile;
+  proc printto log="&logfile" new;
+  run;
+  %if &syscc > 4 %then %goto failed;
+  %do i=1 %to 2;
+    %let d=&&day&i;
+    %if not %sysfunc(exist(enr.enrh_ln_note_d&d)) %then %do;
+      %put ERROR: Missing ENR.ENRH_LN_NOTE_D&d;
+      %goto failed;
+    %end;
+  %end;
+  title 'Check source dates before interpreting the comparison';
+  proc sql;
+    select memname,nobs format=comma16.,crdate format=datetime20.,
+           modate format=datetime20.
+    from dictionary.tables where libname='ENR'
+      and memname in ("ENRH_LN_NOTE_D&day1","ENRH_LN_NOTE_D&day2");
+  quit;
+  %do i=1 %to 2;
+    %let d=&&day&i;
+    %put NOTE: Reading D&d;
+    data work.profile&d(keep=entity_cd bank mismatch active)
+         work.active&d(keep=acctno noteno loantype ntbrch costctr paidind
+                            borstat user5 bldate issuedt curbal);
+      length bank $7;
+      set enr.enrh_ln_note_d&d(keep=acctno noteno reversed ntbrch loantype
+          costctr entity_cd paidind borstat user5 bldate issuedt curbal);
+      where reversed ne 'Y' and noteno ne . and ntbrch ne .
+        and loantype in (128,130,700,705,983,993,996,380,381,131,132,720,725);
+      if missing(costctr) then bank='MISSING';
+      else if (costctr>=3000 and costctr<=3999) or costctr in (4043,4048)
+        then bank='PIBB';
+      else bank='PBB';
+      mismatch=not ((bank='PBB' and missing(entity_cd)) or
+                    (bank='PIBB' and entity_cd='PIBB'));
+      active=(paidind ne 'P' and loantype in (128,130,380,381,700,705,131,132,720,725));
+      output work.profile&d;
+      if bank='PBB' and active then output work.active&d;
+    run;
+    %if &syscc > 4 %then %goto failed;
+    title "D&d - EIFMNP02 eligible records and active records (blank ENTITY_CD expected for PBB)";
+    proc freq data=work.profile&d;
+      tables entity_cd*bank active*bank active*mismatch / missing norow nocol nopercent;
+    run;
+    title "D&d - PBB active loan totals";
+    proc sql;
+      select count(*) as records format=comma16.,
+             count(distinct acctno) as accounts format=comma16.,
+             nmiss(acctno) as missing_acctno,
+             sum(curbal) as total_curbal format=comma24.2
+      from work.active&d;
+    quit;
+    proc sort data=work.active&d;
+      by acctno noteno;
+    run;
+    %if &syscc > 4 %then %goto failed;
+    /* Count duplicates separately. Never pair duplicate notes arbitrarily. */
+    data work.keys&d;
+      set work.active&d;
+      by acctno noteno;
+      if first.noteno then n=0;
+      n+1;
+      if last.noteno;
+    run;
+    %if &syscc > 4 %then %goto failed;
+  %end;
+
+  %put NOTE: Comparing active PBB notes by ACCTNO NOTENO;
+  data work.note_compare;
+    length status $18;
+    merge work.keys&day1(in=a rename=(n=n1 loantype=type1 ntbrch=br1
+      costctr=ctr1 paidind=paid1 borstat=stat1 user5=u1 bldate=bl1 issuedt=iss1 curbal=bal1))
+          work.keys&day2(in=b rename=(n=n2 loantype=type2 ntbrch=br2
+      costctr=ctr2 paidind=paid2 borstat=stat2 user5=u2 bldate=bl2 issuedt=iss2 curbal=bal2));
+    by acctno noteno;
+    if not a then n1=0;
+    if not b then n2=0;
+    if missing(acctno) then status='MISSING ACCTNO';
+    else if n1>1 or n2>1 then status='DUPLICATE KEY';
+    else if not a then status="ONLY D&day2";
+    else if not b then status="ONLY D&day1";
+    else do;
+      changed_balance=(bal1 ne bal2);
+      changed_dates=(bl1 ne bl2 or iss1 ne iss2);
+      changed_status=(paid1 ne paid2 or stat1 ne stat2 or u1 ne u2);
+      changed_class=(type1 ne type2 or br1 ne br2 or ctr1 ne ctr2);
+      if max(changed_balance,changed_dates,changed_status,changed_class)
+        then status='CHANGED';
+      else status='SAME CHECKED';
+    end;
+  run;
+  %if &syscc > 4 %then %goto failed;
+  title "PBB active notes D&day1 vs D&day2 - unique keys and source row counts";
+  proc sql;
+    select status,count(*) as note_keys format=comma16.,
+           sum(n1) as rows_d&day1 format=comma16.,
+           sum(n2) as rows_d&day2 format=comma16.
+    from work.note_compare group by status;
+    select sum(changed_balance) as balance_changes,
+           sum(changed_dates) as date_changes,
+           sum(changed_status) as status_changes,
+           sum(changed_class) as classification_changes
+    from work.note_compare;
+  quit;
+  title "PBB active accounts - one row per ACCTNO regardless of note changes";
+  data work.account_compare;
+    set work.note_compare;
+    by acctno;
+    length presence $12;
+    if first.acctno then do; rows1=0; rows2=0; end;
+    rows1+n1; rows2+n2;
+    if last.acctno and not missing(acctno);
+    if rows1=0 then presence="ONLY D&day2";
+    else if rows2=0 then presence="ONLY D&day1";
+    else presence='BOTH';
+    keep acctno presence rows1 rows2;
+  run;
+  proc freq data=work.account_compare;
+    tables presence;
+  run;
+  title "Sample differences - 1 = D&day1, 2 = D&day2";
+  proc print data=work.note_compare(where=(status not in ('SAME CHECKED','DUPLICATE KEY')) obs=30) noobs;
+    var acctno noteno status bal1 bal2 bl1 bl2 iss1 iss2 stat1 stat2 ctr1 ctr2;
+  run;
+  %if &syscc > 4 %then %goto failed;
+  %put NOTE: Comparison completed.;
+  proc printto; run;
+  title;
+  %put NOTE: Comparison completed. Log &logfile;
+  %return;
+  %failed:
+  %put ERROR: Comparison failed. Ignore partial results.;
+  proc printto; run;
+  title;
+  %put ERROR: Comparison failed. Check &logfile;
+%mend;
+%compare_notes;
