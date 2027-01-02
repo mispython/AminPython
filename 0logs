@@ -1,7 +1,186 @@
-NOTE: PROCEDURE PRINTTO used (Total process time):
-      real time           0.10 seconds
-      cpu time            0.01 seconds
-      
+/* PBB LNNOTE comparison. Run the entire file in SAS EG.
+   Change 30 to 29 to check the current WOFPBB holding setting.
+   Ddd names alone do not verify the month or year. */
+%let day1=30;
+%let day2=31;
+/* Leave the native SAS log in EG. Mirror checkpoints to the server. */
+%macro note_event(message);
+  %put &message;
+  data _null_;
+    file mncheck mod lrecl=32767;
+    now=datetime();
+    put now datetime20. " &message";
+  run;
+%mend;
 
-ERROR: Comparison failed. Ignore partial results.
+%macro compare_notes;
+  %local stamp logfile d i prior phase err rc ds j col cols bad;
+  %let prior=&syscc;
+  %let syscc=0;
+  %let stamp=%sysfunc(datetime(),hex16.);
+  %let logfile=/host_pq/logs/COMPARE_LNNOTE_&stamp..log;
+  %put NOTE: Log file &logfile;
+  %let phase=initialization;
+  filename mncheck "&logfile";
+  %note_event(NOTE: Starting D&day1 vs D&day2. Previous SYSCC=&prior)
+  libname enr '/sas/ln/dwh/enrichment' access=readonly;
+  %if &syscc > 4 %then %goto failed;
+  %let cols=acctno noteno reversed ntbrch loantype costctr entity_cd paidind borstat user5 bldate issuedt curbal;
+  %do i=1 %to 2;
+    %let d=&&day&i;
+    %let phase=checking ENR.ENRH_LN_NOTE_D&d;
+    %note_event(NOTE: &phase)
+    %let ds=%sysfunc(open(enr.enrh_ln_note_d&d,i));
+    %if &ds=0 %then %do;
+      %put ERROR: Cannot open ENR.ENRH_LN_NOTE_D&d - %qsysfunc(sysmsg());
+      %goto failed;
+    %end;
+    %let bad=0;
+    %do j=1 %to %sysfunc(countw(&cols));
+      %let col=%scan(&cols,&j);
+      %if %sysfunc(varnum(&ds,&col))=0 %then %do;
+        %put ERROR: Missing column &col in ENR.ENRH_LN_NOTE_D&d;
+        %let bad=1;
+      %end;
+    %end;
+    %let rc=%sysfunc(close(&ds));
+    %if &bad %then %goto failed;
+  %end;
+  title 'Check source dates before interpreting the comparison';
+  proc sql;
+    select memname,nobs format=comma16.,crdate format=datetime20.,
+           modate format=datetime20.
+    from dictionary.tables where libname='ENR'
+      and memname in ("ENRH_LN_NOTE_D&day1","ENRH_LN_NOTE_D&day2");
+  quit;
+  %do i=1 %to 2;
+    %let d=&&day&i;
+    %let phase=reading D&d;
+    %note_event(NOTE: &phase)
+    data work.profile&d(keep=entity_cd bank mismatch active)
+         work.active&d(keep=acctno noteno loantype ntbrch costctr paidind
+                            borstat user5 bldate issuedt curbal);
+      length bank $7;
+      set enr.enrh_ln_note_d&d(keep=acctno noteno reversed ntbrch loantype
+          costctr entity_cd paidind borstat user5 bldate issuedt curbal);
+      where reversed ne 'Y' and noteno ne . and ntbrch ne .
+        and loantype in (128,130,700,705,983,993,996,380,381,131,132,720,725);
+      if missing(costctr) then bank='MISSING';
+      else if (costctr>=3000 and costctr<=3999) or costctr in (4043,4048)
+        then bank='PIBB';
+      else bank='PBB';
+      mismatch=not ((bank='PBB' and missing(entity_cd)) or
+                    (bank='PIBB' and entity_cd='PIBB'));
+      active=(paidind ne 'P' and loantype in (128,130,380,381,700,705,131,132,720,725));
+      output work.profile&d;
+      if bank='PBB' and active then output work.active&d;
+    run;
+    %if &syscc > 4 %then %goto failed;
+    title "D&d - EIFMNP02 eligible records and active records (blank ENTITY_CD expected for PBB)";
+    proc freq data=work.profile&d;
+      tables entity_cd*bank active*bank active*mismatch / missing norow nocol nopercent;
+    run;
+    title "D&d - PBB active loan totals";
+    proc sql;
+      select count(*) as records format=comma16.,
+             count(distinct acctno) as accounts format=comma16.,
+             nmiss(acctno) as missing_acctno,
+             sum(curbal) as total_curbal format=comma24.2
+      from work.active&d;
+    quit;
+    %if &syscc > 4 %then %goto failed;
+    %let phase=sorting D&d;
+    %note_event(NOTE: &phase)
+    proc sort data=work.active&d;
+      by acctno noteno;
+    run;
+    %if &syscc > 4 %then %goto failed;
+    /* Count duplicates separately. Never pair duplicate notes arbitrarily. */
+    data work.keys&d;
+      set work.active&d;
+      by acctno noteno;
+      if first.noteno then n=0;
+      n+1;
+      if last.noteno;
+    run;
+    %if &syscc > 4 %then %goto failed;
+  %end;
 
+  %let phase=comparing PBB notes and accounts;
+  %note_event(NOTE: &phase)
+  data work.note_compare;
+    length status $18;
+    merge work.keys&day1(in=a rename=(n=n1 loantype=type1 ntbrch=br1
+      costctr=ctr1 paidind=paid1 borstat=stat1 user5=u1 bldate=bl1 issuedt=iss1 curbal=bal1))
+          work.keys&day2(in=b rename=(n=n2 loantype=type2 ntbrch=br2
+      costctr=ctr2 paidind=paid2 borstat=stat2 user5=u2 bldate=bl2 issuedt=iss2 curbal=bal2));
+    by acctno noteno;
+    if not a then n1=0;
+    if not b then n2=0;
+    if missing(acctno) then status='MISSING ACCTNO';
+    else if n1>1 or n2>1 then status='DUPLICATE KEY';
+    else if not a then status="ONLY D&day2";
+    else if not b then status="ONLY D&day1";
+    else do;
+      changed_balance=(bal1 ne bal2);
+      changed_dates=(bl1 ne bl2 or iss1 ne iss2);
+      changed_status=(paid1 ne paid2 or stat1 ne stat2 or u1 ne u2);
+      changed_class=(type1 ne type2 or br1 ne br2 or ctr1 ne ctr2);
+      if max(changed_balance,changed_dates,changed_status,changed_class)
+        then status='CHANGED';
+      else status='SAME CHECKED';
+    end;
+  run;
+  %if &syscc > 4 %then %goto failed;
+  title "PBB active notes D&day1 vs D&day2 - unique keys and source row counts";
+  proc sql;
+    select status,count(*) as note_keys format=comma16.,
+           sum(n1) as rows_d&day1 format=comma16.,
+           sum(n2) as rows_d&day2 format=comma16.
+    from work.note_compare group by status;
+    select sum(changed_balance) as balance_changes,
+           sum(changed_dates) as date_changes,
+           sum(changed_status) as status_changes,
+           sum(changed_class) as classification_changes
+    from work.note_compare;
+  quit;
+  title "PBB active accounts - one row per ACCTNO regardless of note changes";
+  data work.account_compare;
+    set work.note_compare;
+    by acctno;
+    length presence $12;
+    if first.acctno then do; rows1=0; rows2=0; end;
+    rows1+n1; rows2+n2;
+    if last.acctno and not missing(acctno);
+    if rows1=0 then presence="ONLY D&day2";
+    else if rows2=0 then presence="ONLY D&day1";
+    else presence='BOTH';
+    keep acctno presence rows1 rows2;
+  run;
+  proc freq data=work.account_compare;
+    tables presence;
+  run;
+  title "Sample differences - 1 = D&day1, 2 = D&day2";
+  proc print data=work.note_compare(where=(status not in ('SAME CHECKED','DUPLICATE KEY')) obs=30) noobs;
+    var acctno noteno status bal1 bal2 bl1 bl2 iss1 iss2 stat1 stat2 ctr1 ctr2;
+  run;
+  %if &syscc > 4 %then %goto failed;
+  %note_event(NOTE: Comparison completed.)
+  %goto finish;
+  %failed:
+  %let err=%superq(syserrortext);
+  %put ERROR: Failed while &phase. SYSCC=&syscc SYSERR=&syserr;
+  %put ERROR: See first error above. Last SAS error: %superq(err);
+  data _null_;
+    length detail $2048;
+    detail=symget('err');
+    file mncheck mod lrecl=32767;
+    put "ERROR: Failed while &phase. Ignore partial results." / detail;
+  run;
+  %if &syscc < 8 %then %let syscc=8;
+  %finish:
+  title;
+  filename mncheck clear;
+  %if &prior > &syscc %then %let syscc=&prior;
+%mend;
+%compare_notes;
