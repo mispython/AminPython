@@ -1,20 +1,83 @@
 """Download EIBMTH1A's BNMTBLX input from Fusion Kondor."""
 
 import argparse
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 import logging
 from pathlib import Path, PurePosixPath
+import subprocess
 from tempfile import TemporaryDirectory
 from zoneinfo import ZoneInfo
-
-from EIBMTH1A import MIS_TEXT, run_psftp, sftp_credentials
-from EIBMTH1A_PRECHECK import LOG_DIR, report_period
 
 
 HOST_DESC = "Fusion Kondor"
 REMOTE_DIR = PurePosixPath("/finastra/InterfaceFiles/output/PBB/EDW")
 CONTROL_FILE = Path("/sasdata/dwh/control/ctl_dwh_sftp_info.sas7bdat")
+MIS_TEXT = Path("/host_pq/mis/input/textfile")
+LOG_DIR = Path("/host_pq/logs")
 LOGGER = logging.getLogger("DOWNLOAD_UTMS307A")
+
+
+def report_period(run_date):
+    """Return the shared LOAN, DEPOSIT and FD report date and week."""
+    if run_date.day <= 8:
+        return run_date.replace(day=1) - timedelta(days=1), 4
+    if run_date.day <= 15:
+        return run_date.replace(day=8), 1
+    if run_date.day <= 22:
+        return run_date.replace(day=16), 2
+    return run_date.replace(day=22), 3
+
+
+def sftp_credentials(control_file, host_desc):
+    import pandas as pd
+
+    control = pd.read_sas(control_file, format="sas7bdat", encoding="utf-8")
+    control.columns = control.columns.str.strip().str.upper()
+    fields = ("HOST_IP", "SFTP_ID", "SFTP_PW")
+    missing = sorted({"HOST_DESC", *fields}.difference(control.columns))
+    if missing:
+        raise ValueError(f"Missing SFTP control columns: {', '.join(missing)}")
+    descriptions = control["HOST_DESC"].fillna("").str.strip()
+    matches = control.loc[descriptions.eq(host_desc)]
+    if len(matches) != 1:
+        raise ValueError(f"Expected one HOST_DESC row for {host_desc!r}; found {len(matches)}")
+    row = matches.iloc[0]
+    details = []
+    for field in fields:
+        if pd.isna(row[field]) or not str(row[field]).strip():
+            raise ValueError(f"SFTP control field {field} is blank for {host_desc!r}")
+        details.append(str(row[field]).rstrip())
+    return tuple(details)
+
+
+def run_psftp(directory, commands, credentials, host_key):
+    host, username, password = credentials
+    if "\n" in password or "\r" in password:
+        raise ValueError("SFTP password must fit on one line for PSFTP")
+    batch = directory / "transfer.sftp"
+    batch.write_text("\n".join([*commands, "quit", ""]), encoding="utf-8")
+    password_file = directory / "password"
+    password_file.touch(mode=0o600)
+    password_file.write_text(password + "\n", encoding="utf-8")
+    command = ["psftp", "-batch", "-b", str(batch)]
+    if host_key:
+        command.extend(["-hostkey", host_key])
+    endpoint = f"{username}@{host}"
+    options = dict(cwd=directory, capture_output=True, text=True, errors="replace", timeout=120)
+    try:
+        result = subprocess.run([*command, "-pwfile", str(password_file), endpoint], **options)
+        output = result.stdout + result.stderr
+        if result.returncode and "-pwfile" in output and "unknown option" in output.lower():
+            LOGGER.info("PSFTP version requires the legacy -pw option")
+            result = subprocess.run([*command, "-pw", password, endpoint], **options)
+            output = result.stdout + result.stderr
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("PSFTP transfer timed out") from None
+    if output.strip():
+        LOGGER.log(logging.ERROR if result.returncode else logging.INFO,
+                   "PSFTP output:\n%s", output.replace(password, "[redacted]").rstrip())
+    if result.returncode:
+        raise RuntimeError(f"PSFTP transfer failed with exit code {result.returncode}")
 
 
 def download(report_date, remote_path, control_file, host_key):
