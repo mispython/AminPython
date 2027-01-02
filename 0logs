@@ -4,6 +4,7 @@
    Existing holding outputs for the same bank/month are replaced. */
 %let run_date=2027-01-01; /* T-1: 31DEC2026, PIBB LNNOTE D31 */
 %let mnroot=/stgsrcsys/host/holding;
+%let server_log=0; /* 0 displays the full log in SAS EG, 1 writes it to /host_pq/logs. */
 %let pibbbackup=/stgsrcsys/host/holding/pythonpas/polars/backup/20270101_074529_883119;
 %let pibbfinal=/stgsrcsys/host/holding/wofpibb/final;
 %let mnenrich=/sas/ln/dwh/enrichment;
@@ -201,6 +202,7 @@ RUN;
 
 %macro mn_main;
   %local dd reptmon stamp logfile cut drops savedcc;
+  %let syscc=0;
   %let cut=%sysfunc(getoption(yearcutoff));
   data _null_;
     now=datetime();
@@ -208,9 +210,11 @@ RUN;
       compress(put(timepart(now),time15.6),':.')),'L');
   run;
   %let logfile=/host_pq/logs/MNPLE_PIBB_&stamp..log;
-  %put NOTE: MNPLE log &logfile;
-  proc printto log="&logfile" new; run;
-  %if &syserr > 4 %then %return;
+  %if &server_log=1 %then %do;
+    %put NOTE: MNPLE log &logfile;
+    proc printto log="&logfile" new; run;
+    %if &syserr > 4 %then %goto failed;
+  %end;
   options yearcutoff=1950;
   data work.mnple_date(keep=reptdate);
     format reptdate date9.;
@@ -265,6 +269,7 @@ RUN;
   %if &syscc > 4 %then %goto failed;
 
   /* Publish PIBB only. */
+  %put NOTE: Copying LOAN&reptmon._PIBB and PLOAN&reptmon._PIBB to &mnroot;
   proc copy in=work out=mnout memtype=data;
     select reptdate_pibb wiis_pibb waq_pibb wsp2_pibb
            loan&reptmon._pibb ploan&reptmon._pibb;
@@ -273,13 +278,17 @@ RUN;
   %put NOTE: MNPLE complete. Output &mnroot;
   %goto finish;
 %failed:
-  %put ERROR: MNPLE failed. Check this log before using output.;
+  %put ERROR: MNPLE failed. SYSCC=&syscc SYSERR=&syserr;
+  %put NOTE: Last SAS error: %superq(syserrortext);
   %let syscc=8;
 %finish:
   %let savedcc=&syscc;
   options yearcutoff=&cut;
-  proc printto; run;
-  %put NOTE: MNPLE SYSCC=&savedcc LOG=&logfile;
+  %if &server_log=1 %then %do;
+    proc printto; run;
+    %put NOTE: MNPLE SYSCC=&savedcc LOG=&logfile;
+  %end;
+  %else %put NOTE: MNPLE SYSCC=&savedcc. See the SAS EG log.;
 %mend;
 %mn_main;
 
