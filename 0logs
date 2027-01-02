@@ -2,7 +2,12 @@
    Reads both banks, writes only WORK. Verify D31 snapshot before rerun.
    Use a fresh session. Results: WORK.MNPLE_COUNTS and WORK.PLOANmm_bank. */
 %let run_date=2027-01-01;
-%let mninput=/exdwh/host/ln/npl_hp_sasdata;
+/* Full WOFF01 SAS snapshots, with separate timestamps per bank.
+   Blank ID requires exactly one complete snapshot in the reporting month. */
+%let pbb_id=20261231_154144_712224;
+%let pibb_id=;
+%let pbb_root=/stgsrcsys/host/holding/pythonpas/polars_pbb/backup;
+%let pibb_root=/stgsrcsys/host/holding/pythonpas/polars/backup;
 %let mnenrich=/sas/ln/dwh/enrichment;
 
 %MACRO DCLVAR;
@@ -60,7 +65,7 @@
   %let mismatch=0;
 
   %put NOTE: START &bank;
-  libname mnbase "&mninput/&bank" access=readonly;
+  libname mnbase "&&&bank._path" access=readonly;
   %if &syslibrc ne 0 %then %do; %let syscc=8; %return; %end;
 
   data work.reptdate_&bank;
@@ -214,6 +219,8 @@ RUN;
 %mend;
 
 %macro mn_main;
+  %local pbb_path pibb_path backup_ok;
+  %let backup_ok=0;
   %local dd reptmon stamp logfile cut drops savedcc members b bank existing i member id n cols rc backup;
   %let cut=%sysfunc(getoption(yearcutoff));
   options yearcutoff=1950;
@@ -231,6 +238,54 @@ RUN;
     put 'NOTE: MNPLE ' reptdate=;
   run;
   %if %length(&dd)=0 %then %goto failed;
+  /* WOFF PBB and PIBB backups have independent creation times. */
+  data _null_;
+    set work.mnple_date;
+    length root path chosen $1024 candidate requested $256 bank $4 member $8;
+    do bank='pibb','pbb';
+      root=symget(cats(bank,'_root'));
+      requested=symget(cats(bank,'_id'));
+      rc=filename('mnscan',root);
+      handle=dopen('mnscan');
+      if handle<=0 then do;
+        put 'ERROR: Cannot open WOFF backup directory ' root=;
+        stop;
+      end;
+      matches=0;
+      do ix=1 to dnum(handle);
+        candidate=dread(handle,ix);
+        if not prxmatch('/^[0-9]{8}_[0-9]{6}_[0-9]{6}$/',strip(candidate)) then continue;
+        if not missing(requested) then do;
+          if candidate ne requested then continue;
+        end;
+        else if substr(candidate,1,6) ne put(reptdate,yymmn6.) then continue;
+        path=catx('/',root,candidate);
+        complete=1;
+        do member='nplobal','wiis','waq','wsp2';
+          if not fileexist(cats(path,'/',member,'.sas7bdat')) then do;
+            complete=0;
+            put 'NOTE: Missing backup ' path= member=;
+          end;
+        end;
+        if complete then do;
+          matches=matches+1;
+          chosen=path;
+          put 'NOTE: Complete WOFF backup ' bank= path=;
+        end;
+      end;
+      rc=dclose(handle);
+      rc=filename('mnscan');
+      if matches ne 1 then do;
+        put 'ERROR: Set the bank-specific backup ID at the top of the program. ' bank= root= requested= matches=;
+        stop;
+      end;
+      call symputx(cats(bank,'_path'),chosen,'L');
+    end;
+    call symputx('backup_ok',1,'L');
+  run;
+  %if &backup_ok ne 1 %then %goto failed;
+  %put NOTE: PIBB backup &pibb_path;
+  %put NOTE: PBB backup &pbb_path;
   libname mnenr "&mnenrich" access=readonly;
   %if &syslibrc ne 0 %then %goto failed;
   %if not %sysfunc(exist(mnenr.enrh_ln_note_d&dd)) %then %do;
