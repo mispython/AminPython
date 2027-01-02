@@ -1,68 +1,70 @@
-"""Download EIBMTH1A's BNMTBLX input from Fusion Kondor."""
+/* Submit in SAS Enterprise Guide on the Linux SAS server.
+   Requires XCMD and the existing DOWNLOAD_UTMS307A.py deployment.
+   Optional environment settings: UTMS307A_PY_DIR and UTMS307A_REPORT_DATE.
+   The default report date below is for the EIBQTR1A 31DEC2026 run. */
 
-import argparse
-from datetime import date, datetime
-import logging
-from pathlib import Path, PurePosixPath
-from tempfile import TemporaryDirectory
-from zoneinfo import ZoneInfo
+%macro download_utms307a;
+    %local transfer_rc;
+    %let transfer_rc=1;
 
-from EIBMTH1A import MIS_TEXT, run_psftp, sftp_credentials
-from EIBMTH1A_PRECHECK import LOG_DIR, report_period
+    %if %upcase(%sysfunc(getoption(xcmd))) ne XCMD %then %do;
+        %put ERROR: The SAS session has NOXCMD. Enable XCMD on an authorized SAS server to run the downloader.;
+        %return;
+    %end;
 
+    data _null_;
+        length folder script $1024 report_date $10 command $4096;
+        folder=sysget('UTMS307A_PY_DIR');
+        if missing(folder) then folder='/stgsrcsys/host/holding/pythonpas';
+        report_date=sysget('UTMS307A_REPORT_DATE');
+        if missing(report_date) then report_date='2026-12-31';
+        script=cats(folder,'/DOWNLOAD_UTMS307A.py');
 
-HOST_DESC = "Fusion Kondor"
-REMOTE_DIR = PurePosixPath("/finastra/InterfaceFiles/output/PBB/EDW")
-CONTROL_FILE = Path("/sasdata/dwh/control/ctl_dwh_sftp_info.sas7bdat")
-LOGGER = logging.getLogger("DOWNLOAD_UTMS307A")
+        /* Only allow shell-safe path characters and a canonical ISO date. */
+        date_value=input(report_date,?? yymmdd10.);
+        if not prxmatch('/^\d{4}-\d{2}-\d{2}$/',strip(report_date))
+            or missing(date_value) or put(date_value,yymmdd10.) ne report_date then do;
+            putlog 'ERROR: UTMS307A_REPORT_DATE must be YYYY-MM-DD.';
+            stop;
+        end;
+        if not prxmatch('#^/[a-zA-Z0-9_./-]+$#',strip(script)) then do;
+            putlog 'ERROR: UTMS307A_PY_DIR must be an absolute Linux path without spaces.';
+            stop;
+        end;
+        if not fileexist(script) then do;
+            putlog 'ERROR: Downloader not found: ' script;
+            stop;
+        end;
 
+        command=catx(' ','python3 -u',script,'--report-date',report_date,
+                     '2>&1; rc=$?; printf "\nUTMS307A_EXIT=%s\n" "$rc"');
+        rc=filename('UTMSPIPE',command,'PIPE');
+        if rc ne 0 then do;
+            putlog 'ERROR: Could not start downloader: ' rc;
+            stop;
+        end;
+        putlog 'NOTE: Downloading BNMTBLX for ' report_date;
+        call symputx('transfer_rc','STARTED','L');
+    run;
 
-def download(report_date, remote_path, control_file, host_key):
-    filename = f"UTMS307A_{report_date:%Y%m%d}.txt"
-    destination = MIS_TEXT / filename
-    remote_path = remote_path or str(REMOTE_DIR / filename)
-    if any(char in remote_path for char in ('"', "\r", "\n", "\0")):
-        raise ValueError("Remote path contains a quote or control character")
-    credentials = sftp_credentials(control_file, HOST_DESC)
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    LOGGER.info("Downloading %s from %s to %s", remote_path, HOST_DESC, destination)
-    with TemporaryDirectory(prefix=".utms307a-", dir=destination.parent) as directory:
-        directory = Path(directory)
-        staged = directory / filename
-        run_psftp(directory, [f'get "{remote_path}" "{staged}"'], credentials, host_key)
-        size = staged.stat().st_size
-        if not size:
-            raise ValueError(f"Downloaded {filename} is empty")
-        staged.replace(destination)
-    LOGGER.info("Downloaded %s bytes to %s", size, destination)
+    %if &transfer_rc = STARTED %then %do;
+        %let transfer_rc=1;
+        data _null_;
+            infile UTMSPIPE lrecl=32767 truncover;
+            input;
+            if substr(_infile_,1,14)='UTMS307A_EXIT=' then do;
+                exit_code=input(substr(_infile_,15),?? best32.);
+                if not missing(exit_code) then call symputx('transfer_rc',exit_code,'L');
+            end;
+            else putlog _infile_;
+        run;
+        filename UTMSPIPE clear;
+    %end;
 
+    %if &transfer_rc = 0 %then
+        %put NOTE: UTMS307A download completed.;
+    %else
+        %put ERROR: UTMS307A download failed. Review the SAS log and the downloader log in /host_pq/logs.;
+%mend;
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--report-date", type=date.fromisoformat,
-                        help="Override the EIBMTH1A report date (YYYY-MM-DD)")
-    parser.add_argument("--remote-path",
-                        help=f"Override the remote file path under {REMOTE_DIR}")
-    parser.add_argument("--sftp-control", type=Path, default=CONTROL_FILE)
-    parser.add_argument("--host-key", help="Verified SSH host-key fingerprint for PSFTP")
-    args = parser.parse_args(argv)
-
-    now = datetime.now(ZoneInfo("Asia/Singapore"))
-    report_date = args.report_date or report_period(now.date())[0]
-    LOG_DIR.mkdir(parents=True, exist_ok=True)
-    log_path = LOG_DIR / f"DOWNLOAD_UTMS307A.{now:%Y%m%dT%H%M%S%f}.log"
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
-                        handlers=[logging.FileHandler(log_path, encoding="utf-8"),
-                                  logging.StreamHandler()])
-    LOGGER.info("Log file: %s", log_path)
-    LOGGER.info("Report date: %s", report_date)
-    try:
-        download(report_date, args.remote_path, args.sftp_control, args.host_key)
-    except Exception:
-        LOGGER.exception("DOWNLOAD_UTMS307A failed")
-        return 1
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+%download_utms307a;
