@@ -4,7 +4,6 @@
    Existing holding outputs for the same bank/month are replaced. */
 %let run_date=2027-01-01; /* T-1: 31DEC2026, PIBB LNNOTE D31 */
 %let mnroot=/stgsrcsys/host/holding;
-%let server_log=0; /* 0 displays the full log in SAS EG, 1 writes it to /host_pq/logs. */
 %let pibbbackup=/stgsrcsys/host/holding/pythonpas/polars/backup/20270101_074529_883119;
 %let pibbfinal=/stgsrcsys/host/holding/wofpibb/final;
 %let mnenrich=/sas/ln/dwh/enrichment;
@@ -30,13 +29,12 @@
 
 /* Preserve the bank's original date fields only where types conflict. */
 %macro mn_seed(member);
-  %local conflict opts src_lib src_mem seed_lengths varlen_setting;
+  %local conflict opts src_lib src_mem;
   %let src_lib=PIBFIN;
   %let src_mem=&member.x;
   %put NOTE: &bank input &src_lib..&src_mem;
   %let conflict=;
   %let opts=;
-  %let seed_lengths=;
   proc sql noprint;
     select a.name into :conflict separated by ' '
     from dictionary.columns a inner join dictionary.columns b
@@ -46,14 +44,6 @@
       and a.type ne b.type
       and upcase(a.name) in ('WRIOFF_DT','REPOSDTE','VALUEDTE',
                              'MAN_REV_DATE','SYS_REV_DATE','LMO_MAINT_DT');
-    select cats(b.name,' $',b.length) into :seed_lengths separated by ' '
-    from dictionary.columns a inner join dictionary.columns b
-      on upcase(a.name)=upcase(b.name)
-    where a.libname='WORK' and a.memname='MN_LAST'
-      and b.libname="&src_lib" and b.memname="%upcase(&src_mem)"
-      and a.type='char' and b.type='char' and a.length ne b.length
-      and upcase(b.name) in ('ASCORE_PERM','ASCORE_LTST',
-                            'CLIMATE_PRIN_TAXONOMY_CLASS');
   quit;
   %if &syscc > 4 %then %return;
   %if %length(&conflict) %then %do;
@@ -64,24 +54,15 @@
     by acctno;
   run;
   %if &syscc > 4 %then %return;
-  %let varlen_setting=%sysfunc(getoption(varlenchk,keyword));
-  %if %length(&seed_lengths) %then %do;
-    %put NOTE: &member keeps source character lengths &seed_lengths;
-    options varlenchk=nowarn;
-  %end;
   data work.&member._&bank;
-    %if %length(&seed_lengths) %then %do;
-      length &seed_lengths;
-    %end;
     merge work.mn_seed(in=a) work.mn_last &opts;
     by acctno;
     if a;
   run;
-  options &varlen_setting;
 %mend;
 
 %macro mn_bank(bank);
-  %local basepath varlen_setting;
+  %local basepath;
   %let basepath=&pibbbackup;
   %put NOTE: START &bank;
   %put NOTE: NPLOBAL input &basepath/nplobal.sas7bdat;
@@ -153,8 +134,6 @@
   %if &syscc > 4 %then %return;
 
   /* Original EIFMNP02 output rules. Server numeric minimum is 3 bytes. */
-  %let varlen_setting=%sysfunc(getoption(varlenchk,keyword));
-  options varlenchk=nowarn;
 DATA WORK.LOAN&REPTMON._&bank
      WORK.PLOAN&REPTMON._&bank;
    KEEP LOANTYPE NTBRCH ACCTNO NOTENO NAME BORSTAT LOANSTAT NETPROC
@@ -212,7 +191,6 @@ DATA WORK.LOAN&REPTMON._&bank
    END;
    ELSE OUTPUT WORK.PLOAN&REPTMON._&bank;
 RUN;
-  options &varlen_setting;
   %if &syscc > 4 %then %return;
   libname mnbase clear;
   proc datasets lib=work nolist;
@@ -223,7 +201,6 @@ RUN;
 
 %macro mn_main;
   %local dd reptmon stamp logfile cut drops savedcc;
-  %let syscc=0;
   %let cut=%sysfunc(getoption(yearcutoff));
   data _null_;
     now=datetime();
@@ -231,11 +208,9 @@ RUN;
       compress(put(timepart(now),time15.6),':.')),'L');
   run;
   %let logfile=/host_pq/logs/MNPLE_PIBB_&stamp..log;
-  %if &server_log=1 %then %do;
-    %put NOTE: MNPLE log &logfile;
-    proc printto log="&logfile" new; run;
-    %if &syserr > 4 %then %goto failed;
-  %end;
+  %put NOTE: MNPLE log &logfile;
+  proc printto log="&logfile" new; run;
+  %if &syserr > 4 %then %return;
   options yearcutoff=1950;
   data work.mnple_date(keep=reptdate);
     format reptdate date9.;
@@ -290,7 +265,6 @@ RUN;
   %if &syscc > 4 %then %goto failed;
 
   /* Publish PIBB only. */
-  %put NOTE: Copying LOAN&reptmon._PIBB and PLOAN&reptmon._PIBB to &mnroot;
   proc copy in=work out=mnout memtype=data;
     select reptdate_pibb wiis_pibb waq_pibb wsp2_pibb
            loan&reptmon._pibb ploan&reptmon._pibb;
@@ -299,17 +273,12 @@ RUN;
   %put NOTE: MNPLE complete. Output &mnroot;
   %goto finish;
 %failed:
-  %put ERROR: MNPLE failed. SYSCC=&syscc SYSERR=&syserr;
-  %put NOTE: Last SAS error: %superq(syserrortext);
+  %put ERROR: MNPLE failed. Check this log before using output.;
   %let syscc=8;
 %finish:
   %let savedcc=&syscc;
   options yearcutoff=&cut;
-  %if &server_log=1 %then %do;
-    proc printto; run;
-    %put NOTE: MNPLE SYSCC=&savedcc LOG=&logfile;
-  %end;
-  %else %put NOTE: MNPLE SYSCC=&savedcc. See the SAS EG log.;
+  proc printto; run;
+  %put NOTE: MNPLE SYSCC=&savedcc LOG=&logfile;
 %mend;
 %mn_main;
-
