@@ -1,70 +1,151 @@
-/* Submit in SAS Enterprise Guide on the Linux SAS server.
-   Requires XCMD and the existing DOWNLOAD_UTMS307A.py deployment.
-   Optional environment settings: UTMS307A_PY_DIR and UTMS307A_REPORT_DATE.
-   The default report date below is for the EIBQTR1A 31DEC2026 run. */
+/* Submit on the Linux SAS server with XCMD enabled.
+   Optional environment variable UTMS307A_REPORT_DATE, YYYY-MM-DD. */
+%let utms_stamp=%sysfunc(datetime(),hex16.);
+%let utms_log=/host_pq/logs/DOWNLOAD_UTMS307A.&utms_stamp..log;
+%put NOTE: Download log &utms_log;
+proc printto log="&utms_log";
+run;
 
 %macro download_utms307a;
-    %local transfer_rc;
+    %local stage_ready prepared transfer_rc stage;
+    %let stage_ready=0;
+    %let prepared=0;
     %let transfer_rc=1;
+    %let stage=/host_pq/mis/input/textfile/.utms307a.&utms_stamp.;
 
     %if %upcase(%sysfunc(getoption(xcmd))) ne XCMD %then %do;
-        %put ERROR: The SAS session has NOXCMD. Enable XCMD on an authorized SAS server to run the downloader.;
+        %put ERROR: SAS server has NOXCMD. This download requires XCMD to run PSFTP.;
         %return;
     %end;
 
     data _null_;
-        length folder script $1024 report_date $10 command $4096;
-        folder=sysget('UTMS307A_PY_DIR');
-        if missing(folder) then folder='/stgsrcsys/host/holding/pythonpas';
-        report_date=sysget('UTMS307A_REPORT_DATE');
-        if missing(report_date) then report_date='2026-12-31';
-        script=cats(folder,'/DOWNLOAD_UTMS307A.py');
+        rc=system("umask 077; mkdir '&stage'");
+        if rc=0 then call symputx('stage_ready',1,'L');
+        else putlog 'ERROR: Could not create the private download staging directory.';
+    run;
+    %if &stage_ready ne 1 %then %return;
 
-        /* Only allow shell-safe path characters and a canonical ISO date. */
-        date_value=input(report_date,?? yymmdd10.);
-        if not prxmatch('/^\d{4}-\d{2}-\d{2}$/',strip(report_date))
-            or missing(date_value) or put(date_value,yymmdd10.) ne report_date then do;
+    libname utmsctl '/sasdata/dwh/control' access=readonly;
+    filename utmsuser "&stage/user";
+    filename utmspass "&stage/password";
+    filename utmskey  "&stage/hostkey";
+    filename utmsname "&stage/name";
+    filename utmsbat  "&stage/transfer.sftp";
+
+    data _null_;
+        length requested $32 name $32 host user password hostkey $1024
+               endpoint $2049 remote $256 command $320;
+        requested=sysget('UTMS307A_REPORT_DATE');
+        if missing(requested) then requested='2026-12-31';
+        report_date=input(requested,?? yymmdd10.);
+        if missing(report_date) or put(report_date,yymmdd10.) ne strip(requested) then do;
             putlog 'ERROR: UTMS307A_REPORT_DATE must be YYYY-MM-DD.';
             stop;
         end;
-        if not prxmatch('#^/[a-zA-Z0-9_./-]+$#',strip(script)) then do;
-            putlog 'ERROR: UTMS307A_PY_DIR must be an absolute Linux path without spaces.';
+        name=cats('UTMS307A_',put(report_date,yymmddn8.),'.txt');
+
+        dsid=open('utmsctl.ctl_dwh_sftp_info','i');
+        if dsid<=0 then do;
+            putlog 'ERROR: Could not open the SAS SFTP control dataset.';
             stop;
         end;
-        if not fileexist(script) then do;
-            putlog 'ERROR: Downloader not found: ' script;
+        desc_col=varnum(dsid,'HOST_DESC');
+        host_col=varnum(dsid,'HOST_IP');
+        user_col=varnum(dsid,'SFTP_ID');
+        pass_col=varnum(dsid,'SFTP_PW');
+        key_col=varnum(dsid,'HOST_KEY');
+        if min(desc_col,host_col,user_col,pass_col)=0 then do;
+            rc=close(dsid);
+            putlog 'ERROR: Required SFTP control columns are missing.';
+            stop;
+        end;
+        matches=0;
+        do while(fetch(dsid)=0);
+            if strip(getvarc(dsid,desc_col))='Fusion Kondor' then do;
+                matches+1;
+                host=strip(getvarc(dsid,host_col));
+                user=strip(getvarc(dsid,user_col));
+                password=getvarc(dsid,pass_col);
+                if key_col>0 then hostkey=strip(getvarc(dsid,key_col));
+            end;
+        end;
+        rc=close(dsid);
+        if matches ne 1 or cmiss(host,user,password)>0 then do;
+            putlog 'ERROR: Expected one complete Fusion Kondor row in the SFTP control dataset.';
+            stop;
+        end;
+        if indexc(cats(host,user,hostkey), '000A0D'x)>0
+            or indexc(trim(password), '000A0D'x)>0 then do;
+            putlog 'ERROR: SFTP control values must fit on one line.';
             stop;
         end;
 
-        command=catx(' ','python3 -u',script,'--report-date',report_date,
-                     '2>&1; rc=$?; printf "\nUTMS307A_EXIT=%s\n" "$rc"');
-        rc=filename('UTMSPIPE',command,'PIPE');
-        if rc ne 0 then do;
-            putlog 'ERROR: Could not start downloader: ' rc;
-            stop;
-        end;
-        putlog 'NOTE: Downloading BNMTBLX for ' report_date;
-        call symputx('transfer_rc','STARTED','L');
+        endpoint=cats(user,'@',host);
+        remote=cats('/finastra/InterfaceFiles/output/PBB/EDW/',name);
+        file utmsuser; width=lengthn(endpoint); put endpoint $varying2049. width;
+        file utmspass; width=lengthn(password); put password $varying1024. width;
+        file utmskey;
+        width=lengthn(hostkey);
+        if width>0 then put hostkey $varying1024. width;
+        else put;
+        file utmsname; put name;
+        file utmsbat;
+        command=cats('get "',remote,'" "payload"');
+        put command;
+        put 'quit';
+        putlog 'NOTE: Requesting ' name ' from Fusion Kondor.';
+        call symputx('prepared',1,'L');
     run;
 
-    %if &transfer_rc = STARTED %then %do;
-        %let transfer_rc=1;
+    filename utmsuser clear;
+    filename utmspass clear;
+    filename utmskey clear;
+    filename utmsname clear;
+    filename utmsbat clear;
+    libname utmsctl clear;
+
+    %if &prepared = 1 %then %do;
+        filename utmssh "&stage/run.sh";
         data _null_;
-            infile UTMSPIPE lrecl=32767 truncover;
-            input;
-            if substr(_infile_,1,14)='UTMS307A_EXIT=' then do;
-                exit_code=input(substr(_infile_,15),?? best32.);
-                if not missing(exit_code) then call symputx('transfer_rc',exit_code,'L');
-            end;
-            else putlog _infile_;
+            file utmssh;
+            put '#!/bin/sh';
+            put 'endpoint=$(cat user)';
+            put 'hostkey=$(cat hostkey)';
+            put 'name=$(cat name)';
+            put 'set -- -batch -b transfer.sftp';
+            put 'if [ -n "$hostkey" ]; then set -- "$@" -hostkey "$hostkey"; fi';
+            put 'psftp "$@" -pwfile password "$endpoint" > psftp.log 2>&1';
+            put 'rc=$?';
+            put 'if [ "$rc" -ne 0 ] && grep -qi -- "unknown option" psftp.log && grep -q -- "-pwfile" psftp.log; then';
+            put '  psftp "$@" -pw "$(cat password)" "$endpoint" > psftp.log 2>&1';
+            put '  rc=$?';
+            put 'fi';
+            put 'if [ "$rc" -ne 0 ]; then exit "$rc"; fi';
+            put 'if [ ! -s payload ]; then exit 90; fi';
+            put 'mv -f -- payload "../$name" || exit 91';
         run;
-        filename UTMSPIPE clear;
+        filename utmssh clear;
+
+        data _null_;
+            rc=system("cd '&stage' && sh run.sh");
+            call symputx('transfer_rc',rc,'L');
+        run;
     %end;
 
-    %if &transfer_rc = 0 %then
-        %put NOTE: UTMS307A download completed.;
-    %else
-        %put ERROR: UTMS307A download failed. Review the SAS log and the downloader log in /host_pq/logs.;
-%mend;
+    /* Remove only files created inside this run's private stage. */
+    data _null_;
+        rc=system("cd '&stage' && rm -f -- user password hostkey name transfer.sftp run.sh psftp.log payload");
+        rc2=system("rmdir '&stage'");
+        if max(rc,rc2) ne 0 then putlog 'WARNING: Could not clean the private staging directory.';
+    run;
 
-%download_utms307a;
+    %if &transfer_rc = 0 %then
+        %put NOTE: Download completed. File is in /host_pq/mis/input/textfile.;
+    %else
+        %put ERROR: UTMS307A download failed (status &transfer_rc). Check file availability and the PSFTP configuration.;
+%mend;
+%download_utms307a
+
+proc printto;
+run;
+%put NOTE: Download log &utms_log;
