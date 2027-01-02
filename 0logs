@@ -1,116 +1,420 @@
-/*========================================================*/
-/* CHECK LNNOTE - COSTCTR VS ENTITY_CD                    */
-/*========================================================*/
-
-LIBNAME ENR '/sas/ln/dwh/enrichment' ACCESS=READONLY;
-
-%LET DD=31;
 
 
-/* 1. CHECK FIELD TYPE AND LENGTH */
-
-PROC CONTENTS DATA=ENR.ENRH_LN_NOTE_D&DD
-    (KEEP=ACCTNO NOTENO COSTCTR ENTITY_CD
-          LOANTYPE REVERSED NTBRCH PAIDIND)
-    VARNUM;
-RUN;
+The CONTENTS Procedure
 
 
-/* 2. APPLY ORIGINAL EIFMNP02 CONDITIONS */
-
-DATA WORK.CHECK_LNNOTE;
-    LENGTH BANK_COSTCTR $10;
-
-    SET ENR.ENRH_LN_NOTE_D&DD
-        (KEEP=ACCTNO NOTENO COSTCTR ENTITY_CD
-              LOANTYPE REVERSED NTBRCH PAIDIND);
-
-    WHERE REVERSED NE 'Y'
-      AND NOTENO NE .
-      AND NTBRCH NE .
-      AND LOANTYPE IN
-          (128,130,700,705,983,993,996,
-           380,381,131,132,720,725);
-
-    IF MISSING(COSTCTR) THEN BANK_COSTCTR='MISSING';
-
-    ELSE IF (3000 <= COSTCTR AND COSTCTR <= 3999)
-         OR COSTCTR IN (4043,4048)
-         THEN BANK_COSTCTR='PIBB';
-
-    ELSE BANK_COSTCTR='PBB';
-
-RUN;
 
 
-/* 3. CHECK ENTITY_CD DISTRIBUTION */
-
-TITLE 'CHECK ENTITY_CD';
-
-PROC FREQ DATA=WORK.CHECK_LNNOTE;
-    TABLES ENTITY_CD / MISSING;
-RUN;
 
 
-/* 4. CHECK BANK BASED ON COSTCTR */
-
-TITLE 'CHECK BANK BASED ON COSTCTR';
-
-PROC FREQ DATA=WORK.CHECK_LNNOTE;
-    TABLES BANK_COSTCTR / MISSING;
-RUN;
 
 
-/* 5. COMPARE ENTITY_CD VS COSTCTR */
-
-TITLE 'COMPARE ENTITY_CD VS COSTCTR';
-
-PROC FREQ DATA=WORK.CHECK_LNNOTE;
-    TABLES ENTITY_CD * BANK_COSTCTR /
-           MISSING NOROW NOCOL NOPERCENT;
-RUN;
 
 
-/* 6. CHECK TOTAL RECORD AND ACCOUNT */
+Data Set Name
+ENR.ENRH_LN_NOTE_D31 
+Observations
+8226717 
 
-TITLE 'SUMMARY BY ENTITY_CD AND COSTCTR';
+Member Type
+DATA 
+Variables
+8 
 
-PROC SQL;
-    SELECT ENTITY_CD,
-           BANK_COSTCTR,
-           COUNT(*) AS TOTAL_RECORD FORMAT=COMMA20.,
-           COUNT(DISTINCT ACCTNO) AS TOTAL_ACCOUNT FORMAT=COMMA20.,
-           MIN(COSTCTR) AS MIN_COSTCTR,
-           MAX(COSTCTR) AS MAX_COSTCTR
-    FROM WORK.CHECK_LNNOTE
-    GROUP BY ENTITY_CD, BANK_COSTCTR
-    ORDER BY ENTITY_CD, BANK_COSTCTR;
-QUIT;
+Engine
+V9 
+Indexes
+0 
+
+Created
+01/01/2027 21:03:26 
+Observation Length
+3323 
+
+Last Modified
+01/01/2027 21:03:26 
+Deleted Observations
+0 
+
+Protection
+  
+Compressed
+CHAR 
+
+Data Set Type
+  
+Reuse Space
+NO 
+
+Label
+  
+Point to Observations
+YES 
+
+Data Representation
+SOLARIS_X86_64, LINUX_X86_64, ALPHA_TRU64, LINUX_IA64 
+Sorted
+NO 
+
+Encoding
+latin1 Western (ISO) 
+ 
+  
 
 
-/* 7. CHECK ACTIVE LOAN - MNPLE */
-
-TITLE 'ACTIVE LOAN - ENTITY_CD VS COSTCTR';
-
-PROC FREQ DATA=WORK.CHECK_LNNOTE;
-    WHERE PAIDIND NE 'P'
-      AND LOANTYPE IN
-          (128,130,380,381,700,705,
-           131,132,720,725);
-
-    TABLES ENTITY_CD * BANK_COSTCTR /
-           MISSING NOROW NOCOL NOPERCENT;
-RUN;
 
 
-/* 8. CHECK MISSING COSTCTR */
 
-TITLE 'SAMPLE MISSING COSTCTR';
 
-PROC PRINT DATA=WORK.CHECK_LNNOTE(OBS=20);
-    WHERE MISSING(COSTCTR);
-    VAR ACCTNO NOTENO ENTITY_CD COSTCTR
-        LOANTYPE NTBRCH PAIDIND;
-RUN;
 
-TITLE;
+Engine/Host Dependent Information
+
+
+
+Data Set Page Size
+65536 
+
+Number of Data Set Pages
+156718 
+
+Number of Data Set Repairs
+0 
+
+Filename
+/sas/ln/dwh/enrichment/enrh_ln_note_d31.sas7bdat 
+
+Release Created
+9.0401M9 
+
+Host Created
+Linux 
+
+Inode Number
+17219127280 
+
+Access Permission
+rw-rw-r-- 
+
+Owner Name
+sasdemo_edw 
+
+File Size
+10GB 
+
+File Size (bytes)
+10270736384 
+
+
+
+
+
+
+
+
+
+
+Variables in Creation Order
+
+
+#
+
+Variable
+
+Type
+
+Len
+
+
+
+1
+ACCTNO Num 8 
+
+13
+NOTENO Num 8 
+
+14
+REVERSED Char 1 
+
+15
+LOANTYPE Num 8 
+
+16
+NTBRCH Num 8 
+
+34
+COSTCTR Num 8 
+
+40
+PAIDIND Char 1 
+
+417
+ENTITY_CD Char 4 
+
+
+
+
+CHECK ENTITY_CD 
+
+
+The FREQ Procedure
+
+
+
+
+
+
+
+
+
+
+
+
+ENTITY_CD
+
+Frequency
+
+Percent
+
+Cumulative
+Frequency
+
+Cumulative
+Percent
+
+
+
+ 
+4283609 77.13 4283609 77.13 
+
+PIBB
+1270329 22.87 5553938 100.00 
+
+
+
+
+CHECK BANK BASED ON COSTCTR 
+
+
+The FREQ Procedure
+
+
+
+
+
+
+
+
+
+
+
+
+BANK_COSTCTR
+
+Frequency
+
+Percent
+
+Cumulative
+Frequency
+
+Cumulative
+Percent
+
+
+
+PBB
+4283609 77.13 4283609 77.13 
+
+PIBB
+1270329 22.87 5553938 100.00 
+
+
+
+
+COMPARE ENTITY_CD VS COSTCTR 
+
+
+The FREQ Procedure
+
+
+
+
+
+
+
+
+
+Frequency
+ 
+ 
+
+
+
+
+
+
+
+
+Table of ENTITY_CD by BANK_COSTCTR
+
+
+ENTITY_CD
+
+BANK_COSTCTR
+
+
+PBB
+
+PIBB
+
+Total
+
+
+
+ 
+
+
+4283609
+ 
+
+0
+ 
+
+4283609
+ 
+
+PIBB
+
+
+0
+ 
+
+1270329
+ 
+
+1270329
+ 
+
+Total
+
+
+4283609
+ 
+
+1270329
+ 
+
+5553938
+ 
+ 
+
+
+
+
+SUMMARY BY ENTITY_CD AND COSTCTR 
+
+
+
+
+
+
+
+
+
+
+
+ENTITY_CD
+
+BANK_COSTCTR
+
+TOTAL_RECORD
+
+TOTAL_ACCOUNT
+
+MIN_COSTCTR
+
+MAX_COSTCTR
+
+
+  PBB 4,283,609 4,227,635 2 8048 
+PIBB PIBB 1,270,329 1,245,872 3002 3863 
+
+
+
+
+ACTIVE LOAN - ENTITY_CD VS COSTCTR 
+
+
+The FREQ Procedure
+
+
+
+
+
+
+
+
+
+Frequency
+ 
+ 
+
+
+
+
+
+
+
+
+Table of ENTITY_CD by BANK_COSTCTR
+
+
+ENTITY_CD
+
+BANK_COSTCTR
+
+
+PBB
+
+PIBB
+
+Total
+
+
+
+ 
+
+
+1284577
+ 
+
+0
+ 
+
+1284577
+ 
+
+PIBB
+
+
+0
+ 
+
+413771
+ 
+
+413771
+ 
+
+Total
+
+
+1284577
+ 
+
+413771
+ 
+
+1698348
+ 
+ 
